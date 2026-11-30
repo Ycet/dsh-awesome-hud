@@ -36,11 +36,12 @@ const changeEvent = (seq, turn) => ({ type: "workspace/changes", seq, data: { tu
 /** 构造一个按 seq 返回摘要的 summaryFor。 */
 const summariesOf = (table) => (seq) => table[seq];
 
-test("格式白名单：16 种扩展名且大小写不敏感，其它一律排除", () => {
+test("格式白名单：27 种扩展名且大小写不敏感，其它一律排除", () => {
   assert.deepEqual(
     [...OUTPUT_EXTENSIONS].sort(),
-    ["cd", "clark", "csv", "docx", "gif", "html", "jpeg", "jpg", "md", "pdf", "png", "pptx", "svg", "webp", "xlsx"].sort(),
-    "白名单应恰为约定的 16 项",
+    ["7z", "csv", "doc", "docx", "gif", "gz", "html", "jpeg", "jpg", "m4v", "md", "mov", "mp4",
+      "pdf", "png", "ppt", "pptx", "rar", "svg", "tar", "tgz", "txt", "webm", "webp", "xls", "xlsx", "zip"].sort(),
+    "白名单应恰为约定的 27 项",
   );
   for (const ext of OUTPUT_EXTENSIONS) {
     assert.equal(isOutputCandidatePath(`docs/a.${ext}`), true, `.${ext} 应入选`);
@@ -50,6 +51,20 @@ test("格式白名单：16 种扩展名且大小写不敏感，其它一律排�
     assert.equal(isOutputCandidatePath(path), false, `${path} 不应入选`);
   }
   assert.equal(isOutputCandidatePath(undefined), false);
+});
+
+// v0.21.10：视频、压缩包、旧版 Office 与 txt 入选；cd 与 clark 等旧格式不再入选。
+test("格式白名单：新增视频/压缩包/旧版 Office/txt，移除 cd 与 clark", () => {
+  for (const path of [
+    "media/clip.mp4", "media/clip.mov", "media/clip.webm", "media/clip.m4v", "media/CLIP.MP4",
+    "dist/bundle.zip", "dist/bundle.tar", "dist/bundle.tar.gz", "dist/bundle.tgz", "dist/bundle.rar", "dist/bundle.7z",
+    "docs/old.doc", "docs/old.xls", "docs/old.ppt", "docs/notes.txt",
+  ]) {
+    assert.equal(isOutputCandidatePath(path), true, `${path} 应入选`);
+  }
+  for (const path of ["notes/a.cd", "notes/b.clark", "a.cd", "a.clark", "a.json", "a.exe"]) {
+    assert.equal(isOutputCandidatePath(path), false, `${path} 不应入选`);
+  }
 });
 
 /** 构造一条 durable 的 write/edit 工具调用（v0.21.4 起产物唯一的证据来源）。 */
@@ -561,7 +576,7 @@ test("collectOutputs：本会话 write/edit 的路径进产物，只读工具与
     toolCallEvent(3, 1, "read", "out/read-only.md"),
     toolCallEvent(4, 1, "bash", "out/shell.md"),
     toolCallEvent(5, 2, "write", "/tmp/outside.md"),
-    toolCallEvent(6, 2, "write", "notes.txt"),
+    toolCallEvent(6, 2, "write", "notes.log"),
     { type: "tool/call", seq: 7, data: { turn: 2, name: "write", arguments: "not json" } },
   ];
   const output = await collectOutputs({
@@ -570,7 +585,7 @@ test("collectOutputs：本会话 write/edit 的路径进产物，只读工具与
     events,
     exists: async () => true,
   });
-  assert.deepEqual(plain(output.files.map((file) => file.path)), ["docs/edited.md", "out/generated.html"], "绝对路径按 cwd 归一；read/bash/txt/工作区外都丢弃");
+  assert.deepEqual(plain(output.files.map((file) => file.path)), ["docs/edited.md", "out/generated.html"], "绝对路径按 cwd 归一；read/bash/非白名单后缀/工作区外都丢弃");
   assert.equal(output.total, 2);
   assert.equal(output.files[1].address.startsWith("dsh-resource://file/session/s1/"), true);
 });
@@ -606,7 +621,7 @@ test("v0.21.5：present 交付的文件列入产物，绝对路径按工作区�
       { path: "docs/report.md", description: "报告" },
       { path: "/work/proj/out/chart.PNG", description: "图表" },
       { path: "docs/code.ts", description: "代码" },
-      { path: "docs/archive.zip", description: "压缩包" },
+      { path: "docs/archive.exe", description: "可执行文件" },
       { path: "   ", description: "空路径" },
     ]),
     presentCall(2, 1, ["docs/list-form.md"]),
@@ -781,7 +796,7 @@ test("v0.21.3：sources 里的子会话候选一并汇总，按改动时间倒�
       {
         cwd: "/ws",
         events: [
-          timedToolCall(1, 10, "notes.txt", "write"),
+          timedToolCall(1, 10, "notes.log", "write"),
           timedToolCall(2, 20, "docs/a.md", "bash"),
           timedToolCall(3, 30, "docs/b.md", "edit"),
         ],
