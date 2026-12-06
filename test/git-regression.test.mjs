@@ -27,6 +27,8 @@ test('快照与分支列表：返回当前分支、变更计数与文件明细',
     await writeFile(join(root, 'tracked.txt'), 'two\n');
     await writeFile(join(root, 'fresh.txt'), 'new\n');
     await rm(join(root, 'docs/a.md'));
+    // v0.22.1：宿主快照缓存 TTL 1.5s，裸写文件不会使缓存失效，等它过期再读。
+    await new Promise(resolve => setTimeout(resolve, 1600));
     const dirty = await call('git');
     assert.equal(dirty.changedCount, 3);
     assert.equal(fileOf(dirty, 'tracked.txt').status, 'M');

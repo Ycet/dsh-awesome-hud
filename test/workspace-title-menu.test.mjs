@@ -185,6 +185,9 @@ function renderMenu(items, options = {}) {
       Fragment: 'fragment',
       createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
       useEffect: () => undefined,
+      // v0.22.1：HudMenu 渲染后按实测尺寸夹取，需要 useRef 与 useState。
+      useRef: (value) => ({ current: value }),
+      useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => undefined],
     },
     react_dom: { createPortal: (node) => node },
     document: { body: {} },

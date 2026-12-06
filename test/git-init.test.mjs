@@ -160,6 +160,7 @@ test("Git 模块标题栏：加载中不出按钮，非仓库展示「初始化�
     initBusy: false,
     retryBusy: false,
     retryGit: () => {},
+    writing: null,
   };
   // 错误终态：右侧是「重试」按钮
   const retry = vm.runInNewContext(headExtra, { ...sandbox, erroring: true, loading: false, isRepo: false });
@@ -206,20 +207,21 @@ test("Git 模块：加载中先给提示，非仓库只展示提示，仓库正�
   assert.match(source, /const loading = \(props\.git === null \|\| props\.git === undefined\) && props\.gitError == null;/);
   assert.match(source, /const erroring = \(props\.git === null \|\| props\.git === undefined\) && props\.gitError != null;/);
   assert.match(source, /const isRepo = loading !== true && erroring !== true && props\.git\.isRepo === true;/);
-  assert.match(source, /const gitFiles = isRepo && Array\.isArray\(props\.git\.files\) \? props\.git\.files : \[\];/);
+  // v0.22.1：快照派生数据整体进 useMemo，避免轮询每次都重算。
+  assert.match(source, /const gitFiles = react\.useMemo\(\(\) => \(isRepo && Array\.isArray\(props\.git\.files\) \? props\.git\.files : \[\]\), \[isRepo, props\.git\]\);/);
   assert.match(source, /loading\n\t+\? react\.createElement\("div", \{ className: "hud-git-loading", role: "status", "aria-live": "polite" \}, t\("gitLoading"\)\)/);
   // 非仓库：正文是提示文案（不渲染 git graph / commit / revert）
   assert.match(source, /: react\.createElement\("div", \{ className: "hud-git-summary" \}, t\("gitNoRepo"\)\),/);
   assert.match(source, /isRepo \? react\.createElement\("div", \{ className: "hud-git-summary" \}, summaryText\) : null\)\)/);
   // 模块不再被「快照为空」挡掉：只要模块启用、且存在可探测的会话就渲染（加载态由模块内部处理）；
   // 例外是没有可探测会话时（空工作区新建页）保持隐藏，避免永远转圈。
-  assert.match(source, /git: \(\) => activeModules\.git === false \|\| \(git === null && moduleSessionId === ""\) \? null : react\.createElement\(GitModule, \{/);
+  assert.match(source, /git: \(\) => activeModules\.git === false \|\| \(git === null && moduleSessionId === ""\) \? null : react\.createElement\(MemoGitModule, \{/);
   assert.match(source, /git: git \?\? null,/);
   assert.doesNotMatch(source, /activeModules\.git === false \|\| git === null \|\| git === undefined/);
   // 变更计数与分组读取安全（非仓库快照没有 files）
   assert.match(source, /for \(const file of gitFiles\) \{/);
-  assert.match(source, /const stagedFiles = gitFiles\.filter\(\(file\) => file\.staged === true\);/);
-  assert.match(source, /const changesFiles = gitFiles\.filter\(\(file\) => file\.unstaged === true\);/);
+  assert.match(source, /const stagedFiles = react\.useMemo\(\(\) => gitFiles\.filter\(\(file\) => file\.staged === true\), \[gitFiles\]\);/);
+  assert.match(source, /const changesFiles = react\.useMemo\(\(\) => gitFiles\.filter\(\(file\) => file\.unstaged === true\), \[gitFiles\]\);/);
 });
 
 test("端到端：非仓库快照渲染「初始化仓库」，init 后的快照渲染分支按钮", async () => {
@@ -236,6 +238,7 @@ test("端到端：非仓库快照渲染「初始化仓库」，init 后的快照
     initBusy: false,
     retryBusy: false,
     retryGit: () => {},
+    writing: null,
     erroring: false,
     loading: false,
     isRepo: snapshot.isRepo === true,

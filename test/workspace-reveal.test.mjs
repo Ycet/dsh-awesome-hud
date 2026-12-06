@@ -59,7 +59,7 @@ test('workspace/desktop 在官方服务缺失时按平台推断并保留 subproc
   }
 });
 
-test('workspace/reveal 把已注册工作区路径交给官方原生打开（action=reveal）', async () => {
+test('workspace/reveal 把已注册工作区路径交给官方原生打开（不传 action，直接进入目录）', async () => {
   const dir = await makeDir('hud-reveal-');
   try {
     const calls = [];
@@ -75,7 +75,8 @@ test('workspace/reveal 把已注册工作区路径交给官方原生打开（act
     assert.equal(result.opened, true);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].aborted, false);
-    assert.equal(calls[0].request.action, 'reveal');
+    // v0.22.1：不传 action，官方按「打开该路径」处理，避免 macOS 的 open -R 打开父目录。
+    assert.equal(calls[0].request.action, undefined);
     assert.equal(calls[0].request.path, await realpath(dir));
   } finally {
     await rm(dir, { recursive: true, force: true });

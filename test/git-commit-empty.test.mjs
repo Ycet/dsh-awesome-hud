@@ -26,7 +26,7 @@ test("模块动作区：commit 按钮不再按暂存数量置灰，仍绑定 ope
   assert.match(commitButton, /onClick: openCommit/);
   assert.doesNotMatch(commitButton, /disabled: stagedCount === 0/, "commit 按钮不得再因无暂存而置灰");
   // git graph / revert 的置灰规则保持原样
-  assert.match(actions, /disabled: revertableCount === 0,/);
+  assert.match(actions, /disabled: revertableCount === 0 \|\| writing !== null,/, "revert 仍按可撤销数量置灰（并受写操作忙碌态约束）");
 });
 
 test("commit 弹窗：无暂存变更时两个按钮置灰，并显示空态提示行", () => {

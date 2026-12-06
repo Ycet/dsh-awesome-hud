@@ -32,6 +32,8 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
     uiSession: { adapter: { current: store(binding) } }, ...extraServices };
   const react = {
     Component: class {}, Fragment: 'fragment',
+    // v0.22.1：GitModule 改用 react.memo；测试替身直接返回组件本身（浅比较不参与断言）。
+    memo: component => component,
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
     useState: init => { let value = typeof init === 'function' ? init() : init; return [value, next => { value = typeof next === 'function' ? next(value) : next; }]; },
     useRef: value => ({ current: value }), useMemo: fn => fn(), useCallback: fn => fn,

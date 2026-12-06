@@ -175,7 +175,10 @@ test("菜单定位：文件菜单按条目数与分割线数夹取到视口内",
   assert.match(source, /const items = group === "staged" \? 8 : 10;/);
   assert.match(source, /const items = group === "staged" \? 6 : 8;/);
   assert.match(source, /gitMenuPlacement\(event, items, 2\)/);
-  assert.match(source, /const gitMenuPlacement = \(event, itemCount, dividerCount = 0\) => \{/);
+  // v0.22.1：菜单宽度可配（Git 菜单加宽以容纳长文案），并按实测尺寸再夹取一次。
+  assert.match(source, /const gitMenuPlacement = \(event, itemCount, dividerCount = 0, menuWidth = GIT_MENU_WIDTH\) => \{/);
+  assert.match(source, /const GIT_MENU_WIDTH = 250;/);
+  assert.match(source, /react\.createElement\(GitMenu, \{ left: menu\.left, top: menu\.top, width: menu\.width \?\? GIT_MENU_WIDTH \}, items\)/);
   assert.match(source, /react_dom\.createPortal\(fileMenu, document\.body\)/);
 });
 

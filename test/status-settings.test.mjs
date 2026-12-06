@@ -83,16 +83,16 @@ test("normalizeSettings：usage 缺失/损坏收敛为默认", () => {
 
 test("defaultContextSettings 与 normalizeContextSettings：默认样式/展示，坏值回退", () => {
 	// v0.21.2：pinned 已移出上下文设置（改为顶层「任一模块置顶」）
-	assert.deepEqual(defaultContextSettings(), { barStyle: "default", showStats: true, showUsage: true });
+	assert.deepEqual(defaultContextSettings(), { barStyle: "default", showStats: true, showUsage: true, showBreakdown: false });
 	assert.deepEqual(normalizeContextSettings(null), defaultContextSettings());
-	assert.deepEqual(normalizeContextSettings({ barStyle: "segmented", showStats: false }), { barStyle: "segmented", showStats: false, showUsage: true });
+	assert.deepEqual(normalizeContextSettings({ barStyle: "segmented", showStats: false }), { barStyle: "segmented", showStats: false, showUsage: true, showBreakdown: false });
 	assert.deepEqual(normalizeContextSettings({ barStyle: "x", showStats: "x", showUsage: 0 }), defaultContextSettings());
 	// 旧字段被忽略，不会混进收敛结果
 	assert.deepEqual(normalizeContextSettings({ pinned: true }), defaultContextSettings());
 	assert.deepEqual(normalizeContextSettings({ pinned: "yes" }), defaultContextSettings());
 	// 历史设置没有 context 字段时，normalizeSettings 补齐默认值
 	assert.deepEqual(normalizeSettings({ modules: { git: false } }).context, defaultContextSettings());
-	assert.deepEqual(contextSettingsOf({ context: { barStyle: "segmented" } }), { barStyle: "segmented", showStats: true, showUsage: true });
+	assert.deepEqual(contextSettingsOf({ context: { barStyle: "segmented" } }), { barStyle: "segmented", showStats: true, showUsage: true, showBreakdown: false });
 });
 
 test("sanitizeContextPatch：只接受 barStyle 合法值与非空布尔字段", () => {

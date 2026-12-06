@@ -331,9 +331,9 @@ test('primitives 可用时右栏直接使用官方 Switch / SegmentedControl', (
   const dialog = runtime.render(baseProps());
 
   const official = nodes(dialog).filter(node => node.type === OfficialSwitch);
-  // 面板 2 + 上下文 3（三项展示；v0.21.2 移除「上下文模块位置固定」）+ 用量 3（三行数据；折叠展示用下拉）
-  // + 便笺 1（v0.21.0 弹窗编辑）= 9
-  assert.equal(official.length, 9, '所有启停项都应走官方 Switch');
+  // 面板 2 + 上下文 4（v0.22.1 追加「始终显示占用明细」）+ 用量 3（折叠展示用下拉）
+  // + 便笺 1（v0.21.0 弹窗编辑）= 10
+  assert.equal(official.length, 10, '所有启停项都应走官方 Switch');
   // v0.21.0：分段控件 3 个（面板样式 + 侧位 + git 变更查看方式）。
   assert.equal(nodes(dialog).filter(node => node.type === OfficialSegmented).length, 3);
   // 官方组件必须收到受控 props。
@@ -373,12 +373,14 @@ test('置灰设置项：原因文字走红字样式，未置灰行保持次要�
   }));
   const cards = byClass(dialog, 'hud-settings-section hud-settings-section-card');
   const contextRows = byClass(cards[1], 'hud-setting-row');
-  // v0.21.2：「上下文模块位置固定」已移除，上下文卡片只剩三行正常设置。
-  assert.equal(contextRows.length, 3, '上下文卡片三项设置');
+  // v0.20 起的既有三行 + v0.22.1 的「始终显示占用明细」开关。
+  assert.equal(contextRows.length, 4, '上下文卡片四项设置');
   assert.equal(contextRows[0].props['data-disabled'], false);
   // 上下文卡片顺序：会话统计 → Token 用量 → 分段进度条（v0.19.2）。
   assert.equal(textOf(byClass(contextRows[0], 'hud-setting-hint')[0]), 'settingsContextStatsHint');
   assert.equal(textOf(byClass(contextRows[2], 'hud-setting-hint')[0]), 'settingsContextBarStyleHint');
+  // v0.22.1：第四行为「始终显示占用明细」开关，默认关闭。
+  assert.equal(textOf(byClass(contextRows[3], 'hud-setting-hint')[0]), 'settingsContextBreakdownHint');
 
   // 用量两行：原因同样落在说明小字里，codex 区分「插件不可用」与「已启用但未登录」。
   const usageRows = byClass(cards[2], 'hud-setting-row');

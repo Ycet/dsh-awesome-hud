@@ -52,8 +52,8 @@ test("Git 模块接线：gitView、悬浮操作、文件夹批量、右键图标
   assert.match(source, /const gitView = props\.gitView === "tree" \? "tree" : "list";/);
   assert.match(source, /const GIT_COLLAPSED_DIRS = new Set\(\);/);
   assert.match(source, /const \[collapsedDirs, setCollapsedDirs\] = react\.useState\(\(\) => new Set\(GIT_COLLAPSED_DIRS\)\);/);
-  assert.match(source, /gitView === "tree" \? renderTreeNodes\(gitChangeTree\(stagedFiles\), "staged"\) : stagedFiles\.map/);
-  assert.match(source, /gitView === "tree" \? renderTreeNodes\(gitChangeTree\(changesFiles\), "changes"\) : changesFiles\.map/);
+  assert.match(source, /gitView === "tree" \? renderTreeNodes\(stagedTree, "staged"\) : stagedFiles\.map/);
+  assert.match(source, /gitView === "tree" \? renderTreeNodes\(changesTree, "changes"\) : changesFiles\.map/);
   assert.match(source, /renderTreeNodes\(node\.children, group, depth \+ 1\)/);
   assert.match(source, /className: "hud-git-tree-caret"/);
   assert.match(source, /className: "hud-git-file-actions"/);

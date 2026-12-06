@@ -108,9 +108,9 @@ test("旧字段迁移：context.pinned=true → 上下文置顶，显式 pinned 
 });
 
 test("上下文设置段不再包含 pinned，且旧 patch 被忽略", () => {
-  assert.deepEqual(defaultContextSettings(), { barStyle: "default", showStats: true, showUsage: true });
-  assert.deepEqual(normalizeContextSettings({ barStyle: "segmented", pinned: true }), { barStyle: "segmented", showStats: true, showUsage: true });
-  assert.deepEqual(contextSettingsOf({ context: { barStyle: "segmented", pinned: true } }), { barStyle: "segmented", showStats: true, showUsage: true });
+  assert.deepEqual(defaultContextSettings(), { barStyle: "default", showStats: true, showUsage: true, showBreakdown: false });
+  assert.deepEqual(normalizeContextSettings({ barStyle: "segmented", pinned: true }), { barStyle: "segmented", showStats: true, showUsage: true, showBreakdown: false });
+  assert.deepEqual(contextSettingsOf({ context: { barStyle: "segmented", pinned: true } }), { barStyle: "segmented", showStats: true, showUsage: true, showBreakdown: false });
   // 只剩旧的 pinned 字段 → 没有可写的白名单字段，整体视为无效 patch
   assert.equal(sanitizeContextPatch({ pinned: true }), null);
 });
