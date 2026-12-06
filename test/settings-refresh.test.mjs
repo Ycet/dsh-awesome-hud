@@ -6,7 +6,13 @@ import vm from 'node:vm';
 import {
   MODULE_KEYS, PANEL_SIDES, defaultModules, defaultUsageDisplay, defaultContextSettings,
   normalizeContextSettings, defaultModuleOrder, normalizeModuleOrder, defaultPanelSettings, normalizePanelSettings,
-} from '../lib/settings.js';
+
+  DEFAULT_OUTPUT_EXTENSIONS,
+  defaultOutputSettings,
+  normalizeOutputMaxCount,
+  normalizeOutputExtension,
+  normalizeOutputExtensions,
+  normalizeOutputSettings,} from '../lib/settings.js';
 import { clientSource } from './helpers/client-harness.mjs';
 
 const start = clientSource.indexOf('function useHudModules()');
@@ -93,6 +99,17 @@ function createHarness(options = {}) {
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
     normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list' }),
     GIT_VIEW_DEFAULT: 'list',
+    OUTPUT_COUNT_MIN: 5,
+    OUTPUT_COUNT_MAX: 20,
+    OUTPUT_COUNT_DEFAULT: 10,
+    OUTPUT_EXT_MAX_TAGS: 40,
+    OUTPUT_EXT_MAX_LENGTH: 10,
+    DEFAULT_OUTPUT_EXTENSIONS,
+    defaultOutputSettings,
+    normalizeOutputMaxCount,
+    normalizeOutputExtension,
+    normalizeOutputExtensions,
+    normalizeOutputSettings,
     normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true }),
     PANEL_SIDES: [...PANEL_SIDES],
     defaultModules,

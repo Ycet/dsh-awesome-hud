@@ -148,15 +148,18 @@ test("便笺按钮区：固定两行（清空在上独占一行，另两个各�
   // 铺满后按钮必须 border-box + 单行：否则 padding/边框会把整宽按钮顶出便笺右边界，英文文案会被折成两行
   assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-btn-small\{box-sizing:border-box;white-space:nowrap\}/);
   // v0.19.0：不再按可用宽度实测切换，恒定堆叠（中英界面布局一致）
-  assert.match(source, /"data-stacked": "",/);
+  assert.match(source, /"data-stacked": ""/);
   assert.equal(/scrollWidth/.test(source), false, "不再按自然宽度测量按钮");
   assert.equal(/setStacked/.test(source), false, "不再有堆叠状态");
   // 清空按钮带稳定类名，供堆叠规则选中；按钮顺序仍是 清空 → 从聊天导入 → 添加至聊天
-  assert.match(source, /className: clearConfirming \? "hud-btn-small hud-note-clear hud-note-clear-confirm" : "hud-btn-small hud-note-clear"/);
+  // v0.22.0：确认态分裂为「取消 + 确认删除」，两个类名都要存在。
+  assert.match(source, /className: "hud-btn-small hud-note-clear"/);
+  assert.match(source, /className: "hud-btn-small hud-note-clear-cancel"/);
+  assert.match(source, /className: "hud-btn-small hud-note-clear-confirm"/);
   assert.match(source, /className: "hud-btn-small hud-note-import"/);
   assert.match(source, /className: "hud-btn-small hud-note-send"/);
   const actions = source.indexOf('className: "hud-note-buttons"');
-  const clear = source.indexOf('t(clearConfirming ? "noteClearConfirm" : "noteClear")', actions);
+  const clear = source.indexOf('t("noteClear")', actions);
   const importFromChat = source.indexOf('t("noteImportFromChat")', actions);
   const send = source.indexOf('t("noteSendToChat")', actions);
   assert.ok(actions > 0 && clear > actions && importFromChat > clear && send > importFromChat);
@@ -285,7 +288,7 @@ test("缩略图栏与灯箱：结构、交互与悬停保持标记", () => {
   assert.match(source, /Math\.abs\(moveEvent\.clientX - startX\) > 3\) imageDragMovedRef\.current = true;/);
   // 灯箱：portal 到 body、role=dialog + aria-modal、Esc / 遮罩关闭
   const lightboxStart = source.indexOf("function NoteImageLightbox(");
-  const lightbox = source.slice(lightboxStart, lightboxStart + 2600);
+  const lightbox = source.slice(lightboxStart, lightboxStart + 9000);
   assert.match(lightbox, /react_dom\.createPortal\(lightbox, document\.body\)/);
   assert.match(lightbox, /role: "dialog",\n\t+"aria-modal": "true"/);
   assert.match(lightbox, /"aria-modal": "true"/);
@@ -295,6 +298,6 @@ test("缩略图栏与灯箱：结构、交互与悬停保持标记", () => {
 
 test("只有图片没有文字时，「清空」与「添加至聊天」都保持可用", () => {
   // 置灰条件同时看文字与图片
-  assert.match(source, /disabled: note\.text === "" && images\.length === 0,\s*\n\s*"aria-label": t\(clearConfirming/);
+  assert.match(source, /disabled: note\.text === "" && images\.length === 0,\s*\n\s*"aria-label": t\("noteClear"\)/);
   assert.match(source, /disabled: note\.text === "" && images\.length === 0,\s*\n\s*onClick: \(\) => \{ void onAddToChat\(\); \}/);
 });

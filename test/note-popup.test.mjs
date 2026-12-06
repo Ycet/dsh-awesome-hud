@@ -357,7 +357,9 @@ test('弹窗中的便笺被删除、或开关被关闭时，弹窗自动收起',
   // 删除按钮 → 行内二次确认 → 确认。
   const bar = byClass(tree, 'hud-note-bar')[0];
   const actions = byClass(bar, 'hud-note-bar-actions')[0];
-  const trash = actions.children.find((node) => node.type === 'button');
+  const trash = actions.children
+    .flatMap((node) => (node.type === 'fragment' ? node.children : [node]))
+    .find((node) => node.type === 'button' && node.props['aria-label'] === '删除便笺');
   trash.props.onClick();
   tree = ui.render({ notePopupEdit: true });
   const confirmBar = byClass(tree, 'hud-note-bar')[0];

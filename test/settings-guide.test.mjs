@@ -7,7 +7,13 @@ import vm from 'node:vm';
 import {
   MODULE_KEYS, defaultModules, defaultUsageDisplay, defaultContextSettings, normalizeContextSettings,
   normalizeModuleOrder, defaultPanelSettings, normalizePanelSettings,
-} from '../lib/settings.js';
+
+  DEFAULT_OUTPUT_EXTENSIONS,
+  defaultOutputSettings,
+  normalizeOutputMaxCount,
+  normalizeOutputExtension,
+  normalizeOutputExtensions,
+  normalizeOutputSettings,} from '../lib/settings.js';
 import { extractFunction, extractConst, hudClient, nodes, clientSource } from './helpers/client-harness.mjs';
 import { assetFileFor } from '../lib/index.js';
 
@@ -27,6 +33,7 @@ function createRuntime(primitives = null) {
     primitives,
     Icon: 'Icon',
     t: key => key,
+    interpolate: (value, params) => String(value).replace(/\{(\w+)\}/gu, (match, key) => (params && key in params ? String(params[key]) : match)),
     isImeComposing: () => false,
     suppressNativeDragImage: () => {},
     MODULE_KEYS: [...MODULE_KEYS],
@@ -52,6 +59,17 @@ function createRuntime(primitives = null) {
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
     normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list' }),
     GIT_VIEW_DEFAULT: 'list',
+    OUTPUT_COUNT_MIN: 5,
+    OUTPUT_COUNT_MAX: 20,
+    OUTPUT_COUNT_DEFAULT: 10,
+    OUTPUT_EXT_MAX_TAGS: 40,
+    OUTPUT_EXT_MAX_LENGTH: 10,
+    DEFAULT_OUTPUT_EXTENSIONS,
+    defaultOutputSettings,
+    normalizeOutputMaxCount,
+    normalizeOutputExtension,
+    normalizeOutputExtensions,
+    normalizeOutputSettings,
     normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true }),
     noteCountViolations: () => [],
     toast: () => {},
@@ -112,6 +130,8 @@ function createRuntime(primitives = null) {
       extractFunction('HudSwitch'),
       extractFunction('HudSegmented'),
       extractFunction('HudNumberStepper'),
+      extractFunction('HudTagInput'),
+      extractFunction('sameOutputExtensions'),
       extractFunction('SettingRow'),
       extractFunction('SettingsGuide'),
       extractFunction('sameOrder'),
@@ -283,9 +303,9 @@ test('说明页：12 个模块小节，每节按小标题分组并逐行「名�
       assert.ok(items.length >= 1 && items.length <= 12, `${section.key}/${group.key} 条目数量应克制（1–12 条）`);
       total += items.length;
     }
-    // 整节上限：HUD 面板（7 + 2 + 8）、Git（7 + 3 + 4）与便笺（10 + 8）分多个小标题，允许更多；
+    // 整节上限：HUD 面板（7 + 2 + 8）、Git（7 + 3 + 4）、便笺（9 + 11，v0.22.0 增加「引用到输入框」与「切换便笺」）与计划清单（4 + 4）分多个小标题，允许更多；
     // 其余模块单小节按 12 条克制。
-    const limit = section.key === 'panel' ? 18 : section.key === 'note' ? 18 : section.key === 'git' ? 16 : 12;
+    const limit = section.key === 'panel' ? 18 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 16 : 12;
     assert.ok(total >= 3 && total <= limit, `${section.key} 整节条目总数应为 3–${limit} 条（保持简短）`);
   }
 });
@@ -385,7 +405,7 @@ test('底部栏常驻：未改动时「恢复默认」「保存设置」都置�
   footer()[1].props.onClick();
   assert.equal(confirmations.length, 1);
   // v0.21.2：追加第 8 个参数（置顶模块键）。
-  assert.equal(confirmations[0].length, 8, '确认时同时提交八个草稿（含便笺、git 变更与置顶）');
+  assert.equal(confirmations[0].length, 9, '确认时同时提交九个草稿（含便笺、git 变更、置顶与产物设置）');
 });
 
 test('guideActiveKey：首屏 / 阈值边界 / 末尾 / 负滚动位置 / 空大纲', () => {
@@ -429,7 +449,7 @@ test('双语：大纲与标签引用的键在 zh / en 字典中都存在且非�
 });
 
 test('样式：目录 240px 与设置页左栏对齐、内容区独立滚动、选中标签品牌色下划线', () => {
-  assert.match(clientSource, /\.hud-settings-head\{padding:0 14px;height:48px;align-items:stretch\}/);
+  assert.match(clientSource, /\.hud-settings-head\{padding:0 14px;height:58px;align-items:stretch\}/);
   assert.match(clientSource, /\.hud-settings-tab\[data-active=true\]\{color:var\(--dsw-alias-label-primary\);border-bottom-color:var\(--dsw-alias-state-business-primary\)\}/);
   assert.match(clientSource, /\.hud-settings-body\{flex:1 1 auto;min-height:0;position:relative;display:flex;align-items:stretch\}/);
   assert.match(clientSource, /\.hud-guide-toc\{flex:none;width:240px;box-sizing:border-box;overflow-y:auto/);

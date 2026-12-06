@@ -5,7 +5,13 @@ import vm from 'node:vm';
 import {
   MODULE_KEYS, defaultModules, defaultUsageDisplay, defaultContextSettings, normalizeContextSettings,
   normalizeModuleOrder, defaultPanelSettings, normalizePanelSettings,
-} from '../lib/settings.js';
+
+  DEFAULT_OUTPUT_EXTENSIONS,
+  defaultOutputSettings,
+  normalizeOutputMaxCount,
+  normalizeOutputExtension,
+  normalizeOutputExtensions,
+  normalizeOutputSettings,} from '../lib/settings.js';
 import { extractFunction, extractConst, nodes, clientSource as clientSource } from './helpers/client-harness.mjs';
 
 const USAGE_SETTING_KEYS = ['deepseek', 'opencode', 'codex'];
@@ -54,6 +60,17 @@ function createRuntime(primitives, options = {}) {
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
     normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list' }),
     GIT_VIEW_DEFAULT: 'list',
+    OUTPUT_COUNT_MIN: 5,
+    OUTPUT_COUNT_MAX: 20,
+    OUTPUT_COUNT_DEFAULT: 10,
+    OUTPUT_EXT_MAX_TAGS: 40,
+    OUTPUT_EXT_MAX_LENGTH: 10,
+    DEFAULT_OUTPUT_EXTENSIONS,
+    defaultOutputSettings,
+    normalizeOutputMaxCount,
+    normalizeOutputExtension,
+    normalizeOutputExtensions,
+    normalizeOutputSettings,
     normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true }),
     // v0.21.2：置顶按钮的图钉图标走官方 primitives（officialIcon / OfficialIcon 均按真实源码抽取）
     noteCountViolations: options.noteViolations ?? (() => []),
@@ -110,6 +127,8 @@ function createRuntime(primitives, options = {}) {
      ${extractFunction('HudSwitch')}
      ${extractFunction('HudSegmented')}
      ${extractFunction('HudNumberStepper')}
+     ${extractFunction('HudTagInput')}
+     ${extractFunction('sameOutputExtensions')}
      ${extractFunction('SettingRow')}
      ${extractFunction('guideActiveKey')}
      ${extractConst('GUIDE_SECTIONS')}
@@ -174,7 +193,7 @@ const textOf = node => {
   return (node.children ?? []).flat(Infinity).map(textOf).join('');
 };
 
-test('左右分栏：左栏模块清单，右栏五个卡片式设置分区', () => {
+test('左右分栏：左栏模块清单，右栏六个卡片式设置分区', () => {
   const runtime = createRuntime(null);
   const dialog = runtime.render(baseProps());
 
@@ -190,12 +209,12 @@ test('左右分栏：左栏模块清单，右栏五个卡片式设置分区', ()
   assert.equal(nodes(left).filter(node => node.type === 'input').length, MODULE_KEYS.length);
   assert.equal(nodes(left).filter(node => node.props?.role === 'switch').length, 0, '左栏保留勾选框，不换开关');
 
-  // 右栏：面板 / 上下文 / 用量 / git变更 / 便笺 五张卡片，顺序固定（v0.21.0 新增 git变更）。
+  // 右栏：面板 / 上下文 / 用量 / 产物 / git变更 / 便笺 六张卡片，顺序固定（v0.22.0 新增产物设置）。
   const right = byClass(dialog, 'hud-settings-pane hud-settings-pane-detail')[0];
   const cards = byClass(right, 'hud-settings-section hud-settings-section-card');
-  assert.equal(cards.length, 5);
+  assert.equal(cards.length, 6);
   assert.deepEqual(cards.map(card => textOf(byClass(card, 'hud-settings-section-title')[0])), [
-    'settingsPanelTitle', 'settingsContextTitle', 'settingsUsageTitle', 'settingsGitTitle', 'settingsNoteTitle',
+    'settingsPanelTitle', 'settingsContextTitle', 'settingsUsageTitle', 'settingsOutputsTitle', 'settingsGitTitle', 'settingsNoteTitle',
   ]);
 });
 
@@ -581,9 +600,10 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
   assert.equal(confirm().props.disabled, false, '改动后可点');
   confirm().props.onClick();
   assert.equal(calls.length, 1, '只改其它设置时必须能保存');
-  // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）。
-  assert.equal(calls[0].length, 8);
+  // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）；v0.22.0 再追加第 9 个（产物设置）。
+  assert.equal(calls[0].length, 9);
   assert.equal(calls[0][7], '', '未置顶时提交空字符串');
+  assert.deepEqual(calls[0][8], { maxCount: 10, extensions: DEFAULT_OUTPUT_EXTENSIONS }, '默认产物设置随确认提交');
 });
 
 test('调整便笺上限且工作区超限时同样保存成功', () => {

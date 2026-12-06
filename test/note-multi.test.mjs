@@ -114,7 +114,7 @@ test("客户端接线：达到上限只 toast；上限调低后仍可保存", ()
   const confirmStart = source.indexOf("const confirmSettings = () => {");
   const body = source.slice(confirmStart, source.indexOf("};", confirmStart));
   assert.doesNotMatch(body, /noteCountViolations|noteCapRejected|violations/);
-  assert.match(body, /props\.onConfirm\(draft, usageDraft, savedOrder, contextDraft, panelDraft, noteDraft, gitDraft, pinnedKey\);/);
+  assert.match(body, /props\.onConfirm\(draft, usageDraft, savedOrder, contextDraft, panelDraft, noteDraft, gitDraft, pinnedKey, normalizeOutputSettings\(outputsDraft\)\);/);
   assert.match(source, /noteLimitReached: "便笺数量已达上限 \{count\} 条，请在 HUD 设置中调整"/);
 });
 
@@ -136,7 +136,7 @@ test("列表视图：便笺条结构（拖动条/标题/悬停按钮）、空态
   // 悬停显示 / 键盘与触屏降级
   // v0.21.9：行级 :focus-within 会让关闭弹窗后的删除按钮残留，改为键盘可见焦点判定。
   assert.match(source, /\.hud-note-bar:hover \.hud-note-bar-actions,\.hud-note-bar:has\(:focus-visible\) \.hud-note-bar-actions/);
-  assert.match(source, /@media\(hover:none\)\{\.hud-note-bar-title\{padding-right:52px\}/);
+  assert.match(source, /@media\(hover:none\)\{\.hud-note-bar-title\{padding-right:92px\}/);
 });
 
 test("编辑视图：返回/标题输入/图片拖动/共用高度/删除全部确认", () => {

@@ -339,6 +339,6 @@ test('v0.20.0：变更文件行改为「文件名 + 灰色相对目录」，保�
   assert.doesNotMatch(row, /hud-file-path/, '整段路径文本已拆成文件名 + 目录');
 
   // 3) 样式：文件名 500 字重、目录 11.5px 灰色次要色，与「产物」模块的文件行一致。
-  assert.match(clientSource, /\.hud-change-name\{flex:none;max-width:60%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var\(--dsw-alias-label-primary\)\}/);
-  assert.match(clientSource, /\.hud-change-dir\{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11\.5px;line-height:18px;color:var\(--dsw-alias-label-secondary\)\}/);
+  assert.match(clientSource, /\.hud-change-name\{flex:0 1 auto;max-width:45%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var\(--dsw-alias-label-primary\)\}/);
+  assert.match(clientSource, /\.hud-change-dir\{flex:1 1 0;min-width:0;padding-right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11\.5px;line-height:18px;color:var\(--dsw-alias-label-secondary\)\}/);
 });

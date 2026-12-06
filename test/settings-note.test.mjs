@@ -7,6 +7,8 @@ import {
   NOTE_COUNT_MIN, NOTE_COUNT_MAX, NOTE_COUNT_DEFAULT, NOTE_POPUP_EDIT_DEFAULT, NOTE_SETTING_KEYS,
   normalizeNoteMaxCount, normalizeNoteSettings, sanitizeNotePatch, noteSettingsOf,
   defaultSettings, normalizeSettings, isDefaultSettings,
+
+  outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
 } from "../lib/settings.js";
 import { Config } from "../lib/index.js";
 import { clientSource as source, extractConst } from "./helpers/client-harness.mjs";
@@ -66,9 +68,10 @@ test("宿主设置接口：GET 返回 note，POST 合并 note 并回显", async 
     normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizeGitPatch,
     modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, gitSettingsOf, normalizeModuleOrder, defaultModuleOrder,
     sanitizePinnedPatch, pinnedOf, normalizePinned,
+    outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   const initial = await context.handler(true, null);
   assert.deepEqual(JSON.parse(JSON.stringify(initial.note)), { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false }, "默认 GET 返回 maxCount=5 与 popupEdit=false");
   const saved = await context.handler(false, { note: { maxCount: 9, popupEdit: true } });
@@ -104,7 +107,7 @@ test("客户端接线：设置卡片、数字步进器、确认前校验与恢�
   assert.match(source.slice(resetStart, resetStart + 600), /setNoteDraft\(defaultNoteSettings\(\)\);/);
   assert.match(source, /const resetAllSettings = \(\) => \{/);
   // 面板设置菜单把草稿一并提交给 updateSettings。
-  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft\);/);
+  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft\);/);
   // 说明页与 README 用同一套 5–20 文案依据。
   // v0.21.2：说明页改为「名称：说明」一行一条，仍要写清范围与超限表现。
   // v0.21.2：说明页只讲用户能看到的功能与设置，超限现状这类边界不再写进说明页。

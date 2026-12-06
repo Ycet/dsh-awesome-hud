@@ -31,9 +31,21 @@ test("操作区自身获得焦点时仍然可见，键盘用户不会丢按钮",
 test("默认隐藏、删除确认与触屏兜底保持不变", () => {
   assert.match(source, /\.hud-note-bar-actions\{position:absolute;top:0;bottom:0;right:6px;display:inline-flex;align-items:center;gap:2px;background:var\(--hud-note-bar-bg\);opacity:0;visibility:hidden/);
   assert.match(source, /\.hud-note-bar\[data-confirming=true\] \.hud-note-bar-actions\{opacity:1;visibility:visible\}/);
-  assert.match(source, /@media\(hover:none\)\{\.hud-note-bar-title\{padding-right:52px\}\.hud-note-bar-actions\{opacity:1;visibility:visible\}\}/);
+  assert.match(source, /@media\(hover:none\)\{\.hud-note-bar-title\{padding-right:92px\}\.hud-note-bar-actions\{opacity:1;visibility:visible\}\}/);
 });
 
 test("关闭弹窗仍会把焦点还原到触发元素（可见性由上面的焦点判定兜住）", () => {
   assert.match(source, /return \(\) => \{ previous\?\.focus\?\.\(\); \};/);
+});
+
+test("v0.22.0：@ 引用按钮排在复制按钮之前，两者与删除同属悬浮操作区", () => {
+  const atIndex = source.indexOf('t("noteAddToInput")');
+  const copyIndex = source.indexOf('t("noteCopy")');
+  assert.ok(atIndex > 0, "@ 按钮必须带 noteAddToInput 文案");
+  assert.ok(copyIndex > 0, "复制按钮必须带 noteCopy 文案");
+  assert.ok(atIndex < copyIndex, "@ 按钮必须排在复制按钮之前");
+  // v0.22.0：@ 与复制为语义蓝（data-tone=info），删除为语义红（data-tone=danger）。
+  assert.match(source, /className: "hud-ic-btn",\s*"data-tone": "info",\s*"aria-label": t\("noteAddToInput"\)/);
+  assert.match(source, /className: "hud-ic-btn",\s*"data-tone": "info",\s*"aria-label": t\("noteCopy"\)/);
+  assert.match(source, /className: "hud-ic-btn",\s*"data-tone": "danger",\s*"aria-label": t\("noteDelete"\)/);
 });

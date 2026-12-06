@@ -22,7 +22,8 @@ function loadNoteUi(options = {}) {
     noteAdd: '添加便笺', noteCreateFromChat: '从聊天创建', noteDeleteAll: '删除全部便笺',
     noteDeleteAllTitle: '删除全部便笺', noteDeleteAllNote: '将删除全部 {count} 条便笺及其图片，此操作不可撤销。',
     noteDeleteAllConfirm: '删除全部', noteDeleteTitle: '删除便笺', noteDeleteNote: '将删除「{title}」及其图片，此操作不可撤销。',
-    noteDeleteConfirm: '删除', noteDelete: '删除便笺', noteEdit: '编辑便笺', noteBack: '返回便笺列表',
+    noteDeleteConfirm: '删除', noteDelete: '删除便笺', noteCopy: '复制便笺', noteCopySuffix: '_副本', noteEdit: '编辑便笺', noteBack: '返回便笺列表',
+    noteAddToInput: '添加至输入框',
     noteDrag: '拖动排序', noteTitlePlaceholder: '便笺标题', noteStorageUnavailable: '保存失败：无法写入本地存储',
     noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片',
     noteImageLimit: '便笺最多保存 {count} 张图片', noteImageStorageUnavailable: '当前环境无法持久化图片',
@@ -149,7 +150,7 @@ test('列表视图：空态文案 + 两个半宽按钮 + 删除全部（空时�
   assert.equal(deleteAll.props.disabled, true);
 });
 
-test('列表视图：便笺条（拖动条 / 可点击标题 / 仅删除按钮）', () => {
+test('列表视图：便笺条（拖动条 / 可点击标题 / @ / 复制与删除按钮）', () => {
   const storage = {
     'dsh-awesome-hud:notes': JSON.stringify({
       '/tmp/w': { v: 4, height: 180, notes: [{ id: 'n1', title: '便笺1', text: '第一条', updatedAt: 1 }] },
@@ -166,9 +167,14 @@ test('列表视图：便笺条（拖动条 / 可点击标题 / 仅删除按钮�
   assert.equal(title.props.role, 'button');
   assert.equal(typeof title.props.onClick, 'function');
   const actions = byClass(bar, 'hud-note-bar-actions')[0];
-  const buttons = actions.children.filter((child) => child.type === 'button');
-  assert.equal(buttons.length, 1, '操作区只剩删除按钮');
-  assert.equal(buttons[0].props['aria-label'], '删除便笺');
+  const buttons = actions.children
+    .flatMap((child) => (child.type === 'fragment' ? child.children : [child]))
+    .filter((child) => child.type === 'button');
+  // v0.22.0：@（引用到输入框）放在复制按钮左侧，操作区共三个按钮。
+  assert.equal(buttons.length, 3, '操作区为 @ + 复制 + 删除');
+  assert.equal(buttons[0].props['aria-label'], '添加至输入框');
+  assert.equal(buttons[1].props['aria-label'], '复制便笺');
+  assert.equal(buttons[2].props['aria-label'], '删除便笺');
 });
 
 test('编辑视图：返回 + 可编辑标题 + 图片区 + 共用高度 + 三个动作按钮', () => {
@@ -211,7 +217,10 @@ test('列表视图：删除单条改为行内二次确认（取消 / 确认）�
   const ui = loadNoteUi({ storage });
   let tree = ui.render({}, [{ notes: [note], height: 180, legacy: false }, null, []]);
   const actionsOf = () => byClass(byClass(tree, 'hud-note-bar')[0], 'hud-note-bar-actions')[0];
-  actionsOf().children.filter((child) => child.type === 'button')[0].props.onClick();
+  const buttonsOf = () => actionsOf().children
+    .flatMap((child) => (child.type === 'fragment' ? child.children : [child]))
+    .filter((child) => child.type === 'button');
+  buttonsOf().find((child) => child.props['aria-label'] === '删除便笺').props.onClick();
   tree = ui.render();
   // 行内确认：取消（close）+ 确认（check，红色），没有弹窗。
   const confirmButtons = nodes(actionsOf()).filter((child) => child.type === 'button');
@@ -220,13 +229,13 @@ test('列表视图：删除单条改为行内二次确认（取消 / 确认）�
   assert.ok(nodes(confirmButtons[1]).some((node) => node?.props?.name === 'check'), '确认按钮用对勾图标');
   confirmButtons[0].props.onClick();
   tree = ui.render();
-  assert.equal(nodes(actionsOf()).filter((child) => child.type === 'button').length, 1, '取消后回到删除按钮');
+  assert.equal(nodes(actionsOf()).filter((child) => child.type === 'button').length, 3, '取消后回到 @ + 复制 + 删除');
   assert.equal(JSON.parse(ui.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes.length, 1, '取消后便笺仍在');
 
   // 再次删除并确认 → 真正删除。
-  actionsOf().children.filter((child) => child.type === 'button')[0].props.onClick();
+  buttonsOf().find((child) => child.props['aria-label'] === '删除便笺').props.onClick();
   tree = ui.render();
-  nodes(actionsOf()).filter((child) => child.type === 'button')[1].props.onClick();
+  buttonsOf().find((child) => child.props['aria-label'] === '删除便笺').props.onClick();
   ui.flush();
   assert.equal(JSON.parse(ui.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes.length, 0, '确认后删除');
 });
@@ -283,9 +292,11 @@ test('新建便笺标题：按当前列表最大编号 + 1（删除最大编号�
   const ui2 = loadNoteUi({ storage: storage2 });
   tree = ui2.render();
   const actions = () => byClass(byClass(tree, 'hud-note-bar')[1], 'hud-note-bar-actions')[0];
-  nodes(actions()).filter((node) => node.type === 'button')[0].props.onClick();
+  const actionButtons = () => nodes(actions())
+    .filter((node) => node.type === 'button');
+  actionButtons().find((node) => node.props['aria-label'] === '删除便笺').props.onClick();
   tree = ui2.render();
-  nodes(actions()).filter((node) => node.type === 'button')[1].props.onClick();
+  actionButtons().find((node) => node.props['aria-label'] === '删除便笺').props.onClick();
   ui2.flush();
   stored = JSON.parse(ui2.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes;
   assert.deepEqual(stored.map((note) => note.title), ['便笺2'], '便笺8 已删除');

@@ -122,7 +122,8 @@ test("接线：五个点遮罩关闭的弹窗都改用同一套安全判定（�
   assert.match(source, /\.\.\.graphOverlayDismiss,/);
   // 旧的「点遮罩就关闭」写法必须全部消失；唯一保留的是便笺图片大图预览
   // （里面没有任何输入框，不存在拖选误关的问题）。
-  assert.match(source, /className: "hud-note-lightbox",[\s\S]{0,260}onClick: props\.onClose,/, "大图预览保持点击遮罩关闭");
+  // v0.22.0：灯箱改为「关闭按钮 + 帧内点击」，遮罩点击仍然关闭，拖拽松手后的点击会被吞掉。
+  assert.match(source, /className: "hud-note-lightbox",[\s\S]{0,1200}suppressClickRef\.current[\s\S]{0,200}props\.onClose\(\);/, "大图预览保持点击遮罩关闭");
   assert.doesNotMatch(source, /onClick: \(event\) => \{ if \(event\.target === event\.currentTarget\) props\.onClose\(\); \}/);
   // 遮罩层的 onClick 必须由 hook 提供：这些位置不再出现「直接绑 onClose/closeGraph」
   assert.doesNotMatch(source, /"aria-label": t\("gitGraph"\),\s*onClick: closeGraph,/);

@@ -5,7 +5,13 @@ import vm from 'node:vm';
 import {
   MODULE_KEYS, defaultModules, defaultUsageDisplay, defaultContextSettings, normalizeContextSettings,
   normalizeModuleOrder, defaultPanelSettings, normalizePanelSettings,
-} from '../lib/settings.js';
+
+  DEFAULT_OUTPUT_EXTENSIONS,
+  defaultOutputSettings,
+  normalizeOutputMaxCount,
+  normalizeOutputExtension,
+  normalizeOutputExtensions,
+  normalizeOutputSettings,} from '../lib/settings.js';
 import { extractFunction, extractConst, clientSource as source } from './helpers/client-harness.mjs';
 
 const USAGE_SETTING_KEYS = ['deepseek', 'opencode', 'codex'];
@@ -46,6 +52,17 @@ function createRuntime(options = {}) {
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
     normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list' }),
     GIT_VIEW_DEFAULT: 'list',
+    OUTPUT_COUNT_MIN: 5,
+    OUTPUT_COUNT_MAX: 20,
+    OUTPUT_COUNT_DEFAULT: 10,
+    OUTPUT_EXT_MAX_TAGS: 40,
+    OUTPUT_EXT_MAX_LENGTH: 10,
+    DEFAULT_OUTPUT_EXTENSIONS,
+    defaultOutputSettings,
+    normalizeOutputMaxCount,
+    normalizeOutputExtension,
+    normalizeOutputExtensions,
+    normalizeOutputSettings,
     normalizeNoteSettings: (raw) => ({
       maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount))
         ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5,
@@ -103,6 +120,8 @@ function createRuntime(options = {}) {
      ${extractFunction('HudSwitch')}
      ${extractFunction('HudSegmented')}
      ${extractFunction('HudNumberStepper')}
+     ${extractFunction('HudTagInput')}
+     ${extractFunction('sameOutputExtensions')}
      ${extractFunction('SettingRow')}
      ${extractFunction('sameOrder')}
      ${extractFunction('sameSettingsDraft')}

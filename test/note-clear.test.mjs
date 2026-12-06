@@ -112,7 +112,7 @@ test("persistNoteDocument 存储失败时返回 persisted=false 且不覆盖旧�
 
 test("NoteModule renders the clear / import / add buttons in order", () => {
   const actions = source.indexOf('className: "hud-note-buttons"');
-  const clear = source.indexOf('t(clearConfirming ? "noteClearConfirm" : "noteClear")', actions);
+  const clear = source.indexOf('t("noteClear")', actions);
   const importFromChat = source.indexOf('t("noteImportFromChat")', actions);
   const send = source.indexOf('t("noteSendToChat")', actions);
 
@@ -123,8 +123,11 @@ test("NoteModule renders the clear / import / add buttons in order", () => {
   assert.ok(send > importFromChat);
   // 文字与图片都为空时才置灰（只有图片同样可清空）
   assert.match(source, /disabled: note\.text === "" && images\.length === 0/);
-  assert.match(source, /"aria-label": t\(clearConfirming \? "noteClearConfirm" : "noteClear"\)/);
-  assert.match(source, /className: clearConfirming \? "hud-btn-small hud-note-clear hud-note-clear-confirm" : "hud-btn-small hud-note-clear"/);
+  // v0.22.0：清空改为「取消 + 确认删除」两键，非确认态仍是单个「清空」按钮。
+  assert.match(source, /className: "hud-btn-small hud-note-clear"/);
+  assert.match(source, /"aria-label": t\("noteClearCancel"\)/);
+  assert.match(source, /"aria-label": t\("noteClearConfirm"\)/);
+  assert.match(source, /className: "hud-btn-small hud-note-clear-confirm"/);
 });
 
 test("NoteModule implements the requested confirmation cancellation and synchronization", () => {
@@ -141,7 +144,7 @@ test("NoteModule implements the requested confirmation cancellation and synchron
 });
 
 test("clear confirmation styling is theme-aware and uses the error color", () => {
-  assert.match(source, /\.hud-note-clear-confirm\{border:1px solid var\(--dsw-alias-state-error-primary\);background:var\(--hud-surface-bg\);color:var\(--dsw-alias-state-error-primary\)\}/);
+  assert.match(source, /\.hud-note-clear-confirm\{border-color:var\(--dsw-alias-state-error-primary\);color:var\(--dsw-alias-state-error-primary\)\}/);
   // v0.19.0：按钮区固定两行，且容器铺满便笺内容宽度（不再收缩到内容宽、右对齐）
   assert.match(source, /\.hud-note-buttons\{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap;min-width:0;flex:1 1 100%\}/);
   assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-note-clear\{order:-1;flex:1 0 100%;justify-content:center\}/);

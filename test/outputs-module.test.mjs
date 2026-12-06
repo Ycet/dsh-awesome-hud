@@ -710,6 +710,8 @@ test("v0.21.0：产物右键菜单：五项、分割线、添加至聊天/定位
     key: item.key, label: item.label, disabled: item.disabled === true, separatorBefore: item.separatorBefore === true,
     icon: item.icon,
   }))));
+  // v0.22.0：未注入浮窗 / 默认应用能力时，菜单是 2 个动作 + 3 个复制项；
+  // 能力齐备时的完整顺序见 outputs-open-actions.test.mjs。
   assert.deepEqual(items.map((item) => item.key), ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute"]);
   assert.equal(items[0].icon.asset, "at");
   assert.equal(items[1].icon.asset, "folder");

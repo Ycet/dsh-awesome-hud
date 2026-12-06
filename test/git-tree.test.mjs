@@ -58,6 +58,11 @@ test("Git 模块接线：gitView、悬浮操作、文件夹批量、右键图标
   assert.match(source, /className: "hud-git-tree-caret"/);
   assert.match(source, /className: "hud-git-file-actions"/);
   assert.match(source, /renderRowAction\("revert", "revert", t\("gitRevertOption"\)/);
+  // v0.22.0：悬浮操作里「+」排在 revert 之前（与右键菜单顺序一致），文件夹行同理。
+  assert.match(source, /renderRowAction\("stage", "plus", t\("gitAddToStage"\), \(\) => doStage\(file\)\),\n\s*renderRowAction\("revert", "revert"/);
+  assert.match(source, /renderRowAction\("stage-folder", "plus"[\s\S]{0,160}renderRowAction\("revert-folder", "revert"/);
+  // 暂存用蓝色语义（info），撤销仍用红色。
+  assert.match(source, /data-tone": icon === "revert" \? "danger" : \(icon === "plus" \|\| icon === "minus" \? "info" : undefined\)/);
   assert.match(source, /renderRowAction\("stage", "plus", t\("gitAddToStage"\)/);
   assert.match(source, /renderRowAction\("unstage", "minus", t\("gitRemoveFromStage"\)/);
   assert.match(source, /doStagePaths\(files\.map\(\(file\) => file\.path\)\)/);

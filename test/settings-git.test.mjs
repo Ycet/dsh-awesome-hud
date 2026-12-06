@@ -6,6 +6,8 @@ import vm from "node:vm";
 import {
   GIT_VIEWS, GIT_VIEW_DEFAULT, normalizeGitView, normalizeGitSettings, sanitizeGitPatch, gitSettingsOf,
   defaultSettings, normalizeSettings, isDefaultSettings,
+
+  outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
 } from "../lib/settings.js";
 import { clientSource as source, hudClient } from "./helpers/client-harness.mjs";
 
@@ -64,9 +66,12 @@ test("宿主 settings 接口：GET 返回 git，POST 合并并回显", async () 
     sanitizePinnedPatch: settings.sanitizePinnedPatch,
     pinnedOf: settings.pinnedOf,
     normalizePinned: settings.normalizePinned,
+    outputSettingsOf: settings.outputSettingsOf,
+    sanitizeOutputPatch: settings.sanitizeOutputPatch,
+    normalizeOutputSettings: settings.normalizeOutputSettings,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   const initial = await context.handler(true, null);
   assert.deepEqual(JSON.parse(JSON.stringify(initial.git)), { view: "list" });
   const saved = await context.handler(false, { git: { view: "tree" } });

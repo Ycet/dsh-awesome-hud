@@ -64,7 +64,7 @@ function loadTransfer(composer) {
     Promise,
   });
   vm.runInContext(
-    `${extractFunction("composerBusyPhase")}\n${extractAsync("resolveComposerTarget")}\n${extractFunction("noteImageFile")}\n${extractFunction("clearComposerDraft")}\n${extractFunction("writeComposerDraft")}\n${extractAsync("replaceComposerWithNote")}\n${extractAsync("readComposerForNote")}`,
+    `${extractFunction("composerBusyPhase")}\n${extractAsync("resolveComposerTarget")}\n${extractFunction("noteImageFile")}\n${extractFunction("clearComposerDraft")}\n${extractFunction("appendDraftAttachments")}\n${extractFunction("writeComposerDraft")}\n${extractAsync("replaceComposerWithNote")}\n${extractAsync("readComposerForNote")}`,
     context,
   );
   return context;
@@ -246,7 +246,7 @@ test("便笺列表视图：空态、两行功能按钮与编辑视图按钮禁�
   assert.equal(buttons[1].props.disabled, undefined, "「添加便笺」始终可用（受数量上限运行时判断）");
   // 编辑视图的按钮顺序与禁用条件（源码级：清空 → 从聊天导入 → 添加至聊天）
   const actions = source.indexOf('className: "hud-note-buttons"');
-  const clear = source.indexOf('t(clearConfirming ? "noteClearConfirm" : "noteClear")', actions);
+  const clear = source.indexOf('t("noteClear")', actions);
   const importFromChat = source.indexOf('t("noteImportFromChat")', actions);
   const send = source.indexOf('t("noteSendToChat")', actions);
   assert.ok(actions > 0 && clear > actions && importFromChat > clear && send > importFromChat);

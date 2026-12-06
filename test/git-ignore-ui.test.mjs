@@ -4,6 +4,7 @@
 //  3) 点击忽略项调用 host 的 git/ignore（文件传 kind=file、文件夹传 kind=dir）
 //  4) 文件夹行可用右键与 Shift+F10 打开菜单
 //  5) 图标走新资产 ignore.svg，并已加入宿主白名单与内联兜底
+//  6) v0.22.0：文件夹行的「在默认应用中打开」不再置灰
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -44,6 +45,10 @@ function loadMenuItems() {
       gitWorkspacePath: () => "dsh-awesome-hud/lib/client.js",
       gitAbsolutePath: () => "/repo/dsh-awesome-hud/lib/client.js",
       addGitTargetToChat: (...args) => calls.push({ fn: "addGitTargetToChat", args: [args[0].path, args[1]] }),
+      // v0.22.0：文件菜单新增浮窗与默认应用两项（能力开关 + 动作桩）。
+      gitCanOpenFloat: stubs.gitCanOpenFloat ?? true,
+      openGitFileInFloat: (...args) => calls.push({ fn: "openGitFileInFloat", args: [args[0].path] }),
+      openGitFileWithApplication: (...args) => calls.push({ fn: "openGitFileWithApplication", args: [args[0].path, args[1]] }),
       revealGitFile: (...args) => calls.push({ fn: "revealGitFile", args }),
       copyWithToast: async (text, label) => { calls.push({ fn: "copyWithToast", args: [text, label] }); return true; },
       splitRelativePath: (path) => { const parts = String(path).split("/"); return { name: parts[parts.length - 1] }; },
@@ -62,7 +67,20 @@ function loadMenuItems() {
 const click = (item) => item.props.onClick({ stopPropagation() {} });
 
 // v0.21.6：产物右键菜单的动作整体搬进 Git 变更文件菜单，Git 原生动作排在最上方。
+// v0.22.0：文件菜单在「添加至聊天」与「在文件夹显示」之间插入「在浮窗中打开」，
+// 在「在文件夹显示」之后插入「在默认应用中打开」（文件夹菜单不提供这两项）。
 const fileExtras = [
+  { divider: true },
+  { label: "chatAddToChat", icon: "at" },
+  { label: "outputsOpenInFloat", icon: "IconRightUpOutlineRegular" },
+  { label: "outputsRevealInFolder", icon: "folder" },
+  { label: "outputsOpenDefaultApp", icon: "IconRightUpOutlineRegular" },
+  { divider: true },
+  { label: "outputsCopyName", icon: "copy" },
+  { label: "outputsCopyRelativePath", icon: "copy" },
+  { label: "outputsCopyAbsolutePath", icon: "copy" },
+];
+const dirExtras = [
   { divider: true },
   { label: "chatAddToChat", icon: "at" },
   { label: "outputsRevealInFolder", icon: "folder" },
@@ -96,7 +114,7 @@ test("文件夹菜单也有产物同款动作：添加至聊天、定位与复�
     { label: "gitAddToStage", icon: "plus" },
     { label: "gitRevertOption", icon: "revert" },
     { label: "gitAddToGitignore", icon: "ignore" },
-    ...fileExtras,
+    ...dirExtras,
   ]);
   const chat = dir.raw.find((item) => item.type !== "div" && item.props?.key === "add-to-chat");
   assert.equal(chat.props.disabled, false, "文件夹同样可以作为 @ 引用");
@@ -107,7 +125,7 @@ test("文件夹菜单也有产物同款动作：添加至聊天、定位与复�
   const staged = build({ kind: "dir", path: "docs", files: [{ path: "docs/a.md" }], group: "staged" });
   assert.deepEqual(staged.items, [
     { label: "gitRemoveFromStage", icon: "minus" },
-    ...fileExtras,
+    ...dirExtras,
   ]);
 });
 
@@ -153,6 +171,8 @@ test("文件菜单的禁用态：无聊天输入框、已删除、绝对路径�
 });
 
 test("菜单定位：文件菜单按条目数与分割线数夹取到视口内", () => {
+  // v0.22.0：文件菜单新增浮窗与默认应用两项（8 / 10），文件夹菜单保持 6 / 8。
+  assert.match(source, /const items = group === "staged" \? 8 : 10;/);
   assert.match(source, /const items = group === "staged" \? 6 : 8;/);
   assert.match(source, /gitMenuPlacement\(event, items, 2\)/);
   assert.match(source, /const gitMenuPlacement = \(event, itemCount, dividerCount = 0\) => \{/);
@@ -198,6 +218,14 @@ test("文件夹菜单：添加至聊天、定位与复制都用目录路径", ()
   const copyName = dir.raw.find((item) => item.type !== "div" && item.props?.key === "copy-name");
   click(copyName);
   assert.deepEqual(dir.calls.filter((call) => call.fn === "copyWithToast").map((call) => call.args), [["guides", "copiedOutputName"]]);
+});
+
+test("文件夹菜单：默认应用打开不再出现（v0.22.0）", () => {
+  const build = loadMenuItems();
+  const dir = build({ kind: "dir", path: "docs", files: [{ path: "docs/a.md" }], group: "changes" });
+  const open = dir.raw.find((item) => item.type !== "div" && item.props?.key === "open-default");
+  assert.equal(open, undefined, "文件夹菜单不再包含「在默认应用中打开」");
+  assert.deepEqual(dir.calls.filter((call) => call.fn === "openGitFileDefault"), []);
 });
 
 test("文件夹行接线：右键与 Shift+F10 都能打开菜单", () => {
