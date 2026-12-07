@@ -115,23 +115,28 @@ export function moduleOf(panel, name) { return nodes(panel).find(node => node.ty
 export const settled = () => new Promise(resolve => setImmediate(resolve));
 
 /** 按「函数声明 + 平衡大括号」从客户端 bundle 抽取一个函数/箭头函数体。 */
-export function extractFunction(name) {
-  const start = source.indexOf(`function ${name}(`);
+export function extractFunctionFrom(text, name) {
+  const start = text.indexOf(`function ${name}(`);
   if (start < 0) throw new Error(`function ${name} must exist in lib/client.js`);
-  let index = source.indexOf('(', start);
+  let index = text.indexOf('(', start);
   let parens = 0;
-  for (; index < source.length; index += 1) {
-    if (source[index] === '(') parens += 1;
-    else if (source[index] === ')') { parens -= 1; if (parens === 0) break; }
+  for (; index < text.length; index += 1) {
+    if (text[index] === '(') parens += 1;
+    else if (text[index] === ')') { parens -= 1; if (parens === 0) break; }
   }
-  index = source.indexOf('{', index);
+  index = text.indexOf('{', index);
   let depth = 0;
-  for (; index < source.length; index += 1) {
-    const ch = source[index];
+  for (; index < text.length; index += 1) {
+    const ch = text[index];
     if (ch === '{') depth += 1;
-    else if (ch === '}') { depth -= 1; if (depth === 0) return source.slice(start, index + 1); }
+    else if (ch === '}') { depth -= 1; if (depth === 0) return text.slice(start, index + 1); }
   }
   throw new Error(`unbalanced braces for ${name}`);
+}
+
+/** 从默认的 lib/client.js 抽取函数（保留旧签名）。 */
+export function extractFunction(name) {
+  return extractFunctionFrom(source, name);
 }
 
 /** 抽取 `const <name> = async (...) => { ... };` 形式的处理器（按平衡大括号扫描）。 */
@@ -154,19 +159,19 @@ export function extractArrowHandler(name) {
  * 跳过字符串与模板字符串，按方括号/花括号平衡扫描，直到与开头括号配对；数字等简单字面量扫到第一个分号
  * （不依赖换行与缩进，避免格式化后失效）。
  */
-export function extractConst(name) {
+export function extractConstFrom(text, name) {
   const pattern = `const ${name} = `;
-  const start = source.indexOf(pattern);
+  const start = text.indexOf(pattern);
   if (start < 0) throw new Error(`const ${name} must exist in lib/client.js`);
   const bodyStart = start + pattern.length;
-  const opener = source[bodyStart];
+  const opener = text[bodyStart];
   const closer = opener === '[' ? ']' : opener === '{' ? '}' : null;
   if (closer === null) {
     // 简单字面量（数字 / 字符串 / 布尔）：扫到第一个分号，跳过引号内内容。
     let simpleQuote = null;
     let simpleEscaped = false;
-    for (let index = bodyStart; index < source.length; index += 1) {
-      const ch = source[index];
+    for (let index = bodyStart; index < text.length; index += 1) {
+      const ch = text[index];
       if (simpleQuote !== null) {
         if (simpleEscaped) simpleEscaped = false;
         else if (ch === '\\') simpleEscaped = true;
@@ -174,15 +179,15 @@ export function extractConst(name) {
         continue;
       }
       if (ch === '"' || ch === "'" || ch === '`') { simpleQuote = ch; continue; }
-      if (ch === ';') return source.slice(start, index + 1);
+      if (ch === ';') return text.slice(start, index + 1);
     }
     throw new Error(`unterminated const ${name}`);
   }
   let depth = 0;
   let quote = null;
   let escaped = false;
-  for (let index = bodyStart; index < source.length; index += 1) {
-    const ch = source[index];
+  for (let index = bodyStart; index < text.length; index += 1) {
+    const ch = text[index];
     if (quote !== null) {
       if (escaped) escaped = false;
       else if (ch === '\\') escaped = true;
@@ -193,10 +198,15 @@ export function extractConst(name) {
     if (ch === opener) depth += 1;
     else if (ch === closer) {
       depth -= 1;
-      if (depth === 0) return source.slice(start, index + 1);
+      if (depth === 0) return text.slice(start, index + 1);
     }
   }
   throw new Error(`unbalanced brackets for ${name}`);
+}
+
+/** 从默认的 lib/client.js 抽取顶层常量（保留旧签名）。 */
+export function extractConst(name) {
+  return extractConstFrom(source, name);
 }
 
 export { source as clientSource };

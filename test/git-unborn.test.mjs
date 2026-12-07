@@ -71,7 +71,7 @@ function createHarness(cwd) {
   };
 }
 
-test("尚无提交的仓库：暂存后取消暂存（全部 / 单个）都可用，git graph 返回空历史", { timeout: 30000 }, async () => {
+test("尚无提交的仓库：分支菜单可用，暂存后取消暂存（全部 / 单个）都可用，git graph 返回空历史", { timeout: 30000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), "hud-unborn-"));
   try {
     await gitIn(root, ["init", "-b", "main"]);
@@ -88,6 +88,11 @@ test("尚无提交的仓库：暂存后取消暂存（全部 / 单个）都可�
     assert.equal(initial.isRepo, true);
     assert.equal(initial.branch, "main");
     assert.equal(initial.counts.staged, 0);
+
+    // v0.22.2：尚未提交时 refs/heads 为空，但 symbolic HEAD 已指向 main，分支菜单必须显示它
+    const unbornBranches = await call("git/branches");
+    assert.deepEqual(Array.from(unbornBranches.branches), ["main"]);
+    assert.equal(unbornBranches.current, "main");
 
     // 暂存全部 → 取消暂存全部（旧实现用 restore --staged，会报 could not resolve HEAD）
     const staged = await call("git/stage-all");
@@ -119,6 +124,17 @@ test("尚无提交的仓库：暂存后取消暂存（全部 / 单个）都可�
     const afterCommit = await call("git/graph", { offset: 0 });
     assert.equal(afterCommit.commits.length, 1);
     assert.equal(afterCommit.error, undefined);
+
+    // 提交后 refs 已有 main：补入当前分支时不得重复
+    const committedBranches = await call("git/branches");
+    assert.deepEqual(Array.from(committedBranches.branches), ["main"]);
+    assert.equal(committedBranches.current, "main");
+
+    // 新建分支后：列表包含两者并按名称排序，当前分支仍为 main
+    await gitIn(root, ["branch", "dev"]);
+    const multiBranches = await call("git/branches");
+    assert.deepEqual(Array.from(multiBranches.branches), ["dev", "main"]);
+    assert.equal(multiBranches.current, "main");
 
     await writeFile(join(root, "a.txt"), "changed\n");
     const stagedAgain = await call("git/stage-all");

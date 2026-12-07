@@ -33,6 +33,9 @@ const allKeys = entries.flatMap(entry => entry.groups.flatMap(group => [group.ti
 // 跨 realm 求值得到的数组原型不同，转成本 realm 的普通数组/字符串再断言。
 const versions = [...entries].map(entry => String(entry.version));
 
+/** 按版本号取分组标题（升版插入新条目时不必同步改下标）。 */
+const groupTitles = (version) => JSON.parse(JSON.stringify(entries.find((entry) => entry.version === version).groups.map((group) => group.title)));
+
 /**
  * 极简 hooks 运行时（与 settings-guide 同一套思路）：
  * state 按调用顺序保存在槽位里，setState 后由测试重新渲染，从而真实走一遍
@@ -224,75 +227,81 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.ok(entries.length >= 2, '至少覆盖 v0.20.1 与 v0.20.0');
   // v0.21.0：数据源只保留最新 20 个版本（更旧记录删除，避免持续膨胀）。
   assert.ok(entries.length <= 20, `版本条目不得超过 20 条，实际 ${entries.length}`);
+  // v0.22.2：Git 刷新、折叠与分支菜单修复，另含宿主快照缓存代次修复。
+  assert.deepEqual(
+    groupTitles('v0.22.2'),
+    ['changelog0222GroupRefresh', 'changelog0222GroupFold', 'changelog0222GroupCache'],
+    'v0.22.2 的三个分组',
+  );
   // v0.22.1：Git 性能、会话与菜单修复、上下文明细开关、界面轮询静默。
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[0].groups.map(group => group.title))),
+    groupTitles('v0.22.1'),
     ['changelog0221GroupGit', 'changelog0221GroupSession', 'changelog0221GroupContext', 'changelog0221GroupHud'],
     'v0.22.1 的四个分组',
   );
   // v0.22.0：按模块归组（便笺 / 计划清单 / 产物 / Git / 界面 / 修复），组内按「新增能力 → 细节修正」排列。
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[1].groups.map(group => group.title))),
+    groupTitles('v0.22.0'),
     ['changelog0220GroupNotes', 'changelog0220GroupPlan', 'changelog0220GroupOutputs', 'changelog0220GroupGit', 'changelog0220GroupLook', 'changelog0220GroupFix'],
     'v0.22.0 的六个分组',
   );
   // v0.21.10：产物模块扩展名白名单调整（新增视频/压缩包/旧版 Office/txt，移除 cd 与 clark）。
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[2].groups.map(group => group.title))),
+    groupTitles('v0.21.10'),
     ['changelog0210GroupOutputs'],
     'v0.21.10 的一个分组',
   );
   // v0.21.9：会话模块追加 Agent Team 标签 + 产物截断提示移除；面板投影、便笺按钮修复各单列一组。
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[3].groups.map(group => group.title))),
+    groupTitles('v0.21.9'),
     ['changelog0219GroupSession', 'changelog0219GroupPanel', 'changelog0219GroupNotes'],
     'v0.21.9 的三个分组',
   );
   // v0.21.8（同版后续修复）：Git 分页按钮抖动 + bili 接管压缩时的说明。
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[4].groups.map(group => group.title))),
+    groupTitles('v0.21.8'),
     ['changelog0218GroupSession', 'changelog0218GroupCompact'],
     'v0.21.8 的两个分组',
   );
   // v0.21.7：上下文明细口径修复 + Git 信任围栏与加载错误终态（issue #3）。
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[5].groups.map(group => group.title))),
+    groupTitles('v0.21.7'),
     ['changelog0217GroupContext', 'changelog0217GroupGit', 'changelog0217GroupPin'],
     'v0.21.7 的三个分组',
   );
   // v0.21.6：分「Git：右键菜单」「Git：图标与路径」「上下文：分段条」三组。
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[6].groups.map(group => group.title))),
+    groupTitles('v0.21.6'),
     ['changelog0216GroupMenu', 'changelog0216GroupIconPath', 'changelog0216GroupContext'],
     'v0.21.6 的三个分组',
   );
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[7].groups.map(group => group.title))),
+    groupTitles('v0.21.5'),
     ['changelog0215GroupOutputs'],
     'v0.21.5 的一个分组',
   );
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[8].groups.map(group => group.title))),
+    groupTitles('v0.21.4'),
     ['changelog0214GroupMcp', 'changelog0214GroupGit', 'changelog0214GroupOutputs'],
     'v0.21.4 的三个分组',
   );
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[9].groups.map(group => group.title))),
+    groupTitles('v0.21.3'),
     ['changelog0213GroupOutputs', 'changelog0213GroupBranch', 'changelog0213GroupChangelog'],
     'v0.21.3 的三个分组',
   );
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[10].groups.map(group => group.title))),
+    groupTitles('v0.21.2'),
     ['changelog0212GroupSession', 'changelog0212GroupPanel', 'changelog0212GroupGit', 'changelog0212GroupContext', 'changelog0212GroupPin'],
     'v0.21.2 的五个分组',
   );
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[11].groups.map(group => group.title))),
+    groupTitles('v0.21.1'),
     ['changelog0211GroupNote', 'changelog0211GroupGit'],
     'v0.21.1 的两个分组',
   );
   assert.deepEqual(
-    JSON.parse(JSON.stringify(entries[12].groups.map(group => group.title))),
+    groupTitles('v0.21.0'),
     ['changelog021GroupNote', 'changelog021GroupReset', 'changelog021GroupChangelog', 'changelog021GroupUsage', 'changelog021GroupGit', 'changelog021GroupOutputs', 'changelog021GroupPanel'],
     'v0.21.0 的七个分组',
   );

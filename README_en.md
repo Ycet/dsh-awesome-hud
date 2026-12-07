@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.22.1)](#️-upgrade-notes-v011x--v0221)
+- [⬆️ Upgrade Notes (v0.11.x → v0.22.2)](#️-upgrade-notes-v011x--v0222)
 - [📄 License](#-license)
 
 ---
@@ -217,7 +217,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.22.1
+dsh plugin --profile web add dsh-awesome-hud@0.22.2
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -229,7 +229,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.22.1
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.22.1"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.22.2"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -247,7 +247,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.22.1/dsh-awesome-hud-0.22.1.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.22.2/dsh-awesome-hud-0.22.2.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -260,7 +260,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.22.1
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.22.2
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -317,7 +317,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`.
 
-Current baseline: **908 tests / 905 passed / 0 failed / 3 skipped**.
+Current baseline: **915 tests / 912 passed / 0 failed / 3 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -341,10 +341,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.22.1)
+## ⬆️ Upgrade Notes (v0.11.x → v0.22.2)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.22.2: Git refresh, folding and branch menu fixes.** (1) The Git list no longer stays stale after a write such as "Add to .gitignore", stage or unstage: the refresh callback passed to the Git module now follows the current session and workspace, and the new snapshot renders as soon as the write finishes. (2) The Git section now folds in every session: the fold callback follows the current session too, so switching sessions no longer writes the state to the previous one. (3) The branch menu shows the current branch of a new repository before the first commit, instead of staying empty until a commit or a new branch. (4) The first poll after a session or workspace switch clears the snapshot fingerprint, so an identical snapshot is no longer skipped. (5) The session Git poll uses single-flight, so a slow repository no longer stacks requests on the 5-second timer. (6) The host snapshot cache merges by generation, so a late old read no longer overwrites a fresh snapshot. (7) New regression tests cover Git refresh, unborn branches and the snapshot cache. Baseline: 915 tests / 912 passed / 0 failed / 3 skipped.
 
 **v0.22.1: faster Git panel on Windows.** (1) The six git commands of one snapshot now run in parallel instead of one after another; (2) untracked line counts are computed by the host directly from the files (2 MB cap, NUL means binary, counted by LF including the trailing newline) instead of one `git diff --no-index` per file, so hundreds of untracked files no longer slow the panel down linearly; (3) reads reuse the same snapshot for 1.5 s and concurrent requests are merged, while writes rebuild it immediately and refill the cache so the list and counts stay fresh; (4) writes run one at a time — every write entry (menu items included) is disabled with a “Working…” hint, so repeated clicks no longer resubmit, and the write timeout grows to 20 s; (5) a poll whose snapshot equals the previous one no longer re-renders the panel; (6) a left click on a workspace or session name starts renaming while a right click opens the menu; (7) “Show in Finder” opens the workspace folder itself instead of its parent folder; (8) the Git context menu measures itself after rendering and stays inside the window, so long labels no longer cut it off; (9) the merge and reset prompts of Git graph put Cancel on the left and the action on the right, and the branch delete icon is red; (10) the context section of HUD settings gains an “Always show usage breakdown” switch, off by default, that keeps the seven usage groups below the progress bar. **v0.22.0: image preview zoom, note copy, branch delete and change-count layout.** (1) The note image preview gains a bottom bar with previous image, counter, zoom percentage and next image; the wheel and a trackpad pinch zoom between 25% and 400% around the pointer, a drag pans a zoomed image, the arrow keys switch images and Esc closes. (2) A hover on a note bar shows a copy button; the copy sits below its original, adds a title suffix and copies text and images, and a toast appears at the note limit. (3) The branch menu shows a delete button on hover for any branch except the current one; a second confirm deletes it, and Git refuses an unmerged branch. (4) The `+added / -removed` counts of a changed file sit in a fixed right column and drop trailing file or directory text first, so they no longer overflow the panel. (5) The context menu of an output adds "Open in floating panel" and "Open in <application>" through the same official DSH capabilities the built-in file menu uses, labels the row with the associated application, and hides either row on a DSH version without that capability; (6) "Open in <application>" no longer fails silently when the application is not running: the host route now runs `open -a` in the host process first and only then degrades to `launchctl asuser`, the subprocess-service variants, osascript and the default application before falling back to the official path; every step counts as success only when the process is still alive after a settle delay (`lsappinfo` ASN + `info -only pid` + `kill(pid, 0)`), so a short-lived registration or an unverifiable state no longer passes as success. Launch commands also strip the inherited `ELECTRON_RUN_AS_NODE` / `ELECTRON_NO_ATTACH_CONSOLE`, which otherwise make a launched Electron application start in Node mode and exit immediately (the actual root cause of the silent no-op). The client watchdog is 25 seconds and a failure shows its reason; the folder reveal of the Git module no longer errors on an older host. (7) **HUD settings → Outputs** adds an Output settings card: set the maximum shown outputs (5–20, default 10, more than three still collapsed) and edit the watched formats as tags — 27 by default, at most 40 tags of up to 10 characters each, input lowercased with leading dots and spaces trimmed, committed on Enter, comma or blur, with hints for duplicates, invalid or excess tags, an `×` on each tag, and a **Restore defaults** button at the right of the input; an empty format list watches nothing and hides the Outputs module, and saving the settings refetches the outputs immediately instead of waiting for the next 5-second poll. (8) A hover on a note bar shows an `@` button left of the copy button: a click appends the note as a quote block to the current chat input, the chip reads “Note: title”, the quote opens with the note title in bold and an “Image N: note title-image N.ext” list closes it, and the images join the draft attachments under the same distinct names, so several quoted notes stay distinguishable; the input holds at most 20 images, so extra ones are dropped with a hint while the quote still lands; existing content stays, repeats are allowed and a note with only images uses its title; a busy input, a DSH version without quote support and rejected images each show their own hint.  (9) Note editor and panel polish: “Clear” in the note editor splits into “Cancel” and “Confirm delete” (it resets after two seconds and stays disabled while the note is empty), and the `‹` `›` buttons right of the title cycle through the notes in list order; the tab bar of the HUD settings grows from 48 to 58 pixels tall; the hover actions color their icons instead of filling a background — `@` and copy of a note or a plan are blue, delete of a note, a todo or a plan is red, and `+` / `-` of a Git change are blue while its revert is red, with `+` before the revert; the `+added / -removed` counts of a Git row hide while its hover actions are shown; a plan row gains hover actions — `@` appends the full plan as a quote block to the input (the chip reads “Plan: title”), and delete asks for a second confirm that only hides the row from the module and is remembered per session, leaving the plan itself unchanged. (10) The right-click menu of a Git change file — file rows only, not folders — gains “Open in floating panel” and “Open in default application”, the same pair the Outputs module offers: the panel reuses the host `git/file-preview` address through the official `sidebarRight`, the default application runs the plugin host's `workspace/open-file` launch chain inside the workspace and falls back to the official `openWorkspacePath` outside it, the label shows the officially associated application, and both items hide when the DSH version lacks the capability. Baseline: 908 tests / 905 passed / 0 failed / 3 skipped.
 

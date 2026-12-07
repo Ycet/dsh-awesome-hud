@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.22.1）](#️-升级说明v011x--v0221)
+- [⬆️ 升级说明（v0.11.x → v0.22.2）](#️-升级说明v011x--v0222)
 - [📄 许可证](#-许可证)
 
 ---
@@ -217,7 +217,7 @@
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.22.1
+dsh plugin --profile web add dsh-awesome-hud@0.22.2
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -229,7 +229,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.22.1
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.22.1"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.22.2"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -247,7 +247,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.22.1/dsh-awesome-hud-0.22.1.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.22.2/dsh-awesome-hud-0.22.2.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -260,7 +260,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.22.1
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.22.2
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -317,7 +317,7 @@ npm run changelog:date
 
 「更新日志」最新版本的日期由 `scripts/changelog-date.mjs` 把关：已发布到 npm 的版本日期永久冻结；尚未发布的版本在有未提交改动（`lib/client.js`、`lib/index.js`、`package.json`）时取写入日期，工作树干净时取这三个文件最后一次提交的日期，不一致就自动对齐；npm 查询失败时跳过不改、只给提示（`package.json` 升了版本但还没补更新日志条目时同样跳过）。`npm test` 的 `pretest` 会先跑这一步。
 
-当前基线：**908 tests / 905 pass / 0 fail / 3 skipped**。
+当前基线：**915 tests / 912 pass / 0 fail / 3 skipped**。
 
 ```
 dsh-awesome-hud/
@@ -341,10 +341,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.22.1）
+## ⬆️ 升级说明（v0.11.x → v0.22.2）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.22.2：Git 刷新、折叠与分支菜单修复**：① 修复「添加至 .gitignore」、暂存与取消暂存等写操作后列表不刷新的问题：父组件传给 Git 模块的刷新回调改为随当前会话与工作区更新，写操作完成后立即渲染新快照；② 修复部分会话中 Git 模块无法折叠的问题：折叠回调同样跟随当前会话，切换会话后不再把状态写回旧会话；③ 新仓库尚未提交时，分支菜单直接显示当前分支，不再等到首次提交或新建分支后才出现；④ 切到新会话或新工作区时清空首拍指纹，内容相同的快照不会再被去重跳过；⑤ 会话级 Git 轮询改为串行合并，慢仓库下 5 秒定时器不会叠加请求；⑥ 宿主的 Git 快照缓存按代次合并，迟到的旧读取不再覆盖刚写入的新快照；⑦ 新增 Git 刷新、未提交分支与快照缓存三组回归用例。基线：915 tests / 912 pass / 0 fail / 3 skipped。
 
 **v0.22.1：Git 面板在 Windows 上打开缓慢的性能修复**：① 一次快照里的 6 条 git 命令改为并行执行，打开面板不再逐条排队；② 未跟踪文件的行数改由宿主直接读文件统计（2 MB 上限、NUL 判为二进制、按 LF 计数并计入末尾换行），不再为每个文件跑一次 `git diff --no-index`，几百个未跟踪文件时也不再线性变慢；③ 只读请求在 1.5 秒内复用同一份快照、并发请求合并为一次；写操作完成后立即重建快照并回填缓存，保证暂存 / 撤销 / 提交后的列表与计数是新值；④ 写操作串行执行：进行中把所有写入口（含右键菜单项）置灰并显示「正在执行…」，重复点击不会重复提交，写操作超时放宽到 20 秒；⑤ 轮询拿到的快照与上次内容一致时不再重渲染面板，轮询期间 HUD 保持安静；⑥ 工作区与会话名称改为**左键点击直接重命名、右键打开菜单**；⑦ 工作区右键「在文件管理器中显示」直接进入工作区目录（此前打开的是父目录）；⑧ Git 模块右键菜单改为**渲染后按实测高度夹取**，长文案换行不再被窗口底部截断；⑨ Git graph 的合并 / reset 二次确认改为**取消在左、确认在右**，分支菜单的删除图标改为红色；⑩ 「HUD 设置 → 上下文模块设置」新增「始终显示占用明细」开关（默认关闭），开启后进度条下方常驻七类占用明细。
 
