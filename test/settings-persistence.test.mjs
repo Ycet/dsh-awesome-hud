@@ -154,7 +154,7 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
   const restored = await context.handler(true, null);
   assert.equal(restored.modules.git, false);
   assert.equal(restored.usage.codex, false);
-  assert.deepEqual(JSON.parse(JSON.stringify(restored.context)), { barStyle: "segmented", showStats: false, showUsage: true, showBreakdown: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.context)), { barStyle: "segmented", showStats: false, showUsage: true, showBreakdown: false, keepBarFolded: true });
   // v0.21.2：置顶键同样可读回（此处未设置 → 空字符串）。
   assert.equal(restored.pinned, "");
   // v0.18.2：面板设置在进程内降级快照里同样可读回；v0.20.0 追加 style（未指定 → 默认 card）。

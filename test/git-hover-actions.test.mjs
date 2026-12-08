@@ -35,6 +35,6 @@ test("默认隐藏与触屏兜底保持不变", () => {
 
 test("文件夹行与文件行共用同一套操作区样式（两处一起修）", () => {
   // 文件夹行把操作按钮挂在与文件行相同的 .hud-git-file-actions 容器里。
-  assert.match(source, /const renderFolderActions = \(files, group\) => react\.createElement\("div", \{ className: "hud-git-file-actions hud-git-folder-actions" \},/);
-  assert.match(source, /renderFolderActions\(files, group\)\),/);
+  assert.match(source, /const renderFolderActions = \(files, group, node\) => react\.createElement\("div", \{ className: "hud-git-file-actions hud-git-folder-actions" \},/);
+  assert.match(source, /renderFolderActions\(files, group, node\)\),/);
 });

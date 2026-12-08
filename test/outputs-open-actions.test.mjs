@@ -65,6 +65,13 @@ function loadOutputsModule(dict, extra = {}) {
     },
     ModuleHead: (props) => ({ type: "ModuleHead", props, children: [] }),
     HudMenu: (props) => ({ type: "HudMenu", props, children: [] }),
+    // v0.22.3：定位文案与工作区菜单共用，测试沙箱给出同一实现。
+    revealFolderLabel: (t, fileManager) => fileManager === "finder" ? t("workspaceMenuRevealFinder")
+      : fileManager === "explorer" ? t("workspaceMenuRevealExplorer")
+        : t("workspaceMenuRevealFolder"),
+    // v0.22.3：产物行悬浮操作栏使用图标组件。
+    Icon: (props) => ({ type: "Icon", props, children: [] }),
+    MenuIcon: (props) => ({ type: "MenuIcon", props, children: [] }),
     resolveComposerTarget: async () => null,
     copyWithToast: async () => false,
     call: async () => { throw new Error("no host"); },

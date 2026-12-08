@@ -129,7 +129,7 @@ test('客户端接线：内容指纹去重、memo 与忙碌态守卫均已接入
   assert.equal(count(/const stagedTree = react\.useMemo/g), 1);
   assert.equal(count(/const changesTree = react\.useMemo/g), 1);
   assert.match(source, /if \(writingRef\.current\) return;/);
-  assert.ok(count(/disabled: writing !== null,/g) >= 4, '行内与表头按钮都要置灰');
+  assert.ok(count(/disabled: writing !== null/g) >= 4, '行内与表头按钮都要置灰');
   assert.equal(count(/countText: writing !== null \? t\("gitBusy"\)/g), 1);
   assert.match(source, /gitBusy: "正在执行…",/);
   assert.match(source, /gitBusy: "Working…",/);

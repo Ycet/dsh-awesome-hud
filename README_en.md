@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.22.2)](#️-upgrade-notes-v011x--v0222)
+- [⬆️ Upgrade Notes (v0.11.x → v0.22.3)](#️-upgrade-notes-v011x--v0223)
 - [📄 License](#-license)
 
 ---
@@ -83,6 +83,8 @@ The title shows the current fill, the limit and the ratio; the bar color shows t
 
 With “Always show usage breakdown” on in HUD settings → Context (off by default), the same seven groups stay below the bar without a hover, which makes them easier to read on touch devices.
 
+A folded context module keeps the usage bar by default and hides the compress and handoff buttons, so the fill stays visible. Turn off “Keep the bar when folded” in the same settings page to fold it to the title row only.
+
 - **Compact**: available while the session is idle, greyed while a task runs; a click runs the upstream `/compact`. When billion-context is installed and enabled, it owns compaction and the upstream command is disabled, so the button instead shows a notice that billion-context has taken over the official compact command and manual compaction is unavailable, without attempting anything;
 - **Handoff**: the menu to the right of “Compact” starts a subagent that writes a handoff document into `docs/handoff/` of the workspace; progress shows in the Subagent tasks module.
 
@@ -106,7 +108,8 @@ Lists the documents, sheets, slides, images, videos, archives and txt files this
 
 - **Hover path**: a 0.5-second hover on a file row shows the full relative path;
 - **Open**: a click opens the file content in the right sidebar;
-- **Context menu**: add to chat (an `@` reference in the chat input), open in a floating panel, show in folder, open in the default application, and copy the file name, the relative path or the absolute path. The two open actions match the official DSH file menu: the floating panel goes through the official `sidebarRight` without toggling the right column, and the default application goes through the plugin's own host route `workspace/open-file` (its own launch chain confirms that the application really started and falls back to the official `remote.session.openWorkspacePath` only as the last step); the label names the associated application when it is known (for example, "Open in Visual Studio Code.app") and falls back to "Open in default application" until the association query answers. A DSH version without either capability hides that row instead of showing a dead item.
+- **Hover actions**: a hover on a file row shows a bar on the right — the leftmost `@` quotes the file into the chat input, followed by open in the default application (the same associated-application icon and behaviour as the context menu); the bar hides when the pointer leaves;
+- **Context menu**: add to chat (an `@` reference in the chat input), open in a floating panel, show in Finder or File Explorer (the same wording as the workspace menu), open in the default application, and copy the file name, the relative path or the absolute path. The two open actions match the official DSH file menu: the floating panel goes through the official `sidebarRight` without toggling the right column, and the default application goes through the plugin's own host route `workspace/open-file` (its own launch chain confirms that the application really started and falls back to the official `remote.session.openWorkspacePath` only as the last step); the label names the associated application when it is known (for example, "Open in Visual Studio Code.app") and falls back to "Open in default application" until the association query answers. A DSH version without either capability hides that row instead of showing a dead item.
 
 ![Outputs module](docs/module-outputs.png)
 
@@ -116,11 +119,11 @@ The title shows the current branch and the number of changed files. Files come i
 
 - **Branch button**: switch to an existing branch or create a new one; a hover on another branch shows a delete button that asks for a second confirm (the current branch has none, and Git refuses an unmerged branch);
 - **Init repository**: outside a repository the button reads this; a click makes the repository and writes a `.gitignore`;
-- **Hover actions**: staged files can leave the index; unstaged files can be reverted or staged (a folder row applies this to its whole subtree);
+- **Hover actions**: the leftmost `@` quotes the file or folder into the chat input; staged files can then leave the index, and unstaged files can be reverted or staged (a folder row applies this to its whole subtree);
 - **Context menu**: stage, revert and add to the `.gitignore` in the repository root sit at the top, followed by add to chat and copy name / relative path / absolute path (the same icons the Outputs module uses); **file rows** also offer open in a floating panel and open in the default application, exactly like the Outputs module (the floating panel goes through the official `sidebarRight`, the default application through the plugin host's `workspace/open-file` launch chain with the official call as the fallback, and the label shows the associated application), while folder rows do not;
 - **Diff**: a left click opens the diff in the right sidebar;
 - **Add to chat**: a right click on a file writes it into the chat input as an `@` reference, in both the staged and the unstaged group; a deleted file, a file outside the workspace, or a page without a chat input greys it out;
-- **Reveal and copy**: show in folder, and copy the name / relative path / absolute path, exactly like the Outputs module;
+- **Reveal and copy**: show in Finder or File Explorer, and copy the name / relative path / absolute path, exactly like the Outputs module;
 - **No clipped menu**: the menu estimates its place from the item count, then clamps to the viewport from its measured size, so a long wrapped label no longer runs past the bottom edge, and it still scrolls when it is taller than the viewport;
 - **Second confirm**: the merge and the three reset prompts both read Cancel on the left and the action on the right, and the branch delete icon is red;
 - **Revert**: reverts every unstaged change (untracked files are deleted too) and asks for confirmation first.
@@ -129,7 +132,7 @@ The title shows the current branch and the number of changed files. Files come i
 
 #### Graph page
 
-The “git graph” button opens the commit list, loaded page by page (80 commits per page; scrolling the list to the bottom reveals a “Load more” button that loads the next page). The current branch is a blue chip and other branches are grey. A right click on a commit copies the short or full hash or the subject, creates a branch from it, merges it into the current branch, or runs a soft, mixed or hard reset, and every prompt that needs a second confirm puts Cancel on the left and the action on the right.
+The “git graph” button opens the commit list, loaded page by page (80 commits per page; scrolling the list to the bottom reveals a “Load more” button that loads the next page). The current branch is a blue chip and other branches are grey. A right click on a commit copies the short or full hash or the subject, creates a branch from it, merges it into the current branch, or runs a soft, mixed or hard reset, and every prompt that needs a second confirm puts Cancel on the left and the action on the right. The “Locate HEAD” button left of the close button scrolls to the HEAD of the current branch and briefly highlights that commit; when the HEAD is not on the loaded page, more pages load automatically.
 
 ![Git graph page](docs/git-graph.png)
 
@@ -205,7 +208,7 @@ Click the gear at the top right of the Session module to open the settings dialo
 Panel behaviour:
 
 - **Open state**: saved per session; the blank session page starts collapsed and the default can be changed in settings;
-- **Fold**: a click on a module title folds or unfolds it; Session and Context never fold and the folded state is saved per session;
+- **Fold**: a click on a module title folds or unfolds it; the state is saved per session, and a folded context module keeps its usage bar by default;
 - **Pin**: a pinned module stays right below Session, up to 40vh, scrolls inside that zone and keeps its sticky title;
 - **Sidebar**: the panel hides while the right sidebar is open and returns when the sidebar closes.
 
@@ -217,7 +220,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.22.2
+dsh plugin --profile web add dsh-awesome-hud@0.22.3
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -229,7 +232,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.22.2
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.22.2"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.22.3"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -247,7 +250,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.22.2/dsh-awesome-hud-0.22.2.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.22.3/dsh-awesome-hud-0.22.3.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -260,7 +263,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.22.2
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.22.3
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -317,7 +320,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`.
 
-Current baseline: **915 tests / 912 passed / 0 failed / 3 skipped**.
+Current baseline: **923 tests / 920 passed / 0 failed / 3 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -341,10 +344,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.22.2)
+## ⬆️ Upgrade Notes (v0.11.x → v0.22.3)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.22.3: folded context bar, hover actions and graph locate.** (1) A folded context module keeps the usage bar by default and hides the compress and handoff buttons; turn off “Keep the bar when folded” in HUD settings to fold to the title row only. (2) An output file row gains a hover bar: the leftmost `@` quotes the file into the chat input, followed by open in the default application, whose icon reuses the associated application icon of the context menu. (3) Git change files and folders gain the `@` quote as the leftmost hover action. (4) The git graph gains a “Locate HEAD” button left of the close button that scrolls to the HEAD of the current branch and briefly highlights it, loading more pages when the HEAD is not on the current page. (5) Approved plan names no longer carry a line-through and look like pending ones, so only discarded plans keep the old style. (6) The reveal item in the outputs and Git menus now uses the same wording as the workspace menu (Show in Finder or File Explorer). (7) The fold arrows in module heads, the Git file tree and dropdowns now use the official DSH chevron. Baseline: 923 tests / 920 passed / 0 failed / 3 skipped.
 
 **v0.22.2: Git refresh, folding and branch menu fixes.** (1) The Git list no longer stays stale after a write such as "Add to .gitignore", stage or unstage: the refresh callback passed to the Git module now follows the current session and workspace, and the new snapshot renders as soon as the write finishes. (2) The Git section now folds in every session: the fold callback follows the current session too, so switching sessions no longer writes the state to the previous one. (3) The branch menu shows the current branch of a new repository before the first commit, instead of staying empty until a commit or a new branch. (4) The first poll after a session or workspace switch clears the snapshot fingerprint, so an identical snapshot is no longer skipped. (5) The session Git poll uses single-flight, so a slow repository no longer stacks requests on the 5-second timer. (6) The host snapshot cache merges by generation, so a late old read no longer overwrites a fresh snapshot. (7) New regression tests cover Git refresh, unborn branches and the snapshot cache. Baseline: 915 tests / 912 passed / 0 failed / 3 skipped.
 

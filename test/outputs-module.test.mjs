@@ -262,6 +262,13 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
     },
     ModuleHead: (props) => ({ type: "ModuleHead", props, children: [] }),
     HudMenu: (props) => ({ type: "HudMenu", props, children: [] }),
+    // v0.22.3：定位文案与工作区菜单共用，测试沙箱给出同一实现。
+    revealFolderLabel: (t, fileManager) => fileManager === "finder" ? t("workspaceMenuRevealFinder")
+      : fileManager === "explorer" ? t("workspaceMenuRevealExplorer")
+        : t("workspaceMenuRevealFolder"),
+    // v0.22.3：产物行悬浮操作栏使用图标组件。
+    Icon: (props) => ({ type: "Icon", props, children: [] }),
+    MenuIcon: (props) => ({ type: "MenuIcon", props, children: [] }),
     resolveComposerTarget: async () => null,
     copyWithToast: async () => false,
     call: async () => { throw new Error("no host"); },
@@ -323,8 +330,14 @@ test("组件：计数、文件名与目录、截断提示；无产物时整个�
   assert.equal(head.props.icon, "outputs");
   assert.equal(head.props.countText, "2", "计数为文件数");
   assert.equal(head.props.title, zh.outputsModule);
-  const rows = walk(tree).filter((node) => node.type === "button");
+  const rows = walk(tree).filter((node) => node.type === "button" && node.props.className === "hud-output-row");
   assert.equal(rows.length, 2);
+  // v0.22.3：每个产物行外包一层悬浮容器，右侧是悬浮操作栏（默认只有 @，默认应用按钮按能力出现）。
+  assert.equal(walk(tree).filter((node) => node.props?.className === "hud-output-item").length, 2, "每行一个悬浮容器");
+  const bars = walk(tree).filter((node) => node.props?.className === "hud-output-actions");
+  assert.equal(bars.length, 2, "每行一个悬浮操作栏");
+  assert.equal(walk(bars[0]).filter((node) => node.type === "button").length, 1, "能力缺失时只渲染 @ 按钮");
+  assert.equal(walk(bars[0]).find((node) => node.type === "button").props.disabled, true, "无发送目标时 @ 置灰");
   assert.equal(rows[0].props.className, "hud-output-row");
   // v0.20.0：改用自定义悬停提示（0.5s、跟随鼠标），不再挂原生 title（避免两个提示同时出现）。
   assert.equal(rows[0].props.title, undefined);
@@ -354,6 +367,49 @@ test("组件：计数、文件名与目录、截断提示；无产物时整个�
 
   const folded = runtime.render({ files, limit: 10, truncated: false, fold: true, onFoldChange: () => {} });
   assert.equal(walk(folded).filter((node) => node.type === "button").length, 0, "折叠时不渲染列表行");
+});
+
+test("v0.22.3：产物行悬浮操作栏——@ 与默认应用打开按钮（图标复用右键菜单的关联应用图标）", () => {
+  const { zh } = hudClient().dictionaries[0];
+  const calls = [];
+  const files = [{ path: "docs/a.md", display: "docs/a.md", name: "a.md", dir: "docs" }];
+  const runtime = loadOutputsModule(zh);
+  const tree = runtime.render({
+    files,
+    limit: 10,
+    truncated: false,
+    fold: false,
+    onOpen: () => {},
+    onFoldChange: () => {},
+    sendSessionId: "s1",
+    canOpenNative: true,
+    cachedApplicationOf: () => ({ id: "app-1", name: "Preview", icon: "data:image/png;base64,AAAA" }),
+    applicationsOf: async () => ({ id: "app-1", name: "Preview", icon: "data:image/png;base64,AAAA" }),
+    onOpenWithApplication: (file, id) => calls.push({ path: file.path, id }),
+  });
+  const item = walk(tree).find((node) => node.props?.className === "hud-output-item");
+  assert.ok(item, "产物行外包悬浮容器");
+  const row = walk(item).find((node) => node.type === "button" && node.props.className === "hud-output-row");
+  assert.ok(row, "容器内仍是原来的产物行按钮");
+  const actions = walk(item).find((node) => node.props?.className === "hud-output-actions");
+  assert.ok(actions, "渲染悬浮操作栏");
+  const buttons = walk(actions).filter((node) => node.type === "button");
+  assert.equal(buttons.length, 2, "能力齐备时渲染 @ 与默认应用两个按钮");
+  // @ 在最左（与便笺列表同款信息色），点击只加入聊天、不打开文件。
+  assert.equal(buttons[0].props.className, "hud-ic-btn");
+  assert.equal(buttons[0].props["data-tone"], "info");
+  assert.equal(buttons[0].props["aria-label"], zh.chatAddToChat);
+  assert.equal(buttons[0].props.disabled, false);
+  assert.equal(walk(buttons[0]).some((node) => node.type === "Icon" && node.props.name === "at"), true);
+  // 默认应用按钮：图标来自关联应用（img），点击把文件与应用 id 交给 onOpenWithApplication。
+  assert.equal(buttons[1].props["aria-label"], zh.outputsOpenWithApp.replace("{app}", "Preview"));
+  // 图标组件：关联应用有 icon 时传 src（真机上渲染应用图标，失败回退官方打开图标）。
+  const appIcon = walk(buttons[1]).find((node) => node.type === "MenuIcon");
+  assert.equal(appIcon?.props.src, "data:image/png;base64,AAAA");
+  buttons[1].props.onClick({ stopPropagation: () => {} });
+  assert.deepEqual(calls, [{ path: "docs/a.md", id: "app-1" }], "默认应用按钮与右键菜单同源");
+  // @ 点击走 addPathToChat（无输入框时给出提示，不抛错）。
+  buttons[0].props.onClick({ stopPropagation: () => {} });
 });
 
 test("v0.19.2：列表默认只给前 3 个，超过时提供「展开其余 n 个文件 / 收起」", () => {

@@ -41,7 +41,11 @@ function loadMenuItems() {
       openRevertPathsConfirm: (...args) => calls.push({ fn: "openRevertPathsConfirm", args }),
       doIgnore: (...args) => calls.push({ fn: "doIgnore", args }),
       // v0.21.6：文件菜单追加「产物」同款动作，这里给出它们的桩与最简 Git 上下文。
-      props: { sendSessionId: "s1", sessionId: "s1", git: { prefix: "", root: "/repo" } },
+      // v0.22.3：定位文案与会话模块工作区菜单共用（这里用真实实现，props.fileManager 决定 Finder / 资源管理器）。
+      revealFolderLabel: (t, fileManager) => fileManager === "finder" ? t("workspaceMenuRevealFinder")
+        : fileManager === "explorer" ? t("workspaceMenuRevealExplorer")
+          : t("workspaceMenuRevealFolder"),
+      props: { sendSessionId: "s1", sessionId: "s1", git: { prefix: "", root: "/repo" }, fileManager: stubs.fileManager !== undefined ? stubs.fileManager : "finder" },
       gitWorkspacePath: () => "dsh-awesome-hud/lib/client.js",
       gitAbsolutePath: () => "/repo/dsh-awesome-hud/lib/client.js",
       addGitTargetToChat: (...args) => calls.push({ fn: "addGitTargetToChat", args: [args[0].path, args[1]] }),
@@ -67,13 +71,13 @@ function loadMenuItems() {
 const click = (item) => item.props.onClick({ stopPropagation() {} });
 
 // v0.21.6：产物右键菜单的动作整体搬进 Git 变更文件菜单，Git 原生动作排在最上方。
-// v0.22.0：文件菜单在「添加至聊天」与「在文件夹显示」之间插入「在浮窗中打开」，
-// 在「在文件夹显示」之后插入「在默认应用中打开」（文件夹菜单不提供这两项）。
+// v0.22.0：文件菜单在「添加至聊天」与「在 Finder 中显示」之间插入「在浮窗中打开」，
+// 在「在 Finder 中显示」之后插入「在默认应用中打开」（文件夹菜单不提供这两项）。
 const fileExtras = [
   { divider: true },
   { label: "chatAddToChat", icon: "at" },
   { label: "outputsOpenInFloat", icon: "IconRightUpOutlineRegular" },
-  { label: "outputsRevealInFolder", icon: "folder" },
+  { label: "workspaceMenuRevealFinder", icon: "folder" },
   { label: "outputsOpenDefaultApp", icon: "IconRightUpOutlineRegular" },
   { divider: true },
   { label: "outputsCopyName", icon: "copy" },
@@ -83,7 +87,7 @@ const fileExtras = [
 const dirExtras = [
   { divider: true },
   { label: "chatAddToChat", icon: "at" },
-  { label: "outputsRevealInFolder", icon: "folder" },
+  { label: "workspaceMenuRevealFinder", icon: "folder" },
   { divider: true },
   { label: "outputsCopyName", icon: "copy" },
   { label: "outputsCopyRelativePath", icon: "copy" },
@@ -127,6 +131,23 @@ test("文件夹菜单也有产物同款动作：添加至聊天、定位与复�
     { label: "gitRemoveFromStage", icon: "minus" },
     ...dirExtras,
   ]);
+});
+
+test("定位文案跟随宿主文件管理器：Finder / 资源管理器 / 兜底文件夹", () => {
+  // macOS：文件与文件夹菜单都显示「在 Finder 中显示」。
+  const finder = loadMenuItems();
+  const fileMenu = finder({ kind: "file", file: { path: "a.txt" }, group: "changes" });
+  assert.ok(fileMenu.items.some((item) => item.label === "workspaceMenuRevealFinder"), "文件菜单用 Finder 文案");
+  const dirMenu = finder({ kind: "dir", path: "docs", files: [{ path: "docs/a.md" }], group: "changes" });
+  assert.ok(dirMenu.items.some((item) => item.label === "workspaceMenuRevealFinder"), "文件夹菜单用 Finder 文案");
+  // Windows：同一项换成资源管理器文案。
+  const explorer = loadMenuItems();
+  const explorerMenu = explorer({ kind: "file", file: { path: "a.txt" }, group: "changes" }, { fileManager: "explorer" });
+  assert.ok(explorerMenu.items.some((item) => item.label === "workspaceMenuRevealExplorer"), "Windows 用资源管理器文案");
+  // 识别不到宿主平台时退回通用「文件夹」文案。
+  const fallback = loadMenuItems();
+  const fallbackMenu = fallback({ kind: "dir", path: "docs", files: [{ path: "docs/a.md" }], group: "changes" }, { fileManager: null });
+  assert.ok(fallbackMenu.items.some((item) => item.label === "workspaceMenuRevealFolder"), "兜底用文件夹文案");
 });
 
 test("文件菜单的动作接线：添加至聊天、在文件夹显示、三个复制", () => {
@@ -235,7 +256,7 @@ test("文件夹行接线：右键与 Shift+F10 都能打开菜单", () => {
   assert.match(source, /const openDirMenu = \(event, node, files, group\) => \{/);
   assert.match(source, /setMenu\(\{ kind: "dir", path: node\.path, name: node\.name, files, group, \.\.\.gitMenuPlacement\(event, items, 2\) \}\);/);
   const rowStart = source.indexOf('key: `dir:${key}`');
-  const rowEnd = source.indexOf("renderFolderActions(files, group)", rowStart);
+  const rowEnd = source.indexOf("renderFolderActions(files, group, node)", rowStart);
   assert.ok(rowStart > 0 && rowEnd > rowStart, "定位不到文件夹行");
   const row = source.slice(rowStart, rowEnd);
   assert.match(row, /onContextMenu: \(event\) => \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*openDirMenu\(event, node, files, group\);/s);

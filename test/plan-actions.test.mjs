@@ -186,6 +186,14 @@ test("Git 悬浮操作栏出现时隐藏 +- 统计（避免与按钮重叠）", 
   assert.match(source, /\.hud-git-file-row:hover \.hud-file-diff,\.hud-git-dir-row:hover \.hud-file-diff,\.hud-git-file-row:has\(:focus-visible\) \.hud-file-diff,\.hud-git-dir-row:has\(:focus-visible\) \.hud-file-diff\{visibility:hidden\}/);
 });
 
+test("计划清单状态样式：已执行与待审批同样式，只有已废弃加删除线", () => {
+  // v0.22.3：已执行（approved）不再有删除线或次要色，避免被误认为已废弃。
+  assert.match(source, /\.hud-plan-row\[data-state=discarded\] \.hud-plan-name\{color:var\(--dsw-alias-label-secondary\);text-decoration:line-through\}/);
+  assert.doesNotMatch(source, /\.hud-plan-row\[data-state=approved\] \.hud-plan-name\{color:var\(--dsw-alias-label-secondary\);text-decoration:line-through\}/);
+  // 行本身仍按状态透传 data-state，供样式与测试定位。
+  assert.match(source, /"data-state": item\.status,/);
+});
+
 test("行样式：名称与状态标签占满整行，悬浮操作栏盖住标签并隐藏它", () => {
   // 不再为右侧按钮预留空间，名称与状态标签铺满整行（恢复原来的展示样式）。
   assert.match(source, /\.hud-plan-item>\.hud-plan-row\{padding-right:0\}/);

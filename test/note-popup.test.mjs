@@ -72,6 +72,8 @@ function loadNoteUi(options = {}) {
     interpolate: (template, values) => String(template).replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? '')),
     toast: (message, kind) => toasts.push({ message, kind }),
     Icon: 'Icon',
+    // v0.22.3：模块头的折叠箭头改为官方 chevron 组件，沙箱给出同名桩。
+    FoldChevron: (props) => ({ type: 'FoldChevron', props: props ?? {}, children: [] }),
     IME_INPUT_PROPS: {},
     isImeComposing: () => false,
     Icons: {},

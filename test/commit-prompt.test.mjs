@@ -162,6 +162,8 @@ function loadCommitPromptSection(dict, options = {}) {
       }),
     },
     Icon: (props) => ({ type: "Icon", props, children: [] }),
+    // v0.22.3：提示词折叠箭头改为官方 chevron 组件，沙箱给出同名桩。
+    FoldChevron: (props) => ({ type: "FoldChevron", props: props ?? {}, children: [] }),
     IME_INPUT_PROPS: { onCompositionStart() {}, onCompositionEnd() {}, onCompositionUpdate() {} },
     t: (key) => dict[key] ?? key,
     interpolate: (text, values) => Object.entries(values ?? {}).reduce((next, [key, value]) => next.replace(`{${key}}`, String(value)), text),

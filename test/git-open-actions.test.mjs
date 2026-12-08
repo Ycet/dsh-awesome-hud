@@ -33,6 +33,10 @@ function loadMenuItems() {
       gitWorkspacePath: () => "dsh-awesome-hud/lib/client.js",
       gitAbsolutePath: () => "/repo/dsh-awesome-hud/lib/client.js",
       addGitTargetToChat: () => {},
+      // v0.22.3：定位文案与工作区菜单共用，测试沙箱给出同一实现。
+      revealFolderLabel: (t, fileManager) => fileManager === "finder" ? t("workspaceMenuRevealFinder")
+        : fileManager === "explorer" ? t("workspaceMenuRevealExplorer")
+          : t("workspaceMenuRevealFolder"),
       revealGitFile: () => {},
       copyWithToast: async () => true,
       splitRelativePath: (path) => { const parts = String(path).split("/"); return { name: parts[parts.length - 1] }; },
