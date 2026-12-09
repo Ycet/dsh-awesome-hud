@@ -298,7 +298,7 @@ test("panelVisibleModules 在新建会话页只放行有数据源的模块", () 
   vm.runInContext(scopeHelpers + moduleConstants, moduleContext);
 
   const all = moduleContext.panelVisibleModules(null, false);
-  assert.deepEqual(Array.from(Object.keys(all)).sort(), ["balance", "context", "git", "mcp", "note", "outputs", "plans", "subagents", "tasks", "todo"]);
+  assert.deepEqual(Array.from(Object.keys(all)).sort(), ["balance", "context", "git", "mcp", "note", "outputs", "plans", "plugins", "subagents", "tasks", "todo"]);
   assert.equal(Array.from(Object.values(all)).every(Boolean), true);
 
   // 新建会话页：上下文/子代理/任务/计划清单无数据源，恒不展示
@@ -313,6 +313,8 @@ test("panelVisibleModules 在新建会话页只放行有数据源的模块", () 
   assert.equal(hero.todo, true);
   assert.equal(hero.mcp, true);
   assert.equal(hero.balance, true);
+  // v0.23.0：「插件」模块无会话数据源（profile 级数据），新建会话页也展示。
+  assert.equal(hero.plugins, true);
   // git 常驻：工作区不是仓库时模块内提供「初始化仓库」，不再按仓库状态隐藏
   assert.equal(hero.git, true);
 

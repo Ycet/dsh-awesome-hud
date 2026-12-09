@@ -132,8 +132,9 @@ test("一次确认只发送一个同时包含模块与用量的设置请求", as
       git: { view: "list" },
       // v0.21.2：置顶模块键随同一次请求落盘（空字符串 = 未置顶）。
       pinned: "",
-      // v0.22.0：「产物」上限与监控格式同样随同一次请求落盘。
-      outputs: { maxCount: OUTPUT_COUNT_DEFAULT, extensions: [...DEFAULT_OUTPUT_EXTENSIONS] },
+      // v0.22.0：「产物」上限与监控格式同样随同一次请求落盘；
+      // v0.23.0：追加手动添加开关与迁移标记（默认值原样下发）。
+      outputs: defaultOutputSettings(),
     },
   }]);
 });

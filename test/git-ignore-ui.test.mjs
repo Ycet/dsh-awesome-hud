@@ -76,6 +76,8 @@ const click = (item) => item.props.onClick({ stopPropagation() {} });
 const fileExtras = [
   { divider: true },
   { label: "chatAddToChat", icon: "at" },
+  // v0.23.0：文件菜单新增「添加至产物模块」，图标用产物模块自身的模块图标。
+  { label: "chatAddToOutputs", icon: "outputs" },
   { label: "outputsOpenInFloat", icon: "IconRightUpOutlineRegular" },
   { label: "workspaceMenuRevealFinder", icon: "folder" },
   { label: "outputsOpenDefaultApp", icon: "IconRightUpOutlineRegular" },
@@ -192,8 +194,8 @@ test("文件菜单的禁用态：无聊天输入框、已删除、绝对路径�
 });
 
 test("菜单定位：文件菜单按条目数与分割线数夹取到视口内", () => {
-  // v0.22.0：文件菜单新增浮窗与默认应用两项（8 / 10），文件夹菜单保持 6 / 8。
-  assert.match(source, /const items = group === "staged" \? 8 : 10;/);
+  // v0.22.0：文件菜单新增浮窗与默认应用两项；v0.23.0 再新增「添加至产物模块」（9 / 11）。
+  assert.match(source, /const items = group === "staged" \? 9 : 11;/);
   assert.match(source, /const items = group === "staged" \? 6 : 8;/);
   assert.match(source, /gitMenuPlacement\(event, items, 2\)/);
   // v0.22.1：菜单宽度可配（Git 菜单加宽以容纳长文案），并按实测尺寸再夹取一次。

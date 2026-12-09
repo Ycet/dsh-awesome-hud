@@ -130,7 +130,7 @@ test('客户端：Git 文件夹定位改走 workspace/reveal-dir，菜单不再�
   assert.match(dirBranch, /officialSessionOf\(ctx\)/, '目录分支复用同一个探测函数');
   assert.doesNotMatch(client, /open-default/, '「在默认应用中打开」已整体移除');
   // v0.22.0：文件菜单新增浮窗与默认应用两项（8 / 10），文件夹菜单仍是 6 / 8。
-  assert.match(client, /const items = group === "staged" \? 8 : 10;/);
+  assert.match(client, /const items = group === "staged" \? 9 : 11;/);
   assert.match(client, /const items = group === "staged" \? 6 : 8;/);
   // 宿主进程仍是旧版（没有 workspace/reveal-dir 路由）时，客户端必须给出可读提示而不是裸 unknown method。
   assert.match(client, /unknown method/i, '识别旧宿主的未知方法错误');

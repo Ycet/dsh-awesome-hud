@@ -1,0 +1,192 @@
+// dsh-awesome-hud — v0.23.0：「插件」模块（第三方已安装插件列表）。
+//  1) 标题行显示「已启用/总数」，每行是「名称 + 版本标签（或黄色待更新）」+ 右侧开关；
+//  2) 本插件恒在第一位且开关置灰，其余行可启停；点击左侧跳到插件管理页对应插件；
+//  3) 启停成功后用服务端快照替换整表（避免开关回滚），失败给出行内提示。
+import assert from "node:assert/strict";
+import test from "node:test";
+import vm from "node:vm";
+import { clientSource as source, extractFunction, hudClient } from "./helpers/client-harness.mjs";
+
+const { zh } = hudClient().dictionaries[0];
+
+const nodes = (tree) => {
+  const list = [];
+  const visit = (node) => {
+    if (node === null || node === undefined) return;
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    if (typeof node !== "object") return;
+    list.push(node);
+    (node.children ?? []).forEach(visit);
+  };
+  visit(tree);
+  return list;
+};
+const byClass = (tree, className) => nodes(tree).filter((node) => node.props?.className === className);
+
+function makeWorld(options = {}) {
+  const slots = [];
+  let cursor = 0;
+  const calls = { nav: [], rpc: [], state: [], toast: [], fold: [] };
+  const context = vm.createContext({
+    Set,
+    Number,
+    Math,
+    JSON,
+    Array,
+    Object,
+    String,
+    react: {
+      Fragment: "fragment",
+      useState: (initial) => {
+        const index = cursor;
+        cursor += 1;
+        if (index >= slots.length) slots[index] = typeof initial === "function" ? initial() : initial;
+        const set = (next) => {
+          slots[index] = typeof next === "function" ? next(slots[index]) : next;
+        };
+        return [slots[index], set];
+      },
+      useRef: () => ({ current: null }),
+      useEffect: () => undefined,
+      createElement: (type, props, ...children) => ({
+        type: typeof type === "string" ? type : type?.name ?? "Component",
+        props: props ?? {},
+        children,
+      }),
+    },
+    ModuleHead: (props) => ({ type: "ModuleHead", props, children: [] }),
+    Icon: (props) => ({ type: "Icon", props, children: [] }),
+    HudSwitch: (props) => ({ type: "HudSwitch", props, children: [] }),
+    toast: (message, tone) => calls.toast.push({ message, tone }),
+    interpolate: (template, values) => String(template).replace(/\{(\w+)\}/gu, (_, key) => values[key] ?? ""),
+    t: (key) => zh[key] ?? key,
+    ctx: {
+      get: (name) => name === "pluginNavigation" ? { openBundle: (pkg) => calls.nav.push(pkg) } : undefined,
+      locale: { getSnapshot: () => ({ active: "zh-CN" }) },
+    },
+    call: async (method, payload) => {
+      calls.rpc.push({ method, payload });
+      return options.toggleResult ?? { plugins: [], enabled: 0, total: 0, checking: false };
+    },
+  });
+  vm.runInContext(
+    `${extractFunction("PluginDefaultArtwork")}\nthis.PluginDefaultArtwork = PluginDefaultArtwork;\n${extractFunction("PluginsModule")}\nthis.PluginsModule = PluginsModule;`,
+    context,
+  );
+  // 每次「渲染」都从第 0 个槽位重新开始，避免重复渲染时槽位错位。
+  const render = (props) => {
+    cursor = 0;
+    return context.PluginsModule(props);
+  };
+  return { context, calls, slots, render };
+}
+
+const selfRow = { name: "dsh-awesome-hud", title: "DSH Awesome HUD", version: "0.23.0", enabled: true, self: true, pendingVersion: null };
+const otherRow = { name: "other-plugin", title: "Other Plugin", version: "1.2.0", enabled: false, self: false, pendingVersion: "1.3.0" };
+
+const baseProps = (world, rows) => ({
+  plugins: rows,
+  enabled: rows.filter((row) => row.enabled).length,
+  total: rows.length,
+  fold: false,
+  onState: (body) => world.calls.state.push(body),
+  onMutate: () => {},
+  onFoldChange: (value) => world.calls.fold.push(value),
+});
+
+test("插件模块：每行最左侧显示插件图标，缺失图标时用通用占位", () => {
+  const world = makeWorld();
+  const rows = [
+    { ...selfRow, icon: "data:image/png;base64,AAAA" },
+    { ...otherRow, icon: undefined },
+  ];
+  const tree = world.render(baseProps(world, rows));
+  const iconNodes = byClass(tree, "hud-plugin-icon");
+  assert.equal(iconNodes.length, 2, "两行都有图标槽位");
+  assert.equal(iconNodes[0].type, "img", "有图标时渲染 img");
+  assert.equal(iconNodes[0].props.src, "data:image/png;base64,AAAA");
+  assert.equal(iconNodes[1].type, "span", "无图标时渲染占位");
+  assert.equal(iconNodes[1].props["data-empty"], "true");
+  const fallback = nodes(iconNodes[1]).find((node) => node.type === "PluginDefaultArtwork");
+  assert.ok(fallback, "无图标时用官方同款默认插画（蓝色分子），不用通用齿轮图标");
+  // 图标必须在行内第一个位置，保证与名称列对齐。
+  const row = byClass(tree, "hud-plugin-row")[0];
+  assert.equal(row.children[0], iconNodes[0]);
+});
+
+test("插件模块：标题计数「已启用/总数」、行名与版本、本插件开关置灰", () => {
+  const world = makeWorld();
+  const tree = world.render(baseProps(world, [selfRow, otherRow]));
+  const head = nodes(tree).find((node) => node.type === "ModuleHead");
+  assert.equal(head.props.countText, "1/2", "标题右侧是已启用/总数");
+
+  const rows = byClass(tree, "hud-plugin-row");
+  assert.equal(rows.length, 2, "两条插件各一行");
+  assert.deepEqual(byClass(rows[0], "hud-plugin-name").map((node) => node.children[0]), ["DSH Awesome HUD"]);
+  assert.equal(byClass(rows[0], "hud-plugin-version")[0].children[0], "v0.23.0", "普通行显示版本号");
+  assert.equal(byClass(rows[1], "hud-plugin-version")[0].children[0], "待更新", "有更新时标签改为「待更新」");
+  assert.equal(byClass(rows[1], "hud-plugin-version")[0].props["data-update"], "true", "待更新标签用黄色语义");
+  assert.match(byClass(rows[1], "hud-plugin-version")[0].props.title, /1\.3\.0/, "悬浮提示给出新版本号");
+
+  const firstSwitch = nodes(rows[0]).find((node) => node.type === "HudSwitch");
+  const secondSwitch = nodes(rows[1]).find((node) => node.type === "HudSwitch");
+  assert.equal(firstSwitch.props.checked, true);
+  assert.equal(firstSwitch.props.disabled, true, "本插件开关置灰");
+  assert.equal(secondSwitch.props.checked, false);
+  assert.notEqual(secondSwitch.props.disabled, true, "普通插件可以切换");
+});
+
+test("插件模块：点击左侧在插件管理页打开该插件", () => {
+  const world = makeWorld();
+  const tree = world.render(baseProps(world, [selfRow, otherRow]));
+  const rows = byClass(tree, "hud-plugin-row");
+  byClass(rows[1], "hud-plugin-main")[0].props.onClick();
+  assert.deepEqual(world.calls.nav, ["other-plugin"], "传包名给 pluginNavigation.openBundle");
+});
+
+test("插件模块：启停成功后用服务端快照替换整表，失败按错误提示", async () => {
+  const snapshot = { plugins: [{ ...otherRow, enabled: true, pendingVersion: null }, selfRow], enabled: 2, total: 2, checking: false };
+  const world = makeWorld({ toggleResult: snapshot });
+  const tree = world.render(baseProps(world, [selfRow, otherRow]));
+  const normalSwitch = nodes(byClass(tree, "hud-plugin-row")[1]).find((node) => node.type === "HudSwitch");
+  normalSwitch.props.onChange(true);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(world.calls.rpc.map((item) => item.method), ["plugins/toggle"]);
+  const payload = world.calls.rpc[0].payload;
+  assert.equal(payload.name, "other-plugin");
+  assert.equal(payload.enabled, true);
+  assert.equal(payload.language, "zh-CN", "带当前语言，便于服务端本地化");
+  assert.equal(world.calls.state.length, 1);
+  assert.deepEqual(world.calls.state[0], snapshot, "成功回调把快照交给面板替换");
+
+  // 失败分支：RPC 抛错时给出行内 toast，且开关回到原状态。
+  const failing = makeWorld({ toggleResult: null });
+  failing.context.call = async () => { throw new Error("boom"); };
+  const failingTree = failing.render(baseProps(failing, [selfRow, otherRow]));
+  const failingSwitch = nodes(byClass(failingTree, "hud-plugin-row")[1]).find((node) => node.type === "HudSwitch");
+  failingSwitch.props.onChange(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(failing.calls.toast.length, 1);
+  assert.match(failing.calls.toast[0].message, /boom/);
+  assert.equal(failing.calls.toast[0].tone, "error");
+});
+
+test("插件模块：未加载时正文不渲染，折叠时只留标题行", () => {
+  const world = makeWorld();
+  const folded = world.render({ ...baseProps(world, [selfRow, otherRow]), fold: true });
+  assert.equal(byClass(folded, "hud-plugin-row").length, 0, "折叠后不渲染行");
+  const head = nodes(folded).find((node) => node.type === "ModuleHead");
+  assert.equal(head.props.fold, true);
+  head.props.onToggle();
+  assert.deepEqual(world.calls.fold, [false], "点标题行请求展开");
+});
+
+test("插件模块：设置页模块键与渲染表一致（源码接线）", () => {
+  // 面板渲染、设置列表、新建页白名单、折叠表都要包含 plugins，避免只改一半。
+  assert.match(source, /const FOLD_MODULE_KEYS = Object\.freeze\(\[[^\]]*"plugins"\]\);/);
+  assert.match(source, /const NEW_SESSION_MODULE_KEYS = \[[^\]]*"plugins"\];/);
+  assert.match(source, /const MODULE_KEYS = \[[^\]]*"plugins"\];/);
+  assert.match(source, /plugins: \(\) => t\("pluginsModule"\)/);
+  assert.match(source, /plugins: true \};/);
+});

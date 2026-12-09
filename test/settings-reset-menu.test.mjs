@@ -122,6 +122,7 @@ function createRuntime(options = {}) {
      ${extractFunction('HudNumberStepper')}
      ${extractFunction('HudTagInput')}
      ${extractFunction('sameOutputExtensions')}
+     ${extractFunction('sameOutputSettings')}
      ${extractFunction('SettingRow')}
      ${extractFunction('sameOrder')}
      ${extractFunction('sameSettingsDraft')}

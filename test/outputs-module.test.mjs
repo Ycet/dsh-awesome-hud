@@ -36,13 +36,19 @@ const changeEvent = (seq, turn) => ({ type: "workspace/changes", seq, data: { tu
 /** 构造一个按 seq 返回摘要的 summaryFor。 */
 const summariesOf = (table) => (seq) => table[seq];
 
-test("格式白名单：27 种扩展名且大小写不敏感，其它一律排除", () => {
+test("格式白名单：默认 21 种扩展名（压缩包已移出）、大小写不敏感，其它一律排除", () => {
   assert.deepEqual(
     [...OUTPUT_EXTENSIONS].sort(),
-    ["7z", "csv", "doc", "docx", "gif", "gz", "html", "jpeg", "jpg", "m4v", "md", "mov", "mp4",
-      "pdf", "png", "ppt", "pptx", "rar", "svg", "tar", "tgz", "txt", "webm", "webp", "xls", "xlsx", "zip"].sort(),
-    "白名单应恰为约定的 27 项",
+    ["csv", "doc", "docx", "gif", "html", "jpeg", "jpg", "m4v", "md", "mov", "mp4",
+      "pdf", "png", "ppt", "pptx", "svg", "txt", "webm", "webp", "xls", "xlsx"].sort(),
+    "默认白名单应恰为约定的 21 项",
   );
+  // v0.23.0：压缩包格式不再默认监控；用户可在设置里手动加回（传入 extensions 后生效）。
+  for (const ext of ["zip", "tar", "gz", "tgz", "rar", "7z"]) {
+    assert.equal(isOutputCandidatePath(`dist/a.${ext}`), false, `.${ext} 默认不应入选`);
+    assert.equal(isOutputCandidatePath(`dist/a.${ext}`, [...OUTPUT_EXTENSIONS, ext]), true, `.${ext} 加入设置后应入选`);
+  }
+  assert.equal(isOutputCandidatePath("docs/a.md", []), false, "清空监控格式后不自动收录任何文件");
   for (const ext of OUTPUT_EXTENSIONS) {
     assert.equal(isOutputCandidatePath(`docs/a.${ext}`), true, `.${ext} 应入选`);
     assert.equal(isOutputCandidatePath(`docs/a.${ext.toUpperCase()}`), true, `.${ext.toUpperCase()} 应入选`);
@@ -53,14 +59,19 @@ test("格式白名单：27 种扩展名且大小写不敏感，其它一律排�
   assert.equal(isOutputCandidatePath(undefined), false);
 });
 
-// v0.21.10：视频、压缩包、旧版 Office 与 txt 入选；cd 与 clark 等旧格式不再入选。
-test("格式白名单：新增视频/压缩包/旧版 Office/txt，移除 cd 与 clark", () => {
+// v0.21.10：视频、旧版 Office 与 txt 入选；cd 与 clark 等旧格式不再入选。
+// v0.23.0：压缩包从默认白名单移除，只在设置里显式添加后纳入。
+test("格式白名单：视频/旧版 Office/txt 默认入选，压缩包默认排除可手动加回", () => {
   for (const path of [
     "media/clip.mp4", "media/clip.mov", "media/clip.webm", "media/clip.m4v", "media/CLIP.MP4",
-    "dist/bundle.zip", "dist/bundle.tar", "dist/bundle.tar.gz", "dist/bundle.tgz", "dist/bundle.rar", "dist/bundle.7z",
     "docs/old.doc", "docs/old.xls", "docs/old.ppt", "docs/notes.txt",
   ]) {
     assert.equal(isOutputCandidatePath(path), true, `${path} 应入选`);
+  }
+  const withArchives = [...OUTPUT_EXTENSIONS, "zip", "tar", "gz", "tgz", "rar", "7z"];
+  for (const path of ["dist/bundle.zip", "dist/bundle.tar", "dist/bundle.tar.gz", "dist/bundle.tgz", "dist/bundle.rar", "dist/bundle.7z"]) {
+    assert.equal(isOutputCandidatePath(path), false, `${path} 默认不应入选`);
+    assert.equal(isOutputCandidatePath(path, withArchives), true, `${path} 手动加回后应入选`);
   }
   for (const path of ["notes/a.cd", "notes/b.clark", "a.cd", "a.clark", "a.json", "a.exe"]) {
     assert.equal(isOutputCandidatePath(path), false, `${path} 不应入选`);
@@ -182,10 +193,14 @@ test("客户端接线：默认位于 git 之上、新建会话页不展示、说
   const newSessionKeys = vm.runInNewContext(`${extractConst("NEW_SESSION_MODULE_KEYS")}\nNEW_SESSION_MODULE_KEYS;`);
   assert.equal(moduleKeys.indexOf("outputs"), moduleKeys.indexOf("git") - 1, "默认位于 git 之上");
   assert.equal(newSessionKeys.includes("outputs"), false, "新建会话页不展示该模块");
-  assert.match(source, /outputs: \(\) => activeModules\.outputs === false \|\| outputs === null \|\| \(Array\.isArray\(outputs\.files\) \? outputs\.files\.length : 0\) === 0 \? null : react\.createElement\(OutputsModule/, "无产物时渲染门直接返回 null");
+  // v0.23.0：空态也算内容——只要宿主支持 outputs 路由就渲染模块，由组件展示空态提示。
+  assert.match(source, /if \(activeModules\.outputs === false \|\| outputs === null \|\| outputs\.unsupported === true\) return null;/, "模块关闭或旧宿主缺路由时才隐藏");
   assert.doesNotMatch(source, /supported: outputs\.supported !== false/, "不再向组件传 supported");
-  assert.match(source, /const refreshOutputs = async \(\) => \{/, "轮询存在");
-  assert.match(source, /const polls = \[refreshGit, refreshSubagents, refreshPlans, refreshOutputs\]/, "并入 5 秒轮询批次");
+  assert.match(source, /const refreshOutputs = async \(optimistic = null\) => \{/, "轮询存在");
+  assert.match(source, /const polls = \[refreshGit, refreshSubagents, refreshPlans\]\.map\(singleFlight\)/, "git/子代理/计划并入 5 秒轮询批次");
+  assert.match(source, /void refreshOutputs\(\);/, "产物刷新在同一 5 秒批次里触发");
+  assert.match(source, /withOptimisticOutput\(prev, entry\)/, "手动添加后先乐观插入列表顶部");
+  assert.equal(source.includes("const manual = Object.entries(manualRecord).map(([path, addedAt]) => ({ path, addedAt }));"), true, "客户端按宿主约定发送手动条目数组（记录表在本地）");
   assert.match(source, /setOutputs\(null\);/, "新建会话页/切会话时清空快照");
   // v0.21.2：折叠状态按会话保存，默认集里产物是展开（false）。
   assert.match(source, /const FOLD_MODULE_KEYS = Object\.freeze\(\["context", "usage", "git", "outputs"/);
@@ -194,7 +209,7 @@ test("客户端接线：默认位于 git 之上、新建会话页不展示、说
   // 说明页第 12 节
   assert.match(source, /\{ key: "outputs", title: "guideOutputsTitle"/);
   const sections = vm.runInNewContext(`${extractConst("GUIDE_SECTIONS")}\nGUIDE_SECTIONS;`);
-  assert.equal(sections.length, 12, "说明页新增一节");
+  assert.equal(sections.length, 13, "说明页新增一节");
   // v0.21.2：单小节「模块说明」，不再分展示 / 功能。
   assert.deepEqual(plain(sections.find((section) => section.key === "outputs").groups.map((group) => group.key)), ["module"]);
   // 中英文案成对
@@ -204,10 +219,11 @@ test("客户端接线：默认位于 git 之上、新建会话页不展示、说
     assert.equal(typeof zh[key], "string", `${key} 需要中文`);
     assert.equal(typeof en[key], "string", `${key} 需要英文`);
   }
-  // 无产物时整模块不渲染，因此不再保留空态文案。
-  for (const key of ["outputsEmpty", "outputsUnsupported"]) {
-    assert.equal(zh[key], undefined, `${key} 应已移除`);
-    assert.equal(en[key], undefined, `${key} 应已移除`);
+  // v0.23.0：空态也算内容，需要空态文案与手动添加入口文案（中英成对）。
+  for (const key of ["outputsEmpty", "outputsAddFile", "outputsAddHint", "outputsAddPlaceholder",
+    "outputsAddConfirm", "outputsAddCancel", "outputsRemove"]) {
+    assert.equal(typeof zh[key], "string", `${key} 需要中文`);
+    assert.equal(typeof en[key], "string", `${key} 需要英文`);
   }
 });
 
@@ -225,10 +241,17 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
   let cursor = 0;
   let nextTimer = 1;
   const timersByDelay = (delay) => [...timers].filter(([, timer]) => timer.delay === delay && timer.cleared !== true);
+  const storage = new Map();
   const context = vm.createContext({
     Set,
     Number,
     Math,
+    // v0.23.0：产物手动条目 / 隐藏表走 localStorage，沙箱给一个内存实现。
+    localStorage: {
+      getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+      setItem: (key, value) => { storage.set(key, String(value)); },
+      removeItem: (key) => { storage.delete(key); },
+    },
     react: {
       Fragment: "fragment",
       useState: (init) => {
@@ -272,13 +295,23 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
     resolveComposerTarget: async () => null,
     copyWithToast: async () => false,
     call: async () => { throw new Error("no host"); },
+    // v0.23.0：产物视图通过集合回调接收刷新/乐观插入通知；测试只记录最后一条。
+    notifyOutputsChanged: (entry) => { controls.notified = entry; },
     toast: () => {},
     t: (key) => dict[key] ?? key,
     interpolate: (template, values) => template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ""),
     ...extra,
   });
   vm.runInContext(
-    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractConst("OUTPUT_TIP_DELAY_MS")}\n${extractFunction("fileHoverTipPlacement")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("outputExtensionOf")}\n${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\nasync ${extractFunction("addPathToChat")}\n${extractFunction("OutputsModule")}\nthis.OutputsModule = OutputsModule; this.outputExtensionOf = outputExtensionOf; this.outputFileMention = outputFileMention; this.previewListRows = previewListRows; this.fileHoverTipPlacement = fileHoverTipPlacement; this.OUTPUT_TIP_DELAY_MS = OUTPUT_TIP_DELAY_MS;`,
+    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractConst("OUTPUT_TIP_DELAY_MS")}\n`
+    + `${extractConst("OUTPUT_MANUAL_KEY")}\n${extractConst("OUTPUT_HIDDEN_KEY")}\n${extractConst("OUTPUT_MANUAL_MAX")}\n${extractConst("OUTPUT_HIDDEN_MAX")}\n`
+    + `${extractFunction("loadJsonStorage")}\n${extractFunction("persistSessionField")}\n${extractFunction("isStorageRecord")}\n${extractFunction("outputScopeRecord")}\n${extractFunction("writeOutputScopeRecord")}\n${extractFunction("commitStorage")}\n`
+    + `${extractFunction("optimisticOutputEntry")}\n`
+    + `${extractConst("IME_INPUT_PROPS")}\n${extractFunction("isImeComposing")}\n`
+    + `${extractFunction("fileHoverTipPlacement")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("outputExtensionOf")}\n${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
+    + `async ${extractFunction("addPathToChat")}\n`
+    + `${extractFunction("OutputsModule")}\n`
+    + `this.OutputsModule = OutputsModule; this.outputExtensionOf = outputExtensionOf; this.outputFileMention = outputFileMention; this.previewListRows = previewListRows; this.fileHoverTipPlacement = fileHoverTipPlacement; this.OUTPUT_TIP_DELAY_MS = OUTPUT_TIP_DELAY_MS;`,
     context,
   );
   // 预置「已展开」的初始 state（组件内是 useState(false)，槽位 0 即展开态）。
@@ -333,11 +366,15 @@ test("组件：计数、文件名与目录、截断提示；无产物时整个�
   const rows = walk(tree).filter((node) => node.type === "button" && node.props.className === "hud-output-row");
   assert.equal(rows.length, 2);
   // v0.22.3：每个产物行外包一层悬浮容器，右侧是悬浮操作栏（默认只有 @，默认应用按钮按能力出现）。
+  // v0.23.0：操作栏最右固定垃圾桶（自动 / 手动条目都有）。
   assert.equal(walk(tree).filter((node) => node.props?.className === "hud-output-item").length, 2, "每行一个悬浮容器");
   const bars = walk(tree).filter((node) => node.props?.className === "hud-output-actions");
   assert.equal(bars.length, 2, "每行一个悬浮操作栏");
-  assert.equal(walk(bars[0]).filter((node) => node.type === "button").length, 1, "能力缺失时只渲染 @ 按钮");
-  assert.equal(walk(bars[0]).find((node) => node.type === "button").props.disabled, true, "无发送目标时 @ 置灰");
+  const barButtons = walk(bars[0]).filter((node) => node.type === "button");
+  assert.equal(barButtons.length, 2, "能力缺失时渲染 @ 与垃圾桶两个按钮");
+  assert.equal(barButtons[0].props.disabled, true, "无发送目标时 @ 置灰");
+  assert.equal(barButtons[1].props["aria-label"], zh.outputsRemove, "最右是删除按钮");
+  assert.equal(walk(barButtons[1]).some((node) => node.type === "Icon" && node.props.name === "trash-outline"), true);
   assert.equal(rows[0].props.className, "hud-output-row");
   // v0.20.0：改用自定义悬停提示（0.5s、跟随鼠标），不再挂原生 title（避免两个提示同时出现）。
   assert.equal(rows[0].props.title, undefined);
@@ -345,13 +382,14 @@ test("组件：计数、文件名与目录、截断提示；无产物时整个�
   assert.equal(typeof rows[0].props.onMouseMove, "function");
   assert.equal(typeof rows[0].props.onMouseLeave, "function");
   assert.equal(rows[0].props["aria-label"], "docs/a.md");
-  assert.deepEqual(rows[0].children.map((child) => [child.type, child.children[0]]), [
-    ["span", "md"],
-    ["span", "a.md"],
-    ["span", "docs"],
-  ]);
+  // v0.22.3：后缀标签是纯文本，颜色由 CSS 统一控制（不内联颜色）。
+  assert.equal(rows[0].children[0].type, "span");
   assert.equal(rows[0].children[0].props.className, "hud-output-ext");
   assert.equal(rows[0].children[0].props["data-len"], "2");
+  assert.equal(rows[0].children[0].props.style, undefined, "后缀标签不再内联颜色");
+  assert.equal(rows[0].children[0].children[0], "md");
+  assert.equal(rows[0].children[1].children[0], "a.md");
+  assert.equal(rows[0].children[2].children[0], "docs");
   assert.equal(rows[1].children.filter((child) => child !== null).length, 2, "无目录时渲染后缀标签与文件名");
   assert.equal(rows[1].children[0].children[0], "png");
   rows[0].props.onClick();
@@ -360,10 +398,31 @@ test("组件：计数、文件名与目录、截断提示；无产物时整个�
   assert.doesNotMatch(textOf(tree), /仅展示最近改动的/);
   assert.equal(walk(tree).find((node) => node.props?.className === "hud-output-hint"), undefined, "不再渲染截断提示");
 
-  // v0.19.2：没有产物时整个模块不渲染（与子代理 / 任务 / 计划清单一致）。
-  assert.equal(runtime.render({ files: [], limit: 10, truncated: false, fold: false }), null, "无产物时不渲染模块");
-  assert.equal(runtime.render({ files: [], supported: false, limit: 10, truncated: false, fold: false }), null, "能力不可用时同样隐藏");
-  assert.equal(runtime.render({ limit: 10, truncated: false, fold: false }), null, "快照缺失时也隐藏");
+  // v0.23.0：空态也算内容——没有产物时仍渲染模块，展示空态提示；未开启手动添加时不给「+」。
+  const emptyTree = runtime.render({ files: [], limit: 10, truncated: false, fold: false, manualAdd: false });
+  assert.ok(emptyTree, "空产物也渲染模块");
+  assert.equal(textOf(walk(emptyTree).find((node) => node.props?.className === "hud-output-empty")), zh.outputsEmpty, "空态提示可见");
+  const emptyHead = walk(emptyTree).find((node) => node.type === "ModuleHead");
+  assert.equal(emptyHead.props.countText, null, "空态不显示数量药丸");
+  assert.equal(emptyHead.props.extra, undefined, "未开启手动添加时标题旁没有「+」");
+  const emptyManual = runtime.render({ files: [], limit: 10, truncated: false, fold: false, manualAdd: true });
+  const manualHead = walk(emptyManual).find((node) => node.type === "ModuleHead");
+  assert.equal(manualHead.props.extra?.props?.className, "hud-btn-small hud-module-add", "开启手动添加后空态也有入口");
+  assert.equal(manualHead.props.countText, null, "空态仍不显示数量药丸");
+  // v0.23.1：点「+」展开输入行后入口隐藏，取消后恢复；输入行不再显示上方说明文字。
+  manualHead.props.extra.props.onClick({ stopPropagation: () => {} });
+  const openManual = runtime.render({ files: [], limit: 10, truncated: false, fold: false, manualAdd: true });
+  const openHead = walk(openManual).find((node) => node.type === "ModuleHead");
+  assert.equal(openHead.props.extra, undefined, "输入行展开时隐藏「+」");
+  const addRowNode = walk(openManual).find((node) => node.props?.className === "hud-output-add");
+  assert.ok(addRowNode, "输入行可见");
+  assert.equal(walk(addRowNode).find((node) => node.props?.className === "hud-output-add-hint"), undefined, "不再显示说明文字");
+  walk(addRowNode).find((node) => node.props?.className === "hud-output-add-cancel").props.onClick({ stopPropagation: () => {} });
+  const closedHead = walk(runtime.render({ files: [], limit: 10, truncated: false, fold: false, manualAdd: true }))
+    .find((node) => node.type === "ModuleHead");
+  assert.equal(closedHead.props.extra?.props?.className, "hud-btn-small hud-module-add", "取消后恢复「+」");
+  // v0.23.0：渲染门已上移——组件本身不再返回 null，宿主快照缺失由外层渲染门处理。
+  assert.ok(runtime.render({ limit: 10, truncated: false, fold: false }), "组件层不再自行隐藏");
 
   const folded = runtime.render({ files, limit: 10, truncated: false, fold: true, onFoldChange: () => {} });
   assert.equal(walk(folded).filter((node) => node.type === "button").length, 0, "折叠时不渲染列表行");
@@ -394,7 +453,7 @@ test("v0.22.3：产物行悬浮操作栏——@ 与默认应用打开按钮（�
   const actions = walk(item).find((node) => node.props?.className === "hud-output-actions");
   assert.ok(actions, "渲染悬浮操作栏");
   const buttons = walk(actions).filter((node) => node.type === "button");
-  assert.equal(buttons.length, 2, "能力齐备时渲染 @ 与默认应用两个按钮");
+  assert.equal(buttons.length, 3, "能力齐备时渲染 @、默认应用与垃圾桶三个按钮");
   // @ 在最左（与便笺列表同款信息色），点击只加入聊天、不打开文件。
   assert.equal(buttons[0].props.className, "hud-ic-btn");
   assert.equal(buttons[0].props["data-tone"], "info");
@@ -408,6 +467,29 @@ test("v0.22.3：产物行悬浮操作栏——@ 与默认应用打开按钮（�
   assert.equal(appIcon?.props.src, "data:image/png;base64,AAAA");
   buttons[1].props.onClick({ stopPropagation: () => {} });
   assert.deepEqual(calls, [{ path: "docs/a.md", id: "app-1" }], "默认应用按钮与右键菜单同源");
+  assert.equal(buttons[2].props["aria-label"], zh.outputsRemove, "垃圾桶始终在最右");
+  // v0.23.0：垃圾桶不是直接删除，而是进入「✕ / ✓」二次确认（点外部或 Esc 取消）。
+  buttons[2].props.onClick({ stopPropagation: () => {} });
+  const confirmingTree = runtime.render({
+    files,
+    limit: 10,
+    truncated: false,
+    fold: false,
+    onOpen: () => {},
+    onFoldChange: () => {},
+    sendSessionId: "s1",
+    canOpenNative: true,
+  });
+  const confirmingItem = walk(confirmingTree).find((node) => node.props?.className === "hud-output-item");
+  assert.equal(confirmingItem.props["data-confirming"], true, "删除后进入确认态");
+  const confirmButtons = walk(confirmingItem).filter((node) => node.props?.className === "hud-ic-btn");
+  assert.equal(confirmButtons.length, 2, "确认态只保留取消与确认两个按钮");
+  assert.equal(confirmButtons[0].props["aria-label"], zh.settingsCancel);
+  assert.equal(walk(confirmButtons[1]).some((node) => node.type === "Icon" && node.props.name === "check"), true);
+  // ✕ 取消：回到非确认态。
+  confirmButtons[0].props.onClick({ stopPropagation: () => {} });
+  const cancelled = runtime.render({ files, limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} });
+  assert.notEqual(walk(cancelled).find((node) => node.props?.className === "hud-output-item").props["data-confirming"], true, "取消后恢复");
   // @ 点击走 addPathToChat（无输入框时给出提示，不抛错）。
   buttons[0].props.onClick({ stopPropagation: () => {} });
 });
@@ -728,9 +810,9 @@ test("v0.21.2：宿主不再扫描工作区，产物只吃本会话证据", asyn
   assert.equal("resolveSessionStartedAt" in host, false, "会话起点时间只服务扫描，已移除");
   const text = await readFile(join(root, "lib/index.js"), "utf8");
   assert.match(text, /const collected = await collectOutputs\(\{/);
-  assert.match(text, /\t+\t+\t+\tcwd,\n/);
   assert.doesNotMatch(text, /collectWorkspaceOutputs/);
-  assert.doesNotMatch(text, /mtimeMs/);
+  // v0.23.0：新增 mtime/lookup 排序，但仍不发每轮摘要。
+  assert.doesNotMatch(text, /summariesOf|turnSummaries/);
 });
 
 test("v0.21.0：产物右键菜单：五项、分割线、添加至聊天/定位/复制与禁用态", async () => {
@@ -755,6 +837,8 @@ test("v0.21.0：产物右键菜单：五项、分割线、添加至聊天/定位
   const row = walk(tree).find((node) => node.type === "button" && node.props.className === "hud-output-row");
   assert.ok(row, "应渲染产物行");
   assert.equal(row.children[0].props.className, "hud-output-ext");
+  // v0.22.3：后缀标签只有扩展名文字，颜色由 CSS 统一控制（不内联颜色）。
+  assert.equal(row.children[0].props.style, undefined);
   assert.equal(row.children[0].children[0], "md");
   row.props.onContextMenu({ preventDefault() {}, stopPropagation() {}, clientX: 30, clientY: 40 });
   tree = runtime.render(props);
@@ -768,7 +852,7 @@ test("v0.21.0：产物右键菜单：五项、分割线、添加至聊天/定位
   }))));
   // v0.22.0：未注入浮窗 / 默认应用能力时，菜单是 2 个动作 + 3 个复制项；
   // 能力齐备时的完整顺序见 outputs-open-actions.test.mjs。
-  assert.deepEqual(items.map((item) => item.key), ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute"]);
+  assert.deepEqual(items.map((item) => item.key), ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute", "remove"]);
   assert.equal(items[0].icon.asset, "at");
   assert.equal(items[1].icon.asset, "folder");
   assert.equal(items[2].separatorBefore, true, "复制组前应有分割线");
@@ -938,4 +1022,42 @@ test("目录引用与官方形状一致：@dir/、appearance folder、标签带�
   const spaced = context.outputFileMention("docs/my notes", true);
   assert.equal(spaced, '@"docs/my notes/"', "含空格的目录用引号包住并保留尾斜杠");
   assert.equal(context.outputFileMention("docs/a.md", false), "@docs/a.md", "文件路径不带尾斜杠");
+});
+
+
+test("v0.23.1：删除只移除目标条目，不覆盖其它入口刚加入的手动记录（权威记录写回）", () => {
+  const { zh } = hudClient().dictionaries[0];
+  const manualKey = "dsh-awesome-hud:outputs-manual:v1";
+  const hiddenKey = "dsh-awesome-hud:outputs-hidden:v1";
+  const runtime = loadOutputsModule(zh);
+  // 组件挂载时读到 a/b 两条记录；随后 Git 菜单入口又加入了 c（组件状态没有同步，仍是旧快照）。
+  runtime.context.localStorage.setItem(manualKey, JSON.stringify({ s1: { "docs/a.md": 1, "docs/b.md": 2 } }));
+  const files = [
+    { path: "docs/a.md", display: "docs/a.md", name: "a.md", dir: "docs" },
+    { path: "docs/b.md", display: "docs/b.md", name: "b.md", dir: "docs" },
+    { path: "docs/c.md", display: "docs/c.md", name: "c.md", dir: "docs" },
+  ];
+  const props = { files, limit: 10, truncated: false, fold: false, sessionId: "s1", onOpen: () => {}, onFoldChange: () => {} };
+  runtime.render(props);
+  runtime.context.localStorage.setItem(manualKey, JSON.stringify({ s1: { "docs/a.md": 1, "docs/b.md": 2, "docs/c.md": 3 } }));
+  // 点在 a 的垃圾桶上 → 进入确认态 → 点 ✓ 确认。
+  const itemOf = (tree, name) => walk(tree).find((node) => node.props?.className === "hud-output-item"
+    && walk(node).some((child) => child.type === "button" && child.props?.className === "hud-output-row"
+      && walk(child).some((text) => text === name)));
+  const first = itemOf(runtime.render(props), "a.md");
+  const trash = walk(first).filter((node) => node.type === "button").at(-1);
+  trash.props.onClick({ stopPropagation: () => {} });
+  const confirming = itemOf(runtime.render(props), "a.md");
+  const confirmButtons = walk(confirming).filter((node) => node.props?.className === "hud-ic-btn");
+  assert.equal(confirmButtons.length, 2, "确认态只剩取消与确认");
+  confirmButtons[1].props.onClick({ stopPropagation: () => {} });
+  // 写回后：a 被移除，组件状态里没有的 c 必须保留（不能整表覆盖）。
+  const manualRecord = JSON.parse(runtime.context.localStorage.getItem(manualKey) ?? "{}");
+  assert.deepEqual(Object.keys(manualRecord.s1 ?? {}), ["docs/b.md", "docs/c.md"], "只删目标条目，外部新增的 c 保留");
+  const hiddenRecord = JSON.parse(runtime.context.localStorage.getItem(hiddenKey) ?? "{}");
+  assert.deepEqual(Object.keys(hiddenRecord.s1 ?? {}), ["docs/a.md"], "隐藏表也只记录目标路径");
+  // 操作栏按钮在 mousedown 阶段阻止默认行为，避免点击过的按钮在复用时保留焦点。
+  let prevented = false;
+  confirmButtons[0].props.onMouseDown({ preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true, "取消/确认按钮阻止 mousedown 聚焦");
 });

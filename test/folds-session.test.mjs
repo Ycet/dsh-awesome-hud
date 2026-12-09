@@ -2,7 +2,7 @@
 //
 //  1) 每个会话一条记录（localStorage `dsh-awesome-hud:folds:v2`），互不影响；
 //  2) 没有记录的会话用新默认集：展开 上下文/任务/子代理任务/计划清单/产物，
-//     折叠 用量/git/便笺/待办/MCP；
+//     折叠 用量/git/便笺/待办/MCP/插件；
 //  3) 旧全局键 `dsh-awesome-hud:folds` 只清理、不迁移；
 //  4) 最多保留最近 200 个会话（LRU），坏数据逐字段回退默认；
 //  5) 新建会话页用内存态：重新进入恢复默认，从该页创建的会话继承当时的状态。
@@ -63,9 +63,9 @@ function loadFolds(storage) {
 }
 
 const EXPANDED = ["context", "tasks", "subagents", "plans", "outputs"];
-const FOLDED = ["usage", "git", "note", "todo", "mcp"];
+const FOLDED = ["usage", "git", "note", "todo", "mcp", "plugins"];
 
-test("新默认集：5 个展开、5 个折叠，覆盖全部可折叠模块", () => {
+test("新默认集：5 个展开、6 个折叠，覆盖全部可折叠模块", () => {
   const { defaultFoldMap, FOLD_MODULE_KEYS } = loadFolds(makeStorage());
   const defaults = defaultFoldMap();
   assert.deepEqual(Object.keys(defaults).sort(), [...FOLD_MODULE_KEYS].sort(), "默认集必须覆盖全部模块键");

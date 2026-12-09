@@ -55,6 +55,15 @@ function loadOutputsModule(dict, extra = {}) {
         children,
       }),
     },
+    // v0.23.0：手动条目/隐藏表用会话级 localStorage，测试用内存实现。
+    localStorage: (() => {
+      const map = new Map();
+      return {
+        getItem: (key) => (map.has(key) ? map.get(key) : null),
+        setItem: (key, value) => { map.set(key, String(value)); },
+        removeItem: (key) => { map.delete(key); },
+      };
+    })(),
     react_dom: { createPortal: (node) => node },
     document: { body: {} },
     window: {
@@ -82,6 +91,12 @@ function loadOutputsModule(dict, extra = {}) {
   });
   vm.runInContext(
     `${extractConst("LIST_PREVIEW_COUNT")}\n${extractConst("OUTPUT_TIP_DELAY_MS")}\n${extractConst("OUTPUT_APP_WAIT_MS")}\n`
+    + `${extractConst("OUTPUT_MANUAL_MAX")}\n${extractConst("OUTPUT_HIDDEN_MAX")}\n`
+    + `${extractConst("OUTPUT_MANUAL_KEY")}\n${extractConst("OUTPUT_HIDDEN_KEY")}\n`
+    + `${extractConst("outputsRefreshHooks")}\n`
+    + `${extractFunction("loadJsonStorage")}\n${extractFunction("isStorageRecord")}\n`
+    + `${extractFunction("commitStorage")}\n${extractFunction("outputScopeRecord")}\n`
+    + `${extractFunction("writeOutputScopeRecord")}\n`
     + `${extractFunction("fileHoverTipPlacement")}\n${extractFunction("previewListRows")}\n`
     + `${extractFunction("listMoreButton")}\n${extractFunction("outputExtensionOf")}\n`
     + `${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
@@ -151,7 +166,7 @@ test("能力齐备：菜单顺序对齐官方（浮窗在显示之前，默认�
   const menu = openMenu(runtime, props, baseFile);
   assert.deepEqual(
     JSON.parse(JSON.stringify(keyOf(menu.props.items))),
-    ["add-to-chat", "float", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute"],
+    ["add-to-chat", "float", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute", "remove"],
   );
   assert.equal(itemOf(menu.props.items, "float").label, zh.outputsOpenInFloat);
   // 关联答案未到时用官方通用文案，而不是空白或应用名。
@@ -168,14 +183,14 @@ test("能力缺失：浮窗项 / 默认应用项分别隐藏，其余菜单不�
   const legacy = openMenu(runtime, { ...base, canOpenFloat: false, canOpenNative: false }, baseFile);
   assert.deepEqual(
     JSON.parse(JSON.stringify(keyOf(legacy.props.items))),
-    ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute"],
+    ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute", "remove"],
   );
   // 只有浮窗能力。
   const floatOnly = openMenu(runtime, { ...base, canOpenFloat: true, canOpenNative: false }, baseFile);
-  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(floatOnly.props.items))), ["add-to-chat", "float", "reveal", "copy-name", "copy-relative", "copy-absolute"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(floatOnly.props.items))), ["add-to-chat", "float", "reveal", "copy-name", "copy-relative", "copy-absolute", "remove"]);
   // 只有默认应用能力。
   const nativeOnly = openMenu(runtime, { ...base, canOpenFloat: false, canOpenNative: true }, baseFile);
-  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(nativeOnly.props.items))), ["add-to-chat", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(nativeOnly.props.items))), ["add-to-chat", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute", "remove"]);
 });
 
 test("浮窗项：只调用 onOpenFloat，不触碰 onOpen / onOpenWithApplication", () => {

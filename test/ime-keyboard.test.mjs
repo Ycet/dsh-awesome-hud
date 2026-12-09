@@ -22,7 +22,7 @@ function fixture() {
   const actions = [];
   const names = ['confirmEdit', 'cancelEdit', 'stopEdit', 'addTodo', 'commitEdit', 'createBranch',
     'cancelBranchAdd', 'cancelBranchCreate', 'closeMenu', 'closeBranchMenu', 'closeGraph',
-    'cancelConfirm', 'closeCommit', 'cancelClearConfirmation', 'cancelAiConfirmation', 'setClearOpen', 'setOpenId', 'openMenu', 'setDeleteConfirmId',
+    'cancelConfirm', 'closeCommit', 'cancelClearConfirmation', 'cancelAiConfirmation', 'setClearOpen', 'setOpenId', 'openMenu', 'setDeleteConfirmId', 'setDeleteConfirmPath', 'submitManualAdd', 'closeAddRow',
     // v0.21.0：官方样式下拉菜单的开合 / 设置弹窗重置菜单。
     'setOpen', 'setResetMenu'];
   const context = vm.createContext({ branchCreateOpenRef: { current: true },
@@ -165,7 +165,7 @@ test('所有可编辑文本控件接入 composition 生命周期，包含便笺�
     throw new Error('Unclosed input props');
   }).filter(props => !props.includes('type: "checkbox"'));
   // v0.20.0：新增 commit 弹窗的「AI 生成提示词」文本域、便笺标题输入框与设置里的数字输入框；
-  // v0.22.0：新增「产物」设置里的监控格式标签输入框（共 12 个）。
-  assert.equal(textControls.length, 12);
+  // v0.22.0：「产物」设置里的监控格式标签输入框；v0.23.0 产物模块的「添加文件」输入框（共 13 个）。
+  assert.equal(textControls.length, 13);
   for (const props of textControls) assert.ok(props.includes('...IME_INPUT_PROPS'), props);
 });

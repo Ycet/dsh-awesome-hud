@@ -151,6 +151,7 @@ function createRuntime() {
       extractFunction('HudNumberStepper'),
       extractFunction('HudTagInput'),
       extractFunction('sameOutputExtensions'),
+      extractFunction('sameOutputSettings'),
       extractFunction('SettingRow'),
       extractFunction('SettingsGuide'),
       extractFunction('SettingsChangelog'),

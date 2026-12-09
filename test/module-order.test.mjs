@@ -22,7 +22,7 @@ async function clientSource() {
 function loadClientOrderHelpers() {
   const context = vm.createContext({ Set });
   vm.runInContext(
-    `const MODULE_KEYS = ["context", "balance", "outputs", "git", "subagents", "tasks", "plans", "mcp", "note", "todo"];
+    `const MODULE_KEYS = ["context", "balance", "outputs", "git", "subagents", "tasks", "plans", "mcp", "note", "todo", "plugins"];
      ${extractFunction("defaultModuleOrder")}
      ${extractFunction("normalizeModuleOrder")}`,
     context,
@@ -61,7 +61,7 @@ test("normalizeModuleOrder 收敛坏输入：非数组/未知键/重复/缺失",
   assert.deepEqual([...normalized].sort(), [...MODULE_KEYS].sort());
 
   // 完整且合法的顺序原样保留
-  const custom = ["todo", "note", "mcp", "plans", "tasks", "subagents", "git", "outputs", "balance", "context"];
+  const custom = ["todo", "note", "mcp", "plans", "tasks", "subagents", "git", "outputs", "balance", "context", "plugins"];
   assert.deepEqual(normalizeModuleOrder(custom), custom);
 });
 
@@ -80,9 +80,9 @@ test("sanitizeOrderPatch 拒绝空数组/非数组，合法输入收敛为完整
 test("v0.19.2：用户调整后的模块位置不会被锚点覆盖", () => {
   // 用户把 outputs 拖到首位 / 中间 / 末尾：写侧、读侧都必须原样保留，
   // 否则每次「确认」都会把它拉回 git 下方，看起来像排序没生效（本次修复的缺陷）。
-  const movedTop = ["outputs", "context", "balance", "git", "subagents", "tasks", "plans", "mcp", "note", "todo"];
-  const movedMid = ["context", "balance", "git", "subagents", "outputs", "tasks", "plans", "mcp", "note", "todo"];
-  const movedTail = ["context", "balance", "git", "subagents", "tasks", "plans", "mcp", "note", "todo", "outputs"];
+  const movedTop = ["outputs", "context", "balance", "git", "subagents", "tasks", "plans", "mcp", "note", "todo", "plugins"];
+  const movedMid = ["context", "balance", "git", "subagents", "outputs", "tasks", "plans", "mcp", "note", "todo", "plugins"];
+  const movedTail = ["context", "balance", "git", "subagents", "tasks", "plans", "mcp", "note", "todo", "outputs", "plugins"];
   for (const moved of [movedTop, movedMid, movedTail]) {
     assert.deepEqual(normalizeModuleOrder(moved), moved, `已保存的顺序必须原样保留：${moved.join(",")}`);
     assert.deepEqual(sanitizeOrderPatch(moved).patch, moved, "写侧不得改写用户调整后的位置");
@@ -92,7 +92,7 @@ test("v0.19.2：用户调整后的模块位置不会被锚点覆盖", () => {
   }
 
   // 锚点只服务于旧配置迁移：保存的顺序里没有 outputs 时仍插到 git 之前。
-  const legacy = ["context", "balance", "git", "subagents", "tasks", "plans", "mcp", "note", "todo"];
+  const legacy = ["context", "balance", "git", "subagents", "tasks", "plans", "mcp", "note", "todo", "plugins"];
   assert.deepEqual(normalizeModuleOrder(legacy).slice(0, 4), ["context", "balance", "outputs", "git"]);
 
   // 客户端同规则：不把用户拖走的 outputs 拉回来。

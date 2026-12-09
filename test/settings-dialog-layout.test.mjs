@@ -129,6 +129,7 @@ function createRuntime(primitives, options = {}) {
      ${extractFunction('HudNumberStepper')}
      ${extractFunction('HudTagInput')}
      ${extractFunction('sameOutputExtensions')}
+     ${extractFunction('sameOutputSettings')}
      ${extractFunction('SettingRow')}
      ${extractFunction('guideActiveKey')}
      ${extractConst('GUIDE_SECTIONS')}
@@ -332,8 +333,9 @@ test('primitives 可用时右栏直接使用官方 Switch / SegmentedControl', (
 
   const official = nodes(dialog).filter(node => node.type === OfficialSwitch);
   // 面板 2 + 上下文 5（v0.22.1「始终显示占用明细」、v0.22.3「折叠时保留进度条」）
-  // + 用量 3（折叠展示用下拉）+ 便笺 1（v0.21.0 弹窗编辑）= 11
-  assert.equal(official.length, 11, '所有启停项都应走官方 Switch');
+  // + 用量 3（折叠展示用下拉）+ 便笺 1（v0.21.0 弹窗编辑）
+  // + 产物 1（v0.23.0「允许手动添加文件」）= 12
+  assert.equal(official.length, 12, '所有启停项都应走官方 Switch');
   // v0.21.0：分段控件 3 个（面板样式 + 侧位 + git 变更查看方式）。
   assert.equal(nodes(dialog).filter(node => node.type === OfficialSegmented).length, 3);
   // 官方组件必须收到受控 props。
@@ -607,7 +609,14 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
   // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）；v0.22.0 再追加第 9 个（产物设置）。
   assert.equal(calls[0].length, 9);
   assert.equal(calls[0][7], '', '未置顶时提交空字符串');
-  assert.deepEqual(calls[0][8], { maxCount: 10, extensions: DEFAULT_OUTPUT_EXTENSIONS }, '默认产物设置随确认提交');
+  // v0.23.0：产物设置新增手动添加开关（与迁移标记一起随确认提交）。
+  assert.deepEqual(calls[0][8], {
+    maxCount: 10,
+    extensions: DEFAULT_OUTPUT_EXTENSIONS,
+    manualAdd: false,
+    // 迁移标记随设置模型返回，但宿主保存时无条件置 1，客户端不可写。
+    migrated: 0,
+  }, '默认产物设置随确认提交');
 });
 
 test('调整便笺上限且工作区超限时同样保存成功', () => {
