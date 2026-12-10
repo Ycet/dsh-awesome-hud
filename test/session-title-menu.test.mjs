@@ -94,6 +94,18 @@ test('会话名称编辑态只有输入框：不再有取消/确认按钮', () =
   assert.match(body, /addEventListener\("pointerdown", onPointerDown, true\)/);
 });
 
+test('v0.23.2：重命名输入框展示时隐藏会话状态标签，输入框占满整行', () => {
+  const start = source.indexOf('function SessionTitleRow(props)');
+  const end = source.indexOf('/** 当前会话累计输入 token 中', start);
+  const body = source.slice(start, end);
+  const editingStart = body.indexOf('if (editing) {');
+  const editingReturn = body.indexOf('react.createElement("input"', editingStart);
+  assert.ok(editingStart > 0 && editingReturn > editingStart, '编辑态分支必须存在');
+  // 编辑态分支内不得渲染状态胶囊（整行留给输入框）；非编辑态仍保留。
+  assert.equal(body.slice(editingStart, editingReturn).includes('statusChip'), false);
+  assert.equal(body.includes('statusChip'), true);
+});
+
 test('会话菜单六项顺序固定：置顶、重命名、分支、复制 ID、复制名称、归档', () => {
   const sessionMenuItems = sessionMenuBuilder();
   const items = sessionMenuItems({ t, pinned: false, canPin: true, canRename: true, canFork: true, canCopy: true, canArchive: true });

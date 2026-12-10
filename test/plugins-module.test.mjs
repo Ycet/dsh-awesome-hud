@@ -54,6 +54,9 @@ function makeWorld(options = {}) {
         children,
       }),
     },
+    // 弹窗走 react_dom.createPortal；测试里直接返回节点，并补一个 document.body 桩。
+    react_dom: { createPortal: (node) => node },
+    document: { body: {} },
     ModuleHead: (props) => ({ type: "ModuleHead", props, children: [] }),
     Icon: (props) => ({ type: "Icon", props, children: [] }),
     HudSwitch: (props) => ({ type: "HudSwitch", props, children: [] }),
@@ -124,9 +127,13 @@ test("插件模块：标题计数「已启用/总数」、行名与版本、本�
   assert.equal(rows.length, 2, "两条插件各一行");
   assert.deepEqual(byClass(rows[0], "hud-plugin-name").map((node) => node.children[0]), ["DSH Awesome HUD"]);
   assert.equal(byClass(rows[0], "hud-plugin-version")[0].children[0], "v0.23.0", "普通行显示版本号");
-  assert.equal(byClass(rows[1], "hud-plugin-version")[0].children[0], "待更新", "有更新时标签改为「待更新」");
-  assert.equal(byClass(rows[1], "hud-plugin-version")[0].props["data-update"], "true", "待更新标签用黄色语义");
-  assert.match(byClass(rows[1], "hud-plugin-version")[0].props.title, /1\.3\.0/, "悬浮提示给出新版本号");
+  // v0.23.3：「待更新」不再覆盖版本号，而是在版本号后面单独加一个黄色标签。
+  const versions = byClass(rows[1], "hud-plugin-version");
+  assert.equal(versions[0].children[0], "v1.2.0", "有更新时仍显示当前版本号");
+  assert.equal(versions[0].props["data-update"], undefined, "版本号标签保持中性色");
+  assert.equal(versions[1].children[0], "待更新", "版本号后面追加「待更新」标签");
+  assert.equal(versions[1].props["data-update"], "true", "待更新标签用黄色语义");
+  assert.match(versions[1].props.title, /1\.3\.0/, "悬浮提示给出新版本号");
 
   const firstSwitch = nodes(rows[0]).find((node) => node.type === "HudSwitch");
   const secondSwitch = nodes(rows[1]).find((node) => node.type === "HudSwitch");
@@ -235,4 +242,40 @@ test("插件模块：分页开启且插件数不足一页时，页码固定 1/1 
   assert.equal(buttons[0].props.disabled, true);
   assert.equal(buttons[1].props.disabled, true);
   assert.equal(byClass(tree, "hud-plugin-row").length, 2);
+});
+
+// v0.23.3：插件模块「弹窗展示插件列表」——模块内只列待更新插件。
+test("插件模块：弹窗模式只列待更新插件，且忽略分页设置", () => {
+  const world = makeWorld();
+  const tree = world.render({ ...baseProps(world, [selfRow, otherRow]), popup: true, paged: true });
+  assert.equal(byClass(tree, "hud-plugin-row").length, 1, "只保留待更新的那一个插件");
+  assert.equal(byClass(tree, "hud-plugin-row")[0].props.children, undefined);
+  assert.equal(byClass(tree, "hud-plugin-pager").length, 0, "弹窗模式不再分页");
+  assert.ok(nodes(tree).some((node) => node.props?.className === "hud-plugin-popup-entry"), "有查看全部插件的入口");
+});
+
+test("插件模块：全部插件已是最新时显示空态文案与居中按钮", () => {
+  const world = makeWorld();
+  const rows = [{ ...selfRow }, { ...otherRow, pendingVersion: null }];
+  const tree = world.render({ ...baseProps(world, rows), popup: true });
+  assert.equal(byClass(tree, "hud-plugin-row").length, 0);
+  const text = nodes(tree).find((node) => node.props?.className === "hud-plugin-popup-entry");
+  assert.ok(text, "空态与入口都在");
+  assert.ok(nodes(tree).some((node) => node.children.length === 1 && String(node.children[0]).includes(zh.pluginsAllUpToDate)), "显示「所有插件已是最新」");
+});
+
+test("插件模块：点击入口打开全量弹窗，正文可滚动且宽度收窄", () => {
+  const world = makeWorld();
+  const props = { ...baseProps(world, [selfRow, otherRow]), popup: true };
+  let tree = world.render(props);
+  const entry = nodes(tree).find((node) => node.props?.className === "hud-plugin-popup-btn");
+  assert.ok(entry, "入口按钮存在");
+  entry.props.onClick({ stopPropagation: () => {} });
+  tree = world.render(props);
+  const card = nodes(tree).find((node) => String(node.props?.className ?? "").includes("hud-plugin-popup-card"));
+  assert.ok(card, "弹窗卡片带专用宽度类");
+  const body = nodes(tree).find((node) => String(node.props?.className ?? "").includes("hud-plugin-popup-body"));
+  assert.ok(body, "弹窗正文带滚动类");
+  const bodyRows = nodes(body).filter((node) => node.props?.className === "hud-plugin-row");
+  assert.equal(bodyRows.length, 2, "弹窗里展示全部已安装插件");
 });

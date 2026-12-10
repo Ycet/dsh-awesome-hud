@@ -9,6 +9,7 @@ import {
 
   outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
   pluginsSettingsOf, sanitizePluginsPatch, normalizePluginsSettings, defaultPluginsSettings,
+  defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
 } from "../lib/settings.js";
 import { clientSource as source, hudClient } from "./helpers/client-harness.mjs";
 
@@ -72,11 +73,12 @@ test("宿主 settings 接口：GET 返回 git，POST 合并并回显", async () 
     normalizeOutputSettings: settings.normalizeOutputSettings,
     pluginsSettingsOf: settings.pluginsSettingsOf,
     sanitizePluginsPatch: settings.sanitizePluginsPatch,
+    defaultMcpSettings: settings.defaultMcpSettings, normalizeMcpSettings: settings.normalizeMcpSettings, sanitizeMcpPatch: settings.sanitizeMcpPatch, mcpSettingsOf: settings.mcpSettingsOf,
     normalizePluginsSettings: settings.normalizePluginsSettings,
     defaultPluginsSettings: settings.defaultPluginsSettings,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   const initial = await context.handler(true, null);
   assert.deepEqual(JSON.parse(JSON.stringify(initial.git)), { view: "list" });
   const saved = await context.handler(false, { git: { view: "tree" } });

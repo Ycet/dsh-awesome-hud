@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.23.1）](#️-升级说明v011x--v0231)
+- [⬆️ 升级说明（v0.11.x → v0.23.2）](#️-升级说明v011x--v0232)
 - [📄 许可证](#-许可证)
 
 ---
@@ -259,7 +259,7 @@ hud设置页面：
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.23.1
+dsh plugin --profile web add dsh-awesome-hud@0.23.2
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -271,7 +271,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.23.1
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.1"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.2"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -289,7 +289,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.1/dsh-awesome-hud-0.23.1.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.2/dsh-awesome-hud-0.23.2.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -302,7 +302,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.1
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.2
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -359,7 +359,7 @@ npm run changelog:date
 
 「更新日志」最新版本的日期由 `scripts/changelog-date.mjs` 把关：已发布到 npm 的版本日期永久冻结；尚未发布的版本在有未提交改动（`lib/client.js`、`lib/index.js`、`package.json`）时取写入日期，工作树干净时取这三个文件最后一次提交的日期，不一致就自动对齐；npm 查询失败时跳过不改、只给提示（`package.json` 升了版本但还没补更新日志条目时同样跳过）。`npm test` 的 `pretest` 会先跑这一步。
 
-当前基线：**975 tests / 972 pass / 0 fail / 3 skipped**。
+当前基线：**990 tests / 987 pass / 0 fail / 3 skipped**。
 
 ```
 dsh-awesome-hud/
@@ -383,10 +383,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.23.1）
+## ⬆️ 升级说明（v0.11.x → v0.23.2）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.23.2：子代理失败状态与会话状态**：① 子代理任务失败时，状态标签显示为红色「失败」（此前只区分执行中与已完成）；② 历史会话中已失败的子代理任务同样显示失败标签，无需重跑；③ 会话异常结束（error）时，会话模块的状态标签显示红色「失败」，运行中、待审批、待回答、等待子任务等状态优先展示；④ 重命名会话时隐藏状态标签，输入框占满整行。基线：990 tests / 987 pass / 0 fail / 3 skipped。
 
 **v0.23.1：计划清单 @ 按钮恢复、产物记录随会话分支继承**：① 修复计划清单行悬浮操作栏的 `@` 引用按钮不显示的问题（v0.23.0 调整样式时误删了操作栏的显形规则）；② 会话分支后，产物模块沿用分支前的手动添加与移除记录——分支前手动加入的文件、被移除隐藏的文件，在分支后的会话中保持同样状态，之后仍可按各自规则继续添加、移除与重现；③ 「HUD 设置」右栏在便笺下方新增「插件」卡片，可开启「分页展示」（默认关闭）：开启后插件模块每页最多 5 个插件，底部显示上一页 / 下一页按钮与「当前页 / 总页数」；④ 修复 Web 端 HUD 的两处问题：宿主尚未把会话装回内存时，上文明细只显示 3 类、开启手动添加后没有产物时产物模块不显示；Web 端现在与桌面端一致展示 7 类明细与空态产物模块。基线：975 tests / 972 pass / 0 fail / 3 skipped。
 

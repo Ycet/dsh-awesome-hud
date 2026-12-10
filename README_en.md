@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.23.1)](#️-upgrade-notes-v011x--v0231)
+- [⬆️ Upgrade Notes (v0.11.x → v0.23.2)](#️-upgrade-notes-v011x--v0232)
 - [📄 License](#-license)
 
 ---
@@ -259,7 +259,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.23.1
+dsh plugin --profile web add dsh-awesome-hud@0.23.2
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -271,7 +271,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.23.1
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.1"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.2"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -289,7 +289,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.1/dsh-awesome-hud-0.23.1.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.2/dsh-awesome-hud-0.23.2.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -302,7 +302,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.1
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.2
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -359,7 +359,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`.
 
-Current baseline: **975 tests / 972 passed / 0 failed / 3 skipped**.
+Current baseline: **990 tests / 987 passed / 0 failed / 3 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -383,10 +383,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.23.1)
+## ⬆️ Upgrade Notes (v0.11.x → v0.23.2)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.23.2: subagent failure labels and session failure state.** (1) A failed subagent now shows a red Failed label; before this release the module only told running from done. (2) Failed subagents in past sessions show the same label without rerunning. (3) A session that ended with an error shows a red Failed label in the Session module; running and waiting states take priority. (4) Renaming a session now hides the state label and lets the input fill the row. Baseline: 990 tests / 987 passed / 0 failed / 3 skipped.
 
 **v0.23.1: plan quote button restored, outputs records follow a fork.** (1) The `@` quote button in the plan row hover actions shows again; the v0.23.0 style change had dropped the rule that made the bar visible. (2) A forked session keeps the manual add and remove records of its source session, so files added or hidden before the fork stay in that state after the fork and keep following the same add, remove and reappear rules. (3) HUD settings gains a Plugins card below Notes: turn on Paged display (off by default) to show five plugins per page with previous / next buttons and a current / total page label at the bottom. (4) Two Web HUD problems are fixed: the context detail showed only 3 categories while the host had not reloaded the session, and the Outputs module stayed hidden when manual add was on and the session had no outputs; the Web HUD now shows 7 categories and the empty Outputs module like the desktop app. Baseline: 975 tests / 972 passed / 0 failed / 3 skipped.
 

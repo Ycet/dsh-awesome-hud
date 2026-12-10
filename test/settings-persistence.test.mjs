@@ -20,6 +20,10 @@ import {
   normalizeOutputExtensions,
   normalizeOutputSettings,
   defaultPluginsSettings,
+  defaultMcpSettings,
+  normalizeMcpSettings,
+  sanitizeMcpPatch,
+  mcpSettingsOf,
   normalizePluginsSettings,
   pluginsSettingsOf,
   sanitizePluginsPatch,
@@ -103,6 +107,9 @@ function loadUseHudModules(options = {}) {
     normalizeOutputSettings,
     defaultPluginsSettings,
     normalizePluginsSettings,
+    defaultMcpSettings,
+    normalizeMcpSettings,
+    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true),
     samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
     ensurePanelPrefs: () => Promise.resolve(defaultPanelSettings()),
     applyPanelPrefs: () => {},
@@ -145,6 +152,8 @@ test("一次确认只发送一个同时包含模块与用量的设置请求", as
       outputs: defaultOutputSettings(),
       // v0.23.1：插件设置默认（不分页）随同一次请求落盘。
       plugins: defaultPluginsSettings(),
+      // v0.23.3：MCP 设置默认（不分页）随同一次请求落盘。
+      mcp: { paged: false },
     },
   }]);
 });
@@ -159,9 +168,10 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
     normalizeModuleOrder, defaultModuleOrder, sanitizePinnedPatch, pinnedOf, normalizePinned,
     outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
     pluginsSettingsOf, sanitizePluginsPatch, normalizePluginsSettings, defaultPluginsSettings,
+    defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   await context.handler(false, { modules: { git: false }, usage: { codex: false }, context: { barStyle: "segmented", showStats: false }, panel: { side: "left", newSessionOpen: true }, note: { maxCount: 8 } });
   const restored = await context.handler(true, null);
   assert.equal(restored.modules.git, false);
@@ -174,7 +184,9 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
   // v0.20.0：便笺条数上限同样可读回。
   assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 8, popupEdit: false });
   // v0.23.1：插件设置同样可读回（未设置 → 默认不分页）。
-  assert.deepEqual(JSON.parse(JSON.stringify(restored.plugins)), { paged: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.plugins)), { paged: false, popup: false });
+  // v0.23.3：MCP 设置同样可读回（未设置 → 默认不分页）。
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.mcp)), { paged: false });
 });
 
 test("profile 运行时设置服务缺失不得伪装为保存成功", async () => {
@@ -187,9 +199,10 @@ test("profile 运行时设置服务缺失不得伪装为保存成功", async () 
     normalizeModuleOrder, defaultModuleOrder, sanitizePinnedPatch, pinnedOf, normalizePinned,
     outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
     pluginsSettingsOf, sanitizePluginsPatch, normalizePluginsSettings, defaultPluginsSettings,
+    defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => ({ name: "test-profile" }) },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   await assert.rejects(context.handler(false, { modules: { git: false } }), /未保存偏好/);
 });
 
@@ -208,7 +221,7 @@ test("较晚返回的初始化读取不会覆盖用户刚确认的设置", async
 });
 
 test("普通会话与新建会话页共用同一个原子设置确认入口", () => {
-  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, pluginsDraft\)/);
+  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, pluginsDraft, mcpDraft\)/);
   assert.doesNotMatch(source, /props\.onModulesChange\(draft\).*props\.onUsageChange/s);
   assert.match(source, /onSettingsChange: updateSettings/);
 });

@@ -305,7 +305,7 @@ test('generate 确认态展示官方模型说明并复用便笺式取消交互',
   assert.match(clientSource, /aiConfirming \? react\.createElement\("span", \{ className: "hud-commit-ai-hint" \}, t\("gitAiConfirmHint"\)\) : null/);
   assert.match(clientSource, /className: aiConfirming \? "hud-btn-ai hud-btn-ai-confirm" : "hud-btn-ai"/);
   assert.match(clientSource, /\.hud-btn-ai-confirm\{border-color:var\(--dsw-alias-state-error-primary\);background:var\(--hud-surface-bg\);color:var\(--dsw-alias-state-error-primary\)\}/);
-  assert.match(clientSource, /react\.createElement\(Icon, \{ name: "ai-generate", color: "inherit" \}\)/);
+  assert.match(clientSource, /react\.createElement\(Icon, \{ name: "ai-generate-sparkle", color: "inherit" \}\)/);
   assert.match(clientSource, /const GIT_AI_CONFIRM_MS = 3000;/);
   assert.match(clientSource, /aiConfirmTimerRef\.current = globalThis\.setTimeout/);
   assert.match(clientSource, /if \(!aiConfirming\) return undefined;[\s\S]{0,700}addEventListener\?\.\("pointerdown"/);

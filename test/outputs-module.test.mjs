@@ -193,14 +193,15 @@ test("客户端接线：默认位于 git 之上、新建会话页不展示、说
   const newSessionKeys = vm.runInNewContext(`${extractConst("NEW_SESSION_MODULE_KEYS")}\nNEW_SESSION_MODULE_KEYS;`);
   assert.equal(moduleKeys.indexOf("outputs"), moduleKeys.indexOf("git") - 1, "默认位于 git 之上");
   assert.equal(newSessionKeys.includes("outputs"), false, "新建会话页不展示该模块");
-  // v0.23.0：空态也算内容——只要宿主支持 outputs 路由就渲染模块，由组件展示空态提示。
+  // v0.23.3：只要宿主支持 outputs 路由、且（有产物文件或手动添加开关已开）才渲染模块；
+  // 两者都不满足时整块隐藏，不再展示空态。
   assert.match(source, /if \(activeModules\.outputs === false \|\| outputs\?\.unsupported === true\) return null;/, "模块关闭或旧宿主缺路由时才隐藏");
-  // v0.23.2：宿主暂时拿不到会话（outputs 为 null）时，手动添加开关已开仍渲染空态模块。
   assert.match(source, /const manualAddOn = outputs\?\.manualAdd === true \|\| outputsSettings\?\.manualAdd === true;/);
   assert.match(source, /if \(outputs === null && !manualAddOn\) return null;/);
+  assert.match(source, /if \(outputFiles\.length === 0 && !manualAddOn\) return null;/, "无产物且未开手动添加时不渲染模块");
   assert.doesNotMatch(source, /supported: outputs\.supported !== false/, "不再向组件传 supported");
   assert.match(source, /const refreshOutputs = async \(optimistic = null\) => \{/, "轮询存在");
-  assert.match(source, /const polls = \[refreshGit, refreshSubagents, refreshPlans\]\.map\(singleFlight\)/, "git/子代理/计划并入 5 秒轮询批次");
+  assert.match(source, /const polls = \[refreshGit, refreshSubagents, refreshPlans, refreshSessionFailure\]\.map\(singleFlight\)/, "git/子代理/计划/会话失败并入 5 秒轮询批次");
   assert.match(source, /void refreshOutputs\(\);/, "产物刷新在同一 5 秒批次里触发");
   assert.match(source, /withOptimisticOutput\(prev, entry\)/, "手动添加后先乐观插入列表顶部");
   assert.equal(source.includes("const manual = Object.entries(manualRecord).map(([path, addedAt]) => ({ path, addedAt }));"), true, "客户端按宿主约定发送手动条目数组（记录表在本地）");

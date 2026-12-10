@@ -16,6 +16,9 @@ import {
   normalizeOutputSettings,
   defaultPluginsSettings,
   normalizePluginsSettings,
+  defaultMcpSettings,
+  normalizeMcpSettings,
+  mcpSettingsOf,
 } from '../lib/settings.js';
 import { extractFunction, extractConst, hudClient, nodes, clientSource } from './helpers/client-harness.mjs';
 import { assetFileFor } from '../lib/index.js';
@@ -75,6 +78,9 @@ function createRuntime(primitives = null) {
     normalizeOutputSettings,
     defaultPluginsSettings,
     normalizePluginsSettings,
+    defaultMcpSettings,
+    normalizeMcpSettings,
+    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true),
     samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
     normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true }),
     noteCountViolations: () => [],
@@ -412,9 +418,10 @@ test('底部栏常驻：未改动时「恢复默认」「保存设置」都置�
   assert.equal(footer()[1].props.disabled, false, '改动后「保存设置」可点');
   footer()[1].props.onClick();
   assert.equal(confirmations.length, 1);
-  // v0.21.2：追加第 8 个参数（置顶模块键）；v0.22.0 第 9 个（产物）；v0.23.1 第 10 个（插件）。
-  assert.equal(confirmations[0].length, 10, '确认时同时提交十个草稿（含便笺、git 变更、置顶、产物与插件设置）');
-  assert.deepEqual(JSON.parse(JSON.stringify(confirmations[0][9])), { paged: false }, '插件设置默认随确认提交');
+  // v0.21.2：追加第 8 个参数（置顶模块键）；v0.22.0 第 9 个（产物）；v0.23.1 第 10 个（插件）；v0.23.3 第 11 个（MCP）。
+  assert.equal(confirmations[0].length, 11, '确认时同时提交十一个草稿（含便笺、git 变更、置顶、产物、插件与 MCP 设置）');
+  assert.deepEqual(JSON.parse(JSON.stringify(confirmations[0][9])), { paged: false, popup: false }, '插件设置默认随确认提交');
+  assert.deepEqual(JSON.parse(JSON.stringify(confirmations[0][10])), { paged: false }, 'MCP 设置默认随确认提交');
 });
 
 test('guideActiveKey：首屏 / 阈值边界 / 末尾 / 负滚动位置 / 空大纲', () => {

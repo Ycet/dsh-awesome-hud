@@ -14,6 +14,9 @@ import {
   normalizeOutputSettings,
   defaultPluginsSettings,
   normalizePluginsSettings,
+  defaultMcpSettings,
+  normalizeMcpSettings,
+  mcpSettingsOf,
 } from '../lib/settings.js';
 import { extractFunction, extractConst, clientSource as source } from './helpers/client-harness.mjs';
 
@@ -68,6 +71,9 @@ function createRuntime(options = {}) {
     normalizeOutputSettings,
     defaultPluginsSettings,
     normalizePluginsSettings,
+    defaultMcpSettings,
+    normalizeMcpSettings,
+    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true),
     samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
     normalizeNoteSettings: (raw) => ({
       maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount))

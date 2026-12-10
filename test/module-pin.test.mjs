@@ -219,7 +219,7 @@ test("设置弹窗接线：置顶按钮、置顶卡锁定首位、隐藏自动�
   // 确认时把置顶键作为第 8 个草稿一起提交
   // v0.21.2 修复（issue：置顶恒在首位）：落盘前置顶键提升到顺序最前（savedOrder）。
   assert.match(clientSource, /const savedOrder = pinnedKey !== "" \? \[pinnedKey, \.\.\.orderDraft\.filter\(\(key\) => key !== pinnedKey\)\] : orderDraft;/);
-  assert.match(clientSource, /props\.onConfirm\(draft, usageDraft, savedOrder, contextDraft, panelDraft, noteDraft, gitDraft, pinnedKey, normalizeOutputSettings\(outputsDraft\), normalizePluginsSettings\(pluginsDraft\)\);/);
+  assert.match(clientSource, /props\.onConfirm\(draft, usageDraft, savedOrder, contextDraft, panelDraft, noteDraft, gitDraft, pinnedKey, normalizeOutputSettings\(outputsDraft\), normalizePluginsSettings\(pluginsDraft\), normalizeMcpSettings\(mcpDraft\)\);/);
 });
 
 test("面板接线：置顶模块渲染在固定区、滚动区去重、隐藏时不渲染固定区", () => {

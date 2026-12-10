@@ -4,19 +4,28 @@ import assert from "node:assert/strict";
 import { deriveSessionStatus, subagentStatusKey } from "../lib/status.js";
 import { MODULE_KEYS, defaultModules, defaultUsageDisplay, defaultContextSettings, normalizeSettings, normalizeContextSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeContextPatch, contextSettingsOf, defaultSettings, isDefaultSettings } from "../lib/settings.js";
 
-test("状态优先级：待审批 > 待回答 > 等待子任务 > 任务中 > 空闲中", () => {
+test("状态优先级：待审批 > 待回答 > 等待子任务 > 任务中 > 失败 > 空闲中", () => {
 	assert.equal(deriveSessionStatus({ running: true, pendingInteraction: "approval", subagentActive: true }), "awaiting-approval");
 	assert.equal(deriveSessionStatus({ running: true, pendingInteraction: "question", subagentActive: true }), "awaiting-answer");
 	assert.equal(deriveSessionStatus({ running: true, pendingInteraction: "plan-review" }), "awaiting-answer");
 	assert.equal(deriveSessionStatus({ running: false, subagentActive: true }), "waiting-subagents");
 	assert.equal(deriveSessionStatus({ running: true, subagentActive: true }), "waiting-subagents");
 	assert.equal(deriveSessionStatus({ running: true }), "running");
+	// v0.23.2：失败只在会话空闲时展示；运行中、等待类状态优先级更高。
+	assert.equal(deriveSessionStatus({ failed: true }), "failed");
+	assert.equal(deriveSessionStatus({ running: true, failed: true }), "running");
+	assert.equal(deriveSessionStatus({ subagentActive: true, failed: true }), "waiting-subagents");
+	assert.equal(deriveSessionStatus({ pendingInteraction: "approval", failed: true }), "awaiting-approval");
 	assert.equal(deriveSessionStatus({}), "idle");
 });
 
 test("子代理状态映射", () => {
 	assert.equal(subagentStatusKey("running"), "running");
 	assert.equal(subagentStatusKey("inactive"), "done");
+	// v0.23.2：宿主判定失败时显示失败标签；旧宿主（无 status）保持已完成。
+	assert.equal(subagentStatusKey("inactive", "failed"), "failed");
+	assert.equal(subagentStatusKey("inactive", "done"), "done");
+	assert.equal(subagentStatusKey("running", "failed"), "running");
 });
 
 test("defaultModules 全键", () => {

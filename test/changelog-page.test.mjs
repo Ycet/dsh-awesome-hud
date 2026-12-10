@@ -19,6 +19,9 @@ import {
   normalizeOutputSettings,
   defaultPluginsSettings,
   normalizePluginsSettings,
+  defaultMcpSettings,
+  normalizeMcpSettings,
+  mcpSettingsOf,
 } from '../lib/settings.js';
 import { extractFunction, extractConst, hudClient, nodes, clientSource } from './helpers/client-harness.mjs';
 import { assetFileFor } from '../lib/index.js';
@@ -91,6 +94,9 @@ function createRuntime() {
     normalizeOutputSettings,
     defaultPluginsSettings,
     normalizePluginsSettings,
+    defaultMcpSettings,
+    normalizeMcpSettings,
+    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true),
     samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
     normalizeNoteSettings: raw => ({ maxCount: raw?.maxCount === undefined ? 5 : Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))), popupEdit: raw?.popupEdit === true }),
     noteCountViolations: () => [],
