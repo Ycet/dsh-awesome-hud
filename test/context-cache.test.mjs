@@ -89,7 +89,19 @@ test("scaleContextMessageTokens：余数补给最大的一类且不出现负数"
 	assert.equal(Object.values(scaled).every((value) => value >= 0), true);
 	assert.equal(scaleContextMessageTokens(null, 100), null);
 	assert.equal(scaleContextMessageTokens({ user: 0 }, 100), null);
-	assert.equal(scaleContextMessageTokens({ user: 10 }, 0), null);
+	// v0.23.2：官方 messageTokens 暂不可用（0）时用明细自身合计兜底，仍返回五类。
+	const fallback = scaleContextMessageTokens({ user: 10 }, 0);
+	assert.deepEqual(JSON.parse(JSON.stringify(fallback)), { user: 10, inject: 0, skill: 0, assistant: 0, tool: 0 });
+});
+
+test("contextBreakdown 七类（v0.23.2）：官方 messageTokens 为 0 时明细仍展示七类", () => {
+	const { contextBreakdownParts } = loadContextHelpers();
+	const detail = { available: true, tokens: { user: 400, inject: 800, skill: 1600, assistant: 24000, tool: 32000 } };
+	const parts = JSON.parse(JSON.stringify(contextBreakdownParts({ systemTokens: 2500, toolsTokens: 27600, messageTokens: 0 }, detail)));
+	assert.equal(parts.length, 7, "官方消息总量缺失时也用明细自身合计，不能退回三段");
+	assert.deepEqual(parts.map((part) => part.label), ["System prompt", "Tool definitions", "User messages", "Injected content", "Skill injections", "Messages", "Tool results"]);
+	assert.equal(parts.slice(2).reduce((sum, part) => sum + part.tokens, 0), 58800);
+	assert.equal(Math.round(parts.reduce((sum, part) => sum + part.percent, 0)), 100);
 });
 
 test("会话统计与 Token 用量：格式化时长、TTFT、TPS、精确 token 数与缓存命中", () => {

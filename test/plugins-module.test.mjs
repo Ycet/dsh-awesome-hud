@@ -190,3 +190,49 @@ test("插件模块：设置页模块键与渲染表一致（源码接线）", ()
   assert.match(source, /plugins: \(\) => t\("pluginsModule"\)/);
   assert.match(source, /plugins: true \};/);
 });
+
+test("插件模块：分页关闭（默认）时一次展示全部插件，不渲染翻页条", () => {
+  const world = makeWorld();
+  const rows = [selfRow, ...Array.from({ length: 6 }, (_, index) => ({ ...otherRow, name: `plugin-${index}`, title: `Plugin ${index}` }))];
+  const tree = world.render(baseProps(world, rows));
+  assert.equal(byClass(tree, "hud-plugin-row").length, 7, "不分页时全部渲染");
+  assert.equal(byClass(tree, "hud-plugin-pager").length, 0, "不分页时没有翻页条");
+});
+
+test("插件模块：分页开启时每页 5 个，底部翻页按钮与「当前页/总页数」", () => {
+  const world = makeWorld();
+  const rows = [selfRow, ...Array.from({ length: 6 }, (_, index) => ({ ...otherRow, name: `plugin-${index}`, title: `Plugin ${index}` }))];
+  const renderPaged = () => world.render({ ...baseProps(world, rows), paged: true });
+
+  let tree = renderPaged();
+  assert.equal(byClass(tree, "hud-plugin-row").length, 5, "第一页最多 5 个");
+  const pager = byClass(tree, "hud-plugin-pager")[0];
+  assert.ok(pager, "分页开启时渲染翻页条");
+  assert.equal(byClass(pager, "hud-plugin-page-info")[0].children[0], "1/2", "页码信息显示 1/2");
+  const buttons = byClass(pager, "hud-plugin-page-btn");
+  assert.equal(buttons.length, 2, "上一页/下一页两个按钮");
+  assert.equal(buttons[0].props.disabled, true, "第一页不能上一页");
+  assert.equal(buttons[1].props.disabled, false, "第一页可以下一页");
+
+  buttons[1].props.onClick();
+  tree = renderPaged();
+  assert.equal(byClass(tree, "hud-plugin-page-info")[0].children[0], "2/2", "翻到第二页");
+  assert.equal(byClass(tree, "hud-plugin-row").length, 2, "第二页只剩 2 个");
+  const lastButtons = byClass(byClass(tree, "hud-plugin-pager")[0], "hud-plugin-page-btn");
+  assert.equal(lastButtons[1].props.disabled, true, "最后一页不能下一页");
+  lastButtons[0].props.onClick();
+  tree = renderPaged();
+  assert.equal(byClass(tree, "hud-plugin-page-info")[0].children[0], "1/2", "可以翻回第一页");
+});
+
+test("插件模块：分页开启且插件数不足一页时，页码固定 1/1 且两键都置灰", () => {
+  const world = makeWorld();
+  const tree = world.render({ ...baseProps(world, [selfRow, otherRow]), paged: true });
+  const pager = byClass(tree, "hud-plugin-pager")[0];
+  assert.ok(pager);
+  assert.equal(byClass(pager, "hud-plugin-page-info")[0].children[0], "1/1");
+  const buttons = byClass(pager, "hud-plugin-page-btn");
+  assert.equal(buttons[0].props.disabled, true);
+  assert.equal(buttons[1].props.disabled, true);
+  assert.equal(byClass(tree, "hud-plugin-row").length, 2);
+});

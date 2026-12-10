@@ -113,3 +113,49 @@ test("context/breakdown：未知会话与不支持 surface 的会话被拒绝", 
 	const unknown = await call("context/breakdown", { sessionId: "missing" });
 	assert.equal(unknown.status, 404, JSON.stringify(unknown));
 });
+
+// v0.23.2：会话不在 live 表（web 刷新后宿主尚未装回内存）时冷读持久化日志。
+test("context/breakdown：live 会话缺失时走 sessionQuery.inspectSession 冷读", { timeout: 30000 }, async () => {
+	const events = [
+		{ seq: 1, type: "system/message", data: {}, message: { role: "system", content: [{ type: "text", text: "abcd" }] } },
+		{ seq: 2, type: "user/message", data: { source: { kind: "user" } }, message: { content: [{ type: "text", text: "abcd" }] } },
+	];
+	const coldSession = {
+		id: "fixture",
+		header: { cwd: process.cwd() },
+		surface: { nodes: [1, 2], contentGeneration: 1 },
+		snapshotEvents: () => events,
+		deriveEventMessage: (event) => event.message,
+	};
+	const seen = [];
+	const { call } = createHarness(process.cwd(), {
+		sessions: { get: () => undefined },
+		sessionQuery: {
+			inspectSession: async (id, read) => {
+				seen.push(id);
+				return id === "fixture" ? read(coldSession) : null;
+			},
+		},
+	});
+	const body = await call("context/breakdown", {});
+	assert.equal(body.status, 200, JSON.stringify(body));
+	assert.equal(body.available, true);
+	assert.equal(body.count, 2);
+	assert.equal(body.tokens.system, 5);
+	assert.equal(body.tokens.user, 9);
+	assert.deepEqual(seen, ["fixture"]);
+	// 第二次请求命中冷读缓存：不再重新派生消息。
+	const again = await call("context/breakdown", {});
+	assert.equal(again.status, 200);
+	assert.equal(again.count, 2);
+});
+
+test("context/breakdown：冷读也找不到会话时返回 404", { timeout: 30000 }, async () => {
+	const { call } = createHarness(process.cwd(), {
+		sessions: { get: () => undefined },
+		sessionQuery: { inspectSession: async () => null },
+	});
+	const body = await call("context/breakdown", {});
+	assert.equal(body.status, 404);
+	assert.equal(body.ok, false);
+});

@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.23.0)](#️-upgrade-notes-v011x--v0230)
+- [⬆️ Upgrade Notes (v0.11.x → v0.23.1)](#️-upgrade-notes-v011x--v0231)
 - [📄 License](#-license)
 
 ---
@@ -217,7 +217,7 @@ Lists the connected MCP servers and their global on and off state. A click start
 
 ### Plugins module
 
-Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. A new version turns the tag yellow and reads **Update**; after an update, the tag returns to the version. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded; DSH checks for updates once on the first open each day. The module only views and toggles plugins - it cannot uninstall, add or update plugins.
+Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. A new version turns the tag yellow and reads **Update**; after an update, the tag returns to the version. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded; DSH checks for updates once on the first open each day. Turn on Paged display in HUD settings - Plugins (off by default) to show five plugins per page with previous / next buttons and a current / total page label at the bottom. The module only views and toggles plugins - it cannot uninstall, add or update plugins.
 
 ![Plugins module](docs/module-plugins.png)
 
@@ -228,7 +228,7 @@ Lists the installed third-party plugins (official plugins are excluded). The tit
 Click the gear at the top right of the Session module to open the settings dialog. The dialog has three tabs: **“HUD settings”**, **“Usage guide”** and **“Changelog”** (the guide is the built-in manual with a heading and one-line entries per topic; the changelog groups the changes by version, and its version list marks the current version as Current).
 
 - **Left pane**: tick modules to show or hide them, drag a handle to set the panel order, and a pin on each card pins that module (one at a time);
-- **Right pane**: six cards — HUD panel general settings (panel style: card or sidebar, card by default; panel side: left or right; the two default open states), Context, Usage, Outputs, Git changes and Notes;
+- **Right pane**: seven cards — HUD panel general settings (panel style: card or sidebar, card by default; panel side: left or right; the two default open states), Context, Usage, Outputs, Git changes, Notes and Plugins;
 - **Save**: “Save settings” turns active after a change; closing the dialog or Esc discards; “Reset to defaults” opens its menu at the pointer;
 - **Disabled rows**: an unavailable setting is greyed and its hint turns red to give the reason.
 
@@ -259,7 +259,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.23.0
+dsh plugin --profile web add dsh-awesome-hud@0.23.1
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -271,7 +271,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.23.0
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.0"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.1"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -289,7 +289,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.0/dsh-awesome-hud-0.23.0.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.1/dsh-awesome-hud-0.23.1.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -302,7 +302,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.0
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.1
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -359,7 +359,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`.
 
-Current baseline: **938 tests / 935 passed / 0 failed / 3 skipped**.
+Current baseline: **975 tests / 972 passed / 0 failed / 3 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -383,10 +383,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.23.0)
+## ⬆️ Upgrade Notes (v0.11.x → v0.23.1)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.23.1: plan quote button restored, outputs records follow a fork.** (1) The `@` quote button in the plan row hover actions shows again; the v0.23.0 style change had dropped the rule that made the bar visible. (2) A forked session keeps the manual add and remove records of its source session, so files added or hidden before the fork stay in that state after the fork and keep following the same add, remove and reappear rules. (3) HUD settings gains a Plugins card below Notes: turn on Paged display (off by default) to show five plugins per page with previous / next buttons and a current / total page label at the bottom. (4) Two Web HUD problems are fixed: the context detail showed only 3 categories while the host had not reloaded the session, and the Outputs module stayed hidden when manual add was on and the session had no outputs; the Web HUD now shows 7 categories and the empty Outputs module like the desktop app. Baseline: 975 tests / 972 passed / 0 failed / 3 skipped.
 
 **v0.23.0: manual outputs, output removal and precise context percentages.** (1) The Outputs head gains an Add file button styled like the Git branch button: type a workspace file path and press Enter to add it to this session's outputs and show it at the top of the list immediately, Esc cancels; paths outside the workspace, missing files, directories and duplicates show an inline red error. Manual entries skip the watched-format whitelist, allow up to 50 files and share the newest-first order with automatic entries. (2) The rightmost hover action on an output row deletes it: a second confirmation hides it for this session only and the file reappears once it changes again; both automatic and manual entries can be removed, with up to 200 hidden paths. (3) Default watched formats no longer include zip, tar, gz, tgz, rar or 7z; the first settings save after upgrading drops them while keeping other custom formats, and archives can be added back manually. (4) An empty Outputs module now shows its empty state instead of disappearing, and the add entry appears when manual add is enabled. (5) The Git change file menu gains Add to Outputs, which adds the file by workspace-relative path and refreshes the module immediately; files already listed, outside the workspace or over the manual limit report their own message. (6) HUD settings gains an Allow manual file add switch (off by default) that hides the add entry when disabled. (7) Context breakdown percentages keep one decimal place everywhere, and hover percentages use the secondary gray text in their own column. (8) **A new Plugins module** sits at the bottom of the panel and shows on both the session page and the blank session page, folded by default. The title reads enabled / total; each row has the plugin name, a grey version tag and a switch, and a click on the switch enables or disables the plugin at once. A click on the plugin name opens that plugin in the plugin manager. dsh-awesome-hud stays first with a grey switch, and the other plugins follow the plugin manager order. DSH checks for plugin updates once on the first open each day, and a new version turns the version tag yellow and reads Update; after the plugin updates, the tag returns to the version. (9) The plan list hover actions no longer offer delete and keep only the `@` quote button. Baseline: 964 tests / 961 passed / 0 failed / 3 skipped.
 

@@ -157,6 +157,8 @@ test("行样式：名称与状态标签占满整行，悬浮操作栏盖住标�
   assert.doesNotMatch(source, /\.hud-plan-item>\.hud-plan-row\{padding-right:58px\}/);
   // 悬浮操作栏自身带渐变蒙层，避免文字从按钮底下透出。
   assert.match(source, /\.hud-plan-actions\{[^}]*background:linear-gradient\(90deg,transparent 0,var\(--hud-surface-bg\) 16px,var\(--hud-surface-bg\) 100%\)/);
-  // 悬浮/键盘聚焦两种情况下，操作栏显形且状态标签隐藏，避免相互重叠。
+  // v0.23.1：悬浮/键盘聚焦时操作栏必须显形（v0.23.0 误删该规则，@ 按钮因此在界面上不可见）。
+  assert.match(source, /\.hud-plan-item:hover \.hud-plan-actions,\.hud-plan-item:has\(:focus-visible\) \.hud-plan-actions\{opacity:1;visibility:visible\}/);
+
   assert.match(source, /\.hud-plan-item:hover \.hud-chip,\.hud-plan-item:has\(:focus-visible\) \.hud-chip,/);
 });

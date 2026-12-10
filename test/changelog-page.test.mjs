@@ -16,7 +16,10 @@ import {
   normalizeOutputMaxCount,
   normalizeOutputExtension,
   normalizeOutputExtensions,
-  normalizeOutputSettings,} from '../lib/settings.js';
+  normalizeOutputSettings,
+  defaultPluginsSettings,
+  normalizePluginsSettings,
+} from '../lib/settings.js';
 import { extractFunction, extractConst, hudClient, nodes, clientSource } from './helpers/client-harness.mjs';
 import { assetFileFor } from '../lib/index.js';
 
@@ -86,6 +89,9 @@ function createRuntime() {
     normalizeOutputExtension,
     normalizeOutputExtensions,
     normalizeOutputSettings,
+    defaultPluginsSettings,
+    normalizePluginsSettings,
+    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
     normalizeNoteSettings: raw => ({ maxCount: raw?.maxCount === undefined ? 5 : Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))), popupEdit: raw?.popupEdit === true }),
     noteCountViolations: () => [],
     toast: () => {},

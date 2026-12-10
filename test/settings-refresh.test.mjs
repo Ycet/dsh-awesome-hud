@@ -9,6 +9,8 @@ import {
 
   DEFAULT_OUTPUT_EXTENSIONS,
   defaultOutputSettings,
+  defaultPluginsSettings,
+  normalizePluginsSettings,
   normalizeOutputMaxCount,
   normalizeOutputExtension,
   normalizeOutputExtensions,
@@ -106,6 +108,9 @@ function createHarness(options = {}) {
     OUTPUT_EXT_MAX_LENGTH: 10,
     DEFAULT_OUTPUT_EXTENSIONS,
     defaultOutputSettings,
+    defaultPluginsSettings,
+    normalizePluginsSettings,
+    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
     normalizeOutputMaxCount,
     normalizeOutputExtension,
     normalizeOutputExtensions,

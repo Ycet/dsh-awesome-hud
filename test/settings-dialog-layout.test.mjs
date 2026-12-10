@@ -11,7 +11,12 @@ import {
   normalizeOutputMaxCount,
   normalizeOutputExtension,
   normalizeOutputExtensions,
-  normalizeOutputSettings,} from '../lib/settings.js';
+  normalizeOutputSettings,
+  defaultPluginsSettings,
+  normalizePluginsSettings,
+  pluginsSettingsOf,
+  sanitizePluginsPatch,
+} from '../lib/settings.js';
 import { extractFunction, extractConst, nodes, clientSource as clientSource } from './helpers/client-harness.mjs';
 
 const USAGE_SETTING_KEYS = ['deepseek', 'opencode', 'codex'];
@@ -71,6 +76,9 @@ function createRuntime(primitives, options = {}) {
     normalizeOutputExtension,
     normalizeOutputExtensions,
     normalizeOutputSettings,
+    defaultPluginsSettings,
+    normalizePluginsSettings,
+    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
     normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true }),
     // v0.21.2：置顶按钮的图钉图标走官方 primitives（officialIcon / OfficialIcon 均按真实源码抽取）
     noteCountViolations: options.noteViolations ?? (() => []),
@@ -176,6 +184,7 @@ function baseProps(overrides = {}) {
     panel: defaultPanelSettings(),
     note: { maxCount: 5, popupEdit: false },
     git: { view: "list" },
+    plugins: defaultPluginsSettings(),
     balanceAvailable: true,
     usageAvailability: { deepseek: true, opencode: true, codex: true },
     usageReasons: {},
@@ -210,12 +219,12 @@ test('左右分栏：左栏模块清单，右栏六个卡片式设置分区', ()
   assert.equal(nodes(left).filter(node => node.type === 'input').length, MODULE_KEYS.length);
   assert.equal(nodes(left).filter(node => node.props?.role === 'switch').length, 0, '左栏保留勾选框，不换开关');
 
-  // 右栏：面板 / 上下文 / 用量 / 产物 / git变更 / 便笺 六张卡片，顺序固定（v0.22.0 新增产物设置）。
+  // 右栏：面板 / 上下文 / 用量 / 产物 / git变更 / 便笺 / 插件 七张卡片，顺序固定（v0.23.1 新增插件设置）。
   const right = byClass(dialog, 'hud-settings-pane hud-settings-pane-detail')[0];
   const cards = byClass(right, 'hud-settings-section hud-settings-section-card');
-  assert.equal(cards.length, 6);
+  assert.equal(cards.length, 7);
   assert.deepEqual(cards.map(card => textOf(byClass(card, 'hud-settings-section-title')[0])), [
-    'settingsPanelTitle', 'settingsContextTitle', 'settingsUsageTitle', 'settingsOutputsTitle', 'settingsGitTitle', 'settingsNoteTitle',
+    'settingsPanelTitle', 'settingsContextTitle', 'settingsUsageTitle', 'settingsOutputsTitle', 'settingsGitTitle', 'settingsNoteTitle', 'settingsPluginsTitle',
   ]);
 });
 
@@ -334,8 +343,8 @@ test('primitives 可用时右栏直接使用官方 Switch / SegmentedControl', (
   const official = nodes(dialog).filter(node => node.type === OfficialSwitch);
   // 面板 2 + 上下文 5（v0.22.1「始终显示占用明细」、v0.22.3「折叠时保留进度条」）
   // + 用量 3（折叠展示用下拉）+ 便笺 1（v0.21.0 弹窗编辑）
-  // + 产物 1（v0.23.0「允许手动添加文件」）= 12
-  assert.equal(official.length, 12, '所有启停项都应走官方 Switch');
+  // + 产物 1（v0.23.0「允许手动添加文件」）+ 插件 1（v0.23.1「分页展示」）= 13
+  assert.equal(official.length, 13, '所有启停项都应走官方 Switch');
   // v0.21.0：分段控件 3 个（面板样式 + 侧位 + git 变更查看方式）。
   assert.equal(nodes(dialog).filter(node => node.type === OfficialSegmented).length, 3);
   // 官方组件必须收到受控 props。
@@ -606,8 +615,9 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
   assert.equal(confirm().props.disabled, false, '改动后可点');
   confirm().props.onClick();
   assert.equal(calls.length, 1, '只改其它设置时必须能保存');
-  // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）；v0.22.0 再追加第 9 个（产物设置）。
-  assert.equal(calls[0].length, 9);
+  // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）；v0.22.0 再追加第 9 个（产物设置）；
+  // v0.23.1：再追加第 10 个（插件设置）。
+  assert.equal(calls[0].length, 10);
   assert.equal(calls[0][7], '', '未置顶时提交空字符串');
   // v0.23.0：产物设置新增手动添加开关（与迁移标记一起随确认提交）。
   assert.deepEqual(calls[0][8], {
@@ -617,6 +627,8 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
     // 迁移标记随设置模型返回，但宿主保存时无条件置 1，客户端不可写。
     migrated: 0,
   }, '默认产物设置随确认提交');
+  // v0.23.1：插件设置默认（不分页）随确认提交。
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][9])), { paged: false });
 });
 
 test('调整便笺上限且工作区超限时同样保存成功', () => {

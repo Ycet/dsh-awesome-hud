@@ -166,14 +166,14 @@ function loadClientHelpers(callImpl) {
     toast: () => {},
   });
   vm.runInContext(
-    `${extractConst("OUTPUT_MANUAL_MAX")}\n${extractConst("OUTPUT_MANUAL_KEY")}\n${extractConst("OUTPUT_HIDDEN_KEY")}\n`
+    `${extractConst("OUTPUT_MANUAL_MAX")}\n${extractConst("OUTPUT_MANUAL_KEY")}\n${extractConst("OUTPUT_HIDDEN_KEY")}\n${extractConst("OUTPUT_FORK_KEY")}\n`
     + `${extractFunction("loadJsonStorage")}\n${extractFunction("isStorageRecord")}\n`
     + `${extractFunction("commitStorage")}\n${extractFunction("outputScopeRecord")}\n`
-    + `${extractFunction("writeOutputScopeRecord")}\n`
+    + `${extractFunction("writeOutputScopeRecord")}\n${extractFunction("inheritOutputScope")}\n`
     + `${extractFunction("optimisticOutputEntry")}\n${extractFunction("withOptimisticOutput")}\n`
     + `${extractConst("outputsRefreshHooks")}\n${extractFunction("notifyOutputsChanged")}\n`
     + `async ${extractFunction("addPathToOutputsModule")}\n`
-    + `this.addPathToOutputsModule = addPathToOutputsModule; this.outputScopeRecord = outputScopeRecord; this.writeOutputScopeRecord = writeOutputScopeRecord;`
+    + `this.addPathToOutputsModule = addPathToOutputsModule; this.outputScopeRecord = outputScopeRecord; this.writeOutputScopeRecord = writeOutputScopeRecord; this.inheritOutputScope = inheritOutputScope;`
     + ` this.optimisticOutputEntry = optimisticOutputEntry; this.withOptimisticOutput = withOptimisticOutput;`
     + ` this.outputsRefreshHooks = outputsRefreshHooks; this.notifyOutputsChanged = notifyOutputsChanged;`,
     context,
@@ -274,6 +274,46 @@ test("客户端：已在列表 / 工作区外 / 手动条数上限分别返回 l
   for (let index = 0; index < OUTPUT_MANUAL_MAX; index++) full[`f${index}.txt`] = index;
   context.writeOutputScopeRecord("dsh-awesome-hud:outputs-manual:v1", "s1", full);
   assert.equal(await context.addPathToOutputsModule("s1", "/repo", "docs/c.md"), "limit");
+});
+
+// —— 客户端：分支会话继承手动添加 / 删除记录（v0.23.1）——
+
+test("分支继承：子会话复制父会话的手动与隐藏记录，并写入一次性标记", () => {
+  const { context } = loadClientHelpers(async () => ({ files: [] }));
+  context.writeOutputScopeRecord("dsh-awesome-hud:outputs-manual:v1", "parent", { "docs/a.md": 1 });
+  context.writeOutputScopeRecord("dsh-awesome-hud:outputs-hidden:v1", "parent", { "docs/b.md": 2 });
+
+  assert.equal(context.inheritOutputScope("parent", "child"), true, "首次继承应发生");
+  assert.deepEqual({ ...context.outputScopeRecord("dsh-awesome-hud:outputs-manual:v1", "child") }, { "docs/a.md": 1 });
+  assert.deepEqual({ ...context.outputScopeRecord("dsh-awesome-hud:outputs-hidden:v1", "child") }, { "docs/b.md": 2 });
+  const marker = context.outputScopeRecord("dsh-awesome-hud:outputs-fork:v1", "child");
+  assert.equal(marker.inheritedFrom, "parent");
+
+  // 只继承一次：之后子会话自己「重现/清理」出的记录不会被父会话再次覆盖。
+  assert.equal(context.inheritOutputScope("parent", "child"), false, "同一来源不重复继承");
+  context.writeOutputScopeRecord("dsh-awesome-hud:outputs-hidden:v1", "child", {});
+  assert.equal(context.inheritOutputScope("parent", "child"), false, "清空隐藏表后也不再从父会话灌回");
+  assert.deepEqual({ ...context.outputScopeRecord("dsh-awesome-hud:outputs-hidden:v1", "child") }, {});
+});
+
+test("分支继承：子会话已有手动条目时不覆盖，只补隐藏记录", () => {
+  const { context } = loadClientHelpers(async () => ({ files: [] }));
+  context.writeOutputScopeRecord("dsh-awesome-hud:outputs-manual:v1", "parent", { "docs/a.md": 1 });
+  context.writeOutputScopeRecord("dsh-awesome-hud:outputs-hidden:v1", "parent", { "docs/b.md": 2 });
+  context.writeOutputScopeRecord("dsh-awesome-hud:outputs-manual:v1", "child", { "docs/own.md": 1 });
+
+  assert.equal(context.inheritOutputScope("parent", "child"), true, "隐藏记录仍会继承");
+  assert.deepEqual({ ...context.outputScopeRecord("dsh-awesome-hud:outputs-manual:v1", "child") }, { "docs/own.md": 1 }, "已有手动条目不覆盖");
+  assert.deepEqual({ ...context.outputScopeRecord("dsh-awesome-hud:outputs-hidden:v1", "child") }, { "docs/b.md": 2 });
+});
+
+test("分支继承：自身或空来源不生效；客户端在收到 forkSource 后触发继承", () => {
+  const { context } = loadClientHelpers(async () => ({ files: [] }));
+  assert.equal(context.inheritOutputScope("s1", "s1"), false);
+  assert.equal(context.inheritOutputScope("", "s1"), false);
+  // 接线：refreshOutputs 拿到宿主回报的 forkSource 后先继承记录、再立即重拉。
+  assert.match(source, /const forkSource = typeof body\.forkSource === "string"/);
+  assert.match(source, /inheritOutputScope\(forkSource, sessionId\)/);
 });
 
 // —— 上下文明细百分比 ——

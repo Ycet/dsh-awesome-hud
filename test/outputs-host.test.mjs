@@ -308,3 +308,42 @@ test("outputs：子代理会话不认 fork 来源，避免混进父会话其它�
     assert.deepEqual(body.files.map((item) => item.path), ["docs/own.md"], "只列自己的产物");
   } finally { await cleanupRepo(root); }
 });
+
+// —— v0.23.2：web 端刷新后会话可能尚未装回 live 表，outputs 用 sessionQuery 冷读兜底 ——
+
+test("outputs：会话不在 live 表时用 sessionQuery 冷读（cwd 取快照 header）", { timeout: 30000 }, async () => {
+  const root = await createRepo("hud-outputs-cold-");
+  try {
+    const disposed = [];
+    const { call } = createHarness(root, {
+      sessions: { get: () => undefined },
+      workspaceRegistry: { list: () => [{ path: root }] },
+      sessionQuery: {
+        observeSession: async (id) => (id === "fixture" ? {
+          header: { cwd: root },
+          inheritedEventCount: 0,
+          events: [{ type: "tool/call", seq: 1, time: 1000, data: { turn: 1, name: "write", arguments: JSON.stringify({ file_path: "docs/a.md" }) } }],
+          [Symbol.dispose]: () => { disposed.push(id); },
+        } : undefined),
+      },
+    });
+    const body = await call("outputs");
+    assert.equal(body.status, 200, JSON.stringify(body));
+    assert.equal(body.cwd, await realpath(root), "cwd 应来自冷读快照的 header（registry 校验后 realpath 归一）");
+    assert.ok(body.files.find((file) => file.path === "docs/a.md"), "冷读后仍应列出 durable write 产物");
+    assert.deepEqual(disposed, ["fixture"], "冷读观察在用完后必须释放");
+  } finally { await cleanupRepo(root); }
+});
+
+test("outputs：冷读也找不到会话时返回 404", { timeout: 30000 }, async () => {
+  const root = await createRepo("hud-outputs-cold-missing-");
+  try {
+    const { call } = createHarness(root, {
+      sessions: { get: () => undefined },
+      sessionQuery: { observeSession: async () => { throw new Error("no such session"); } },
+    });
+    const body = await call("outputs");
+    assert.equal(body.status, 404, JSON.stringify(body));
+    assert.equal(body.ok, false);
+  } finally { await cleanupRepo(root); }
+});

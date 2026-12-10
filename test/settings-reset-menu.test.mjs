@@ -11,7 +11,10 @@ import {
   normalizeOutputMaxCount,
   normalizeOutputExtension,
   normalizeOutputExtensions,
-  normalizeOutputSettings,} from '../lib/settings.js';
+  normalizeOutputSettings,
+  defaultPluginsSettings,
+  normalizePluginsSettings,
+} from '../lib/settings.js';
 import { extractFunction, extractConst, clientSource as source } from './helpers/client-harness.mjs';
 
 const USAGE_SETTING_KEYS = ['deepseek', 'opencode', 'codex'];
@@ -63,6 +66,9 @@ function createRuntime(options = {}) {
     normalizeOutputExtension,
     normalizeOutputExtensions,
     normalizeOutputSettings,
+    defaultPluginsSettings,
+    normalizePluginsSettings,
+    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
     normalizeNoteSettings: (raw) => ({
       maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount))
         ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5,
@@ -164,6 +170,7 @@ function baseProps(overrides = {}) {
     order: normalizeModuleOrder(null),
     panel: defaultPanelSettings(),
     note: { maxCount: 5, popupEdit: false },
+    plugins: defaultPluginsSettings(),
     balanceAvailable: true,
     usageAvailability: { deepseek: true, opencode: true, codex: true },
     usageReasons: {},
