@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.23.2)](#️-upgrade-notes-v011x--v0232)
+- [⬆️ Upgrade Notes (v0.11.x → v0.23.3)](#️-upgrade-notes-v011x--v0233)
 - [📄 License](#-license)
 
 ---
@@ -57,7 +57,7 @@ Click to jump to a section.
 | Tasks | The session task list and states, refreshed as the tasks change. |
 | Subagent tasks | Subagents of the current session with their states; open one in the right sidebar. |
 | Plan list | Plans from plan mode with three states; click a row to read the full plan. |
-| Notes | Notes shared by workspace, with images, drag ordering, copying, quoting into the input, image preview zoom, and import or send to the chat input. |
+| Notes | Notes shared by workspace, with images, drag ordering, copying, quoting into the input, image preview zoom, and import or send to the chat input; while editing, `@` references files and sessions and `/` picks a skill. |
 | To-do | To-do list shared by workspace: check, edit, drag and clear completed items. |
 | MCP | Connected MCP servers with global on and off switches. |
 | Plugins | The installed third-party plugins and their switches; a click opens the plugin page and updates are checked each day. |
@@ -185,6 +185,7 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 
 - **List**: the note list shows every note; a click opens the editor and a hover shows `@`, copy and delete buttons; a copy sits below its original and adds a title suffix;
 - **Quote to input**: a hover on a note bar and a click on `@` append the note as a quote block to the current chat input (the chip reads “Note: title”), with an “Image N: file name” list ending the text and the note images added to the input, so the model can tie “image one / two” in the text to the real images; existing content stays, repeats are allowed and a note with only images uses its title;
+- **Completion**: while editing a note, type `@` at a line start or after a space to reference a workspace file, a folder or a session, or type `/` to pick a skill; the menu follows the caret, supports the arrow keys and Enter, and a folder drills down with Tab, while the inserted text stays plain;
 - **Order**: drag the handle at the left of a note bar to change the order;
 - **New note**: “Add note” starts an empty note in the editor; “Create from chat” starts a note from the input text and images;
 - **Delete**: the button turns into cancel and confirm, and a confirm deletes; “Delete all” asks for a confirmation too;
@@ -217,7 +218,7 @@ Lists the connected MCP servers and their global on and off state. A click start
 
 ### Plugins module
 
-Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. A new version turns the tag yellow and reads **Update**; after an update, the tag returns to the version. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded; DSH checks for updates once on the first open each day. Turn on Paged display in HUD settings - Plugins (off by default) to show five plugins per page with previous / next buttons and a current / total page label at the bottom. The module only views and toggles plugins - it cannot uninstall, add or update plugins.
+Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. A new version turns the tag yellow and reads **Update**; after an update, the tag returns to the version. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded; DSH checks for updates once on the first open each day. Turn on Paged display in HUD settings - Plugins (off by default) to show five plugins per page with previous / next buttons and a current / total page label at the bottom. While any plugin has a pending update, the count label next to the title turns from grey to yellow; with nothing pending it stays grey, and no setting is needed. With the dialog mode off, pending plugins follow dsh-awesome-hud and return to their place in the plugin manager order after the update. The module only views and toggles plugins - it cannot uninstall, add or update plugins.
 
 ![Plugins module](docs/module-plugins.png)
 
@@ -259,7 +260,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.23.2
+dsh plugin --profile web add dsh-awesome-hud@0.23.3
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -271,7 +272,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.23.2
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.2"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.3"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -289,7 +290,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.2/dsh-awesome-hud-0.23.2.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.3/dsh-awesome-hud-0.23.3.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -302,7 +303,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.2
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.3
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -383,10 +384,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.23.2)
+## ⬆️ Upgrade Notes (v0.11.x → v0.23.3)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.23.3: pending-update cues in the Plugins module and note completion.** (1) While at least one plugin has a pending update, the count label next to the Plugins title now turns from grey to yellow automatically; with nothing pending it stays grey, and no setting is needed. (2) With the dialog mode off, plugins with a pending update now follow dsh-awesome-hud right after it, the other plugins keep the plugin manager order, and updated plugins return to their original place; the dialog mode keeps the current presentation. (3) The note editor now has an `@` menu for files, folders and sessions and a `/` menu for skills, opened at a line start or after a space, with plain-text results. Baseline: 1004 tests / 1001 passed / 0 failed / 3 skipped.
 
 **v0.23.2: subagent failure labels and session failure state.** (1) A failed subagent now shows a red Failed label; before this release the module only told running from done. (2) Failed subagents in past sessions show the same label without rerunning. (3) A session that ended with an error shows a red Failed label in the Session module; running and waiting states take priority. (4) Renaming a session now hides the state label and lets the input fill the row. Baseline: 990 tests / 987 passed / 0 failed / 3 skipped.
 

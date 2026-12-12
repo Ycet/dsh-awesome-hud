@@ -279,3 +279,30 @@ test("插件模块：点击入口打开全量弹窗，正文可滚动且宽度�
   const bodyRows = nodes(body).filter((node) => node.props?.className === "hud-plugin-row");
   assert.equal(bodyRows.length, 2, "弹窗里展示全部已安装插件");
 });
+
+test("插件模块：待更新插件排在本插件之后，其余保持原顺序", () => {
+  const world = makeWorld();
+  const rows = [
+    { ...selfRow, pendingVersion: null },
+    { ...otherRow, name: "alpha-plugin", title: "Alpha", pendingVersion: null },
+    { ...otherRow, name: "beta-plugin", title: "Beta", pendingVersion: "2.0.0" },
+    { ...otherRow, name: "gamma-plugin", title: "Gamma", pendingVersion: null },
+    { ...otherRow, name: "delta-plugin", title: "Delta", pendingVersion: "3.1.0" },
+  ];
+  const tree = world.render(baseProps(world, rows));
+  const names = nodes(tree)
+    .filter((node) => node.props?.className === "hud-plugin-row")
+    .map((row) => row.props.key);
+  assert.deepEqual(names, ["dsh-awesome-hud", "beta-plugin", "delta-plugin", "alpha-plugin", "gamma-plugin"],
+    "待更新插件紧跟本插件，其余保持插件管理页顺序");
+});
+
+test("插件模块：有待更新插件时标题计数标签恒高亮，无待更新时保持灰色", () => {
+  const world = makeWorld();
+  const withPending = world.render(baseProps(world, [selfRow, otherRow]));
+  assert.equal(nodes(withPending).find((node) => node.type === "ModuleHead").props.countPending, true,
+    "有待更新插件时不需要设置项即高亮");
+  const withoutPending = world.render(baseProps(world, [selfRow, { ...otherRow, pendingVersion: null }]));
+  assert.equal(nodes(withoutPending).find((node) => node.type === "ModuleHead").props.countPending, false,
+    "没有待更新时保持灰色");
+});

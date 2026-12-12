@@ -123,6 +123,10 @@ function loadNoteUi(options = {}) {
     ${extractFunction('ModuleHead')}
     ${extractFunction('NoteConfirmDialog')}
     ${extractFunction('NoteImageLightbox')}
+    ${extractFunction('noteRelativeAge')}
+    ${extractConst('NOTE_MENU_ICON_SHAPES')}
+    ${extractFunction('noteMenuIcon')}
+    ${extractFunction('noteTokenSegments')}
     ${extractFunction('NoteModule')}
     this.NoteModule = NoteModule;
   `, context);

@@ -42,6 +42,17 @@ test('待办删除按钮默认隐藏；点击文字编辑；删除需行内二�
   assert.match(source, /@media\(hover:none\)\{\.hud-todo-text\{padding-right:60px\}\.hud-todo-actions\{opacity:1;visibility:visible\}\}/);
 });
 
+test('待办悬浮操作栏：删除按钮左侧提供复制按钮，复制项置顶', () => {
+  // v0.24.1：复制按钮位于删除按钮左侧，使用便笺条同款 hud-ic-btn + copy 图标。
+  assert.match(source, /"aria-label": t\("todoCopy"\)/);
+  assert.match(source, /"data-tone": "info",\n\t+"aria-label": t\("todoCopy"\)/);
+  const copyIndex = source.indexOf('"aria-label": t("todoCopy")');
+  const deleteIndex = source.indexOf('"aria-label": t("todoDelete")', copyIndex);
+  assert.ok(copyIndex > 0 && deleteIndex > copyIndex, '复制按钮应排在删除按钮之前');
+  // 复制逻辑：内容一致、新 id、未完成状态、插入列表最上方。
+  assert.match(source, /const duplicateTodo = \(id\) => \{[\s\S]{0,400}persist\(\[\{ id: newTodoId\(\), text: item\.text, done: false \}, \.\.\.todos\]\);/);
+});
+
 test('待办拖动手柄热区覆盖整行高度（多行条目也能整列拖起）', () => {
   // 手柄纵向拉满行内容区，再用等量负外部距/内边距吃掉卡片内边距，命中区 = 整张卡片高度。
   assert.match(source, /\.hud-todo-grip\{align-self:stretch;height:auto;min-height:24px;margin:-6px 0;padding:6px 0\}/);

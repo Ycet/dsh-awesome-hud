@@ -157,6 +157,7 @@ function loadNoteUi(options = {}) {
     ${extractFunction('NoteConfirmDialog')}
     ${extractFunction('NoteImageLightbox')}
     ${extractFunction('NoteEditorDialog')}
+    ${extractFunction('noteTokenSegments')}
     ${extractFunction('NoteModule')}
     this.NoteModule = NoteModule;
   `, context);
