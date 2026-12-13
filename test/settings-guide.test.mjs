@@ -317,9 +317,9 @@ test('说明页：13 个模块小节，每节按小标题分组并逐行「名�
       assert.ok(items.length >= 1 && items.length <= 12, `${section.key}/${group.key} 条目数量应克制（1–12 条）`);
       total += items.length;
     }
-    // 整节上限：HUD 面板（7 + 2 + 8）、Git（7 + 3 + 4）、便笺（9 + 11，v0.22.0 增加「引用到输入框」与「切换便笺」）与计划清单（4 + 4）分多个小标题，允许更多；
+    // 整节上限：HUD 面板（8 + 2 + 9，v0.24.0 增加「官方面板互斥」）、Git（7 + 3 + 4）、便笺（9 + 11，v0.22.0 增加「引用到输入框」与「切换便笺」）与计划清单（4 + 4）分多个小标题，允许更多；
     // 其余模块单小节按 12 条克制。
-    const limit = section.key === 'panel' ? 18 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 16 : 12;
+    const limit = section.key === 'panel' ? 19 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 16 : 12;
     assert.ok(total >= 3 && total <= limit, `${section.key} 整节条目总数应为 3–${limit} 条（保持简短）`);
   }
 });

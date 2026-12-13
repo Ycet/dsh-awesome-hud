@@ -161,6 +161,7 @@ test('左侧抽屉（窄窗口遮罩）只在面板位于左侧时驱逐面板',
   vm.runInContext(`
     let sidebarExpanded = false;
     let leftDrawerOpen = false;
+    let officialPanelOpen = false;
     let open = true;
     let side = 'right';
     function getHudOpen() { return open; }
@@ -170,6 +171,7 @@ test('左侧抽屉（窄窗口遮罩）只在面板位于左侧时驱逐面板',
       setSide(value) { side = value; },
       setDrawer(value) { leftDrawerOpen = value; },
       setSidebar(value) { sidebarExpanded = value; },
+      setOfficial(value) { officialPanelOpen = value; },
       setOpen(value) { open = value; },
       visible() { return isHudVisible(); },
     };
@@ -187,6 +189,15 @@ test('左侧抽屉（窄窗口遮罩）只在面板位于左侧时驱逐面板',
   assert.equal(api.visible(), false, '左侧抽屉展开时左侧面板应临时隐藏');
   api.setDrawer(false);
   assert.equal(api.visible(), true, '抽屉关闭后自动恢复');
+
+  // v0.24.0：官方「会话面板」打开期间无条件让位，关闭后恢复；与面板侧位无关。
+  api.setSide('right');
+  api.setOfficial(true);
+  assert.equal(api.visible(), false, '官方面板打开时右侧面板应隐藏');
+  api.setSide('left');
+  assert.equal(api.visible(), false, '官方面板打开时左侧面板应隐藏');
+  api.setOfficial(false);
+  assert.equal(api.visible(), true, '官方面板关闭后自动恢复');
 
   // 官方右侧栏仍然无条件互斥（与侧位无关）。
   api.setSidebar(true);

@@ -413,7 +413,7 @@ test("悬浮按钮仅在新建会话页渲染，且与面板共用同一派生�
   assert.match(source, /className: "hud-btn hud-btn-float"/);
   assert.match(source, /"data-hud-float": ""/);
   assert.match(source, /newSession \? react\.createElement\(HudFloatingButton, null\) : null/);
-  // 与面板同一派生可见性：展开记忆 ∩ 右侧栏未展开；侧栏展开期间入口整体不渲染
+  // 与面板同一派生可见性：展开记忆 ∩ 右侧栏未展开 ∩ 官方会话面板未打开；互斥期间入口整体不渲染
   assert.match(source, /const \[sidebarOpen, setSidebarOpen\] = react\.useState\(\(\) => getSidebarExpanded\(\)\);/);
   assert.match(source, /function HudFloatingButton\(\) \{[\s\S]{0,900}subscribeHud\(sync\)/);
   assert.match(source, /function HudFloatingButton\(\) \{[\s\S]{0,1200}subscribeSidebar\(sync\)/);
@@ -421,7 +421,7 @@ test("悬浮按钮仅在新建会话页渲染，且与面板共用同一派生�
   assert.match(source, /function HudFloatingButton\(\) \{[\s\S]{0,2500}onClick: \(\) => toggleHud\(ctx\)/);
   // 每次会话/页面切换都在 effect 中重新激活作用域（渲染期只 peek，不跨根广播）
   assert.match(source, /react\.useEffect\(\(\) => \{\s*\n\s*activateHudScope\(scopeSessionId\);\s*\n\s*\}, \[scopeSessionId\]\);/);
-  assert.match(source, /const \[visible, setVisible\] = react\.useState\(\(\) => peekHudOpen\(scopeSessionId\) && !getSidebarExpanded\(\)\);/);
+  assert.match(source, /const \[visible, setVisible\] = react\.useState\(\(\) => peekHudOpen\(scopeSessionId\) && !getSidebarExpanded\(\) && !getOfficialPanelOpen\(\)\);/);
 });
 
 test("入口位于右侧工具区，面板与存储键保持兼容", () => {

@@ -17,7 +17,7 @@
 
 A floating HUD panel for DeepSeek Harness Web and desktop chat pages: session state, context usage with one-click compaction, Git changes, subagents, tasks and MCP switches in one place.
 
-> Click “HUD panel” at the top right of a chat page to open the panel. It shares space with the official right sidebar and [dsh-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar): while a sidebar is open the panel steps aside, so nothing is covered and the chat body is not squeezed twice.
+> Click “HUD panel” at the top right of a chat page to open the panel. It shares space with the official right sidebar and [dsh-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar): while a sidebar is open the panel steps aside, so nothing is covered and the chat body is not squeezed twice. The official session panel and the HUD panel are mutually exclusive: opening one closes the other (opening the HUD first clicks the official toggle), so they never stay open together.
 
 ---
 
@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.23.3)](#️-upgrade-notes-v011x--v0233)
+- [⬆️ Upgrade Notes (v0.11.x → v0.24.0)](#️-upgrade-notes-v011x--v0240)
 - [📄 License](#-license)
 
 ---
@@ -62,7 +62,7 @@ Click to jump to a section.
 | MCP | Connected MCP servers with global on and off switches. |
 | Plugins | The installed third-party plugins and their switches; a click opens the plugin page and updates are checked each day. |
 
-The panel also offers **module folding and pinning**, **card and sidebar panel styles**, **left and right panel sides**, and a **built-in usage guide page and changelog page**.
+The panel also offers **module folding and pinning**, **card and sidebar panel styles**, **left and right panel sides**, and a **built-in usage guide page and changelog page**; it is mutually exclusive with the official session panel, so the two never stay open together.
 
 ---
 
@@ -251,6 +251,7 @@ Panel behaviour:
 - **Fold**: a click on a module title folds or unfolds it; the state is saved per session, and a folded context module keeps its usage bar by default;
 - **Pin**: a pinned module stays right below Session, up to 40vh, scrolls inside that zone and keeps its sticky title;
 - **Sidebar**: the panel hides while the right sidebar is open and returns when the sidebar closes.
+- **Official panel**: the HUD panel and the official session panel never stay open at the same time. Opening the HUD first clicks the official panel's own toggle to close it (the plugin never reads or writes the official saved state); while the official panel is open the HUD panel closes automatically and later returns by its saved open state.
 
 ---
 
@@ -260,7 +261,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.23.3
+dsh plugin --profile web add dsh-awesome-hud@0.24.0
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -272,7 +273,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.23.3
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.3"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.24.0"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -290,7 +291,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.3/dsh-awesome-hud-0.23.3.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.24.0/dsh-awesome-hud-0.24.0.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -303,7 +304,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.3
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.24.0
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -327,6 +328,7 @@ Note text, to-dos, folds, panel settings and the open state live in the `localSt
 | Data scope | Notes and to-dos are shared per workspace directory, with a per-session fallback when a session has no `cwd`; folds and the open state are per session |
 | Subagent sessions | Open in the right sidebar through the official `subagentchat` resource; without that interface the panel shows a failure hint and keeps the main session |
 | Plan list source | The `exit_plan_mode` calls in the session log (`tool/call` / `tool/result` / `plan/mode`); review the state derivation if the approval semantics change upstream |
+| Official session panel | Mutually exclusive with the HUD panel: the two never stay open at the same time (opening the HUD clicks the official toggle; opening the official panel closes the HUD). Detection uses the `data-session-panel` render marker of DSH `0.3.0-rc.1`; if an upstream release changes the DOM, both panels stay usable and no error appears |
 | Related plugins | [dsh-account-usage](https://github.com/Ycet/dsh-account-usage), [dsh-codex-subscription](https://github.com/WSL043/dsh-codex-subscription), [dsh-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar) (cooperating since `0.32.0`) |
 
 The desktop compatibility review is recorded in [docs/desktop-compatibility-0.14.7.md](docs/desktop-compatibility-0.14.7.md).
@@ -384,12 +386,14 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.23.3)
+## ⬆️ Upgrade Notes (v0.11.x → v0.24.0)
 
 <details>
 <summary>Open the per-version notes</summary>
 
-**v0.23.3: pending-update cues in the Plugins module and note completion.** (1) While at least one plugin has a pending update, the count label next to the Plugins title now turns from grey to yellow automatically; with nothing pending it stays grey, and no setting is needed. (2) With the dialog mode off, plugins with a pending update now follow dsh-awesome-hud right after it, the other plugins keep the plugin manager order, and updated plugins return to their original place; the dialog mode keeps the current presentation. (3) The note editor now has an `@` menu for files, folders and sessions and a `/` menu for skills, opened at a line start or after a space, with plain-text results. Baseline: 1004 tests / 1001 passed / 0 failed / 3 skipped.
+**v0.24.0: the HUD panel and the official session panel are mutually exclusive.** (1) Opening the HUD panel while the official panel is open first clicks the official panel's own toggle to close it, then opens the HUD. While the official panel is open, the HUD panel closes together with its saved open state, so both never show at once. (2) Detection uses the rendered official panel (the `[data-session-panel]` marker, docked and overlay forms); the plugin never reads or writes the official saved state or hides the official panel. Clicking the official panel's own toggle first releases the HUD's end-of-page reservation synchronously, so the official panel opens docked instead of as an overlay. If the official panel still opens as an overlay through another path, the HUD shell stays mounted invisibly to keep that reservation, so the host does not auto-close the freshly opened overlay. (3) If the official toggle is missing, closing falls back to Escape, and both panels coexisting without errors is the last resort. The in-app guide and changelog page match this. Baseline: 1017 tests / 1014 passed / 0 failed / 3 skipped.
+
+**v0.23.3: pending-update cues in the Plugins module and note completion.** (1) While at least one plugin has a pending update, the count label next to the Plugins title now turns from grey to yellow automatically; with nothing pending it stays grey, and no setting is needed. (2) With the dialog mode off, plugins with a pending update now follow dsh-awesome-hud right after it, the other plugins keep the plugin manager order, and updated plugins return to their original place; the dialog mode keeps the current presentation. (3) The note editor now has an `@` menu for files, folders and sessions and a `/` menu for skills, opened at a line start or after a space, with plain-text results. Baseline: 1006 tests / 1003 passed / 0 failed / 3 skipped.
 
 **v0.23.2: subagent failure labels and session failure state.** (1) A failed subagent now shows a red Failed label; before this release the module only told running from done. (2) Failed subagents in past sessions show the same label without rerunning. (3) A session that ended with an error shows a red Failed label in the Session module; running and waiting states take priority. (4) Renaming a session now hides the state label and lets the input fill the row. Baseline: 990 tests / 987 passed / 0 failed / 3 skipped.
 

@@ -54,6 +54,8 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
   const document = {
     createElement: () => ({ dataset: {}, remove() {} }), head: { appendChild: tag => styles.push(tag.textContent) },
     querySelectorAll: () => [], querySelector, body: {},
+    // v0.24.0：官方开关 pointerdown 的捕获监听挂在 document 上；桩里记录监听器即可。
+    addEventListener() {}, removeEventListener() {},
     // 让位 effect 会往 documentElement 写自有 CSS 变量；这里给出最小 style 桩。
     documentElement: {
       style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },

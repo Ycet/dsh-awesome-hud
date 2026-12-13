@@ -14,7 +14,7 @@ test("HUD client reads rc.1 pending interactions through the standard root hook"
   const pkg = JSON.parse(packageText);
 
   assert.ok(pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-ui-session"));
-  assert.match(source, /function HudPanel\(\{ useSessionPendingInteraction = useNoPendingInteraction \}\)/);
+  assert.match(source, /function HudPanel\(\{ useSessionPendingInteraction = useNoPendingInteraction, layoutHold = false \}\)/);
   assert.match(source, /const pending = useSessionPendingInteraction\(\(snapshot\) =>/);
   assert.match(source, /current === undefined \? undefined : snapshot\?\.get\?\.\(current\)/);
   assert.match(source, /pendingInteraction: pending\?\.kind/);

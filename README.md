@@ -17,7 +17,7 @@
 
 为 DeepSeek Harness Web / 桌面端的聊天页加一块悬浮 HUD 面板：会话状态、上下文占用与一键压缩、Git 变更、子代理、任务与 MCP 启停，一屏看全。
 
-> 点击会话页右上角的「HUD面板」开合面板。面板与官方右侧栏、[dsh-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar) 右侧栏互斥协作：侧栏展开时面板临时让位，不遮挡也不额外挤压正文。
+> 点击会话页右上角的「HUD面板」开合面板。面板与官方右侧栏、[dsh-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar) 右侧栏互斥协作：侧栏展开时面板临时让位，不遮挡也不额外挤压正文。官方「会话面板」与本插件 HUD 面板互斥：打开一方会自动关闭另一方（打开 HUD 时会先点官方开关把它关掉），不会同时打开。
 
 ---
 
@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.23.3）](#️-升级说明v011x--v0233)
+- [⬆️ 升级说明（v0.11.x → v0.24.0）](#️-升级说明v011x--v0240)
 - [📄 许可证](#-许可证)
 
 ---
@@ -62,7 +62,7 @@
 | MCP | 已接入的 MCP 服务与全局启停开关。 |
 | 插件 | 已安装第三方插件的列表与启停状态；点名称跳插件管理页，每天自动检查更新。 |
 
-面板另提供：**模块折叠与置顶**、**卡片 / 边栏两种面板样式（卡片样式带描边与投影）**、**左 / 右两种展开位置**、**内置使用说明页与更新日志页**。
+面板另提供：**模块折叠与置顶**、**卡片 / 边栏两种面板样式（卡片样式带描边与投影）**、**左 / 右两种展开位置**、**内置使用说明页与更新日志页**，官方「会话面板」与 HUD 面板互斥，二者不会同时打开。
 
 ---
 
@@ -251,6 +251,7 @@ hud设置页面：
 - **折叠**：点模块标题折叠或展开，折叠状态按会话保存；上下文模块折叠后默认保留进度条；
 - **置顶**：置顶模块固定在「会话」下方，最高 40vh、超出在固定区内滚动、标题行照常吸附；
 - **侧栏协作**：右侧栏展开期间面板临时隐藏，侧栏关闭后自动恢复。
+- **官方面板互斥**：官方「会话面板」与 HUD 面板不会同时打开——打开 HUD 时先点击官方自己的开关按钮关闭官方（不读写官方记忆键），再打开面板；官方打开时 HUD 面板自动关闭（仅派生隐藏、不改写开合记忆），官方关闭后按键合记忆恢复。
 
 ---
 
@@ -260,7 +261,7 @@ hud设置页面：
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.23.3
+dsh plugin --profile web add dsh-awesome-hud@0.24.0
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -272,7 +273,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.23.3
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.23.3"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.24.0"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -290,7 +291,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.23.3/dsh-awesome-hud-0.23.3.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.24.0/dsh-awesome-hud-0.24.0.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -303,7 +304,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.23.3
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.24.0
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -327,6 +328,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 | 数据作用域 | 「便笺」「待办」按工作区目录共享；无 `cwd` 的会话降级为会话级隔离；折叠与开合记忆按会话保存 |
 | 子代理会话 | 使用官方 `subagentchat` 资源在右侧栏打开；旧版没有该接口时给出失败提示，不替换主会话 |
 | 计划清单数据源 | 会话日志里的 `exit_plan_mode`（`tool/call` / `tool/result` / `plan/mode`）；上游审批语义变化时需复查状态推导 |
+| 官方会话面板 | 与 HUD 面板互斥，二者不会同时打开（打开 HUD 时通过官方开关关闭官方，官方打开时 HUD 自动关闭）；判定基于 DSH `0.3.0-rc.1` 的 `data-session-panel` 渲染标记，上游改版时退化为两者并存、不报错 |
 | 关联插件 | [dsh-account-usage](https://github.com/Ycet/dsh-account-usage)、[dsh-codex-subscription](https://github.com/WSL043/dsh-codex-subscription)、[dsh-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar)（`0.32.0` 起协同） |
 
 桌面端兼容性验收记录见 [docs/desktop-compatibility-0.14.7.md](docs/desktop-compatibility-0.14.7.md)。
@@ -384,12 +386,14 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.23.3）
+## ⬆️ 升级说明（v0.11.x → v0.24.0）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
 
-**v0.23.3：插件模块待更新提示与便笺输入补全**：① 有插件待更新时，插件模块标题右侧的计数标签自动由灰色变为黄色，没有待更新插件时保持灰色，无需设置；② 未开启「通过弹窗展示插件列表」时，待更新插件紧跟本插件（dsh-awesome-hud）之后优先展示，其余插件保持插件管理页顺序，更新完成后回到原来的展示位置；开启弹窗展示时保持原有展示方式；③ 便笺输入框新增 `@` 文件、文件夹与会话引用菜单和 `/` 技能菜单，在行首或空格后触发，插入结果是普通文字。基线：1004 tests / 1001 pass / 0 fail / 3 skipped。
+**v0.24.0：HUD 面板与官方会话面板互斥**：① 双向互斥：打开 HUD 面板时若官方「会话面板」正打开，先点击官方自己的开关按钮把它关闭再打开 HUD；官方「会话面板」打开时 HUD 面板连同开合记忆一起关闭，两者不会同时出现；② 判定以当前渲染出的官方面板为准（`[data-session-panel]`，停靠与浮层都算打开），不读写官方记忆键，也不隐藏官方面板；点官方开关时先同步松开 HUD 的页尾预留，官方按停靠形态打开，不再退化成浮层；若官方经其它路径仍以浮层打开，HUD 面板壳继续以不可见状态托住布局推挤，避免宿主把刚打开的浮层自动收起；③ 找不到官方开关按钮时退化为 Esc 关闭浮层，再不行则两者并存、不报错；使用说明页「HUD 面板」一节与更新日志页同步。基线：1017 tests / 1014 pass / 0 fail / 3 skipped。
+
+**v0.23.3：插件模块待更新提示与便笺输入补全**：① 有插件待更新时，插件模块标题右侧的计数标签自动由灰色变为黄色，没有待更新插件时保持灰色，无需设置；② 未开启「通过弹窗展示插件列表」时，待更新插件紧跟本插件（dsh-awesome-hud）之后优先展示，其余插件保持插件管理页顺序，更新完成后回到原来的展示位置；开启弹窗展示时保持原有展示方式；③ 便笺输入框新增 `@` 文件、文件夹与会话引用菜单和 `/` 技能菜单，在行首或空格后触发，插入结果是普通文字。基线：1006 tests / 1003 pass / 0 fail / 3 skipped。
 
 **v0.23.2：子代理失败状态与会话状态**：① 子代理任务失败时，状态标签显示为红色「失败」（此前只区分执行中与已完成）；② 历史会话中已失败的子代理任务同样显示失败标签，无需重跑；③ 会话异常结束（error）时，会话模块的状态标签显示红色「失败」，运行中、待审批、待回答、等待子任务等状态优先展示；④ 重命名会话时隐藏状态标签，输入框占满整行。基线：990 tests / 987 pass / 0 fail / 3 skipped。
 
