@@ -170,7 +170,8 @@ test("面板顶部跟随真实标题栏，侧位由设置决定（v0.18.2）", (
   assert.match(source, /"data-side": panelSide,/);
   assert.match(source, /"data-style": panelStyle,/);
   assert.match(source, /left: panelSide === "left" \? `\$\{left\}px` : "auto",/);
-  assert.match(source, /right: panelSide === "right" \? `\$\{panelStyle === "sidebar" \? 0 : rightGap\}px` : "auto",/);
+  // v0.24.2：浮层模式下边栏样式也按会话区右缘对齐，避免压住展开的右侧栏。
+  assert.match(source, /right: panelSide === "right" \? `\$\{panelStyle === "sidebar" && overlayMode !== true \? 0 : rightGap\}px` : "auto",/);
   // v0.24.2：右侧锚点来自会话区（[data-phase]）右缘与窗口的差值，右侧栏展开时自动左移。
   assert.match(source, /const frameRect = \(conversationRoot \?\? headerEl\)\?\.getBoundingClientRect\?\.\(\);/);
   assert.match(source, /setRightGap\(Math\.max\(HUD_PANEL_GAP, Math\.round\(window\.innerWidth - frameRect\.right\) \+ HUD_PANEL_GAP\)\);/);
@@ -418,7 +419,7 @@ test("悬浮按钮仅在新建会话页渲染，且与面板共用同一派生�
   assert.match(source, /newSession \? react\.createElement\(HudFloatingButton, null\) : null/);
   // 与面板同一派生可见性：展开记忆 ∩ 右侧栏未展开 ∩ 官方会话面板未打开；互斥期间入口整体不渲染
   assert.match(source, /const \[sidebarOpen, setSidebarOpen\] = react\.useState\(\(\) => getSidebarExpanded\(\)\);/);
-  assert.match(source, /function HudFloatingButton\(\) \{[\s\S]{0,900}subscribeHud\(sync\)/);
+  assert.match(source, /function HudFloatingButton\(\) \{[\s\S]{0,1400}subscribeHud\(sync\)/);
   assert.match(source, /function HudFloatingButton\(\) \{[\s\S]{0,1200}subscribeSidebar\(sync\)/);
   assert.match(source, /if \(sidebarOpen\) return null;/);
   assert.match(source, /function HudFloatingButton\(\) \{[\s\S]{0,2500}onClick: \(\) => toggleHud\(ctx\)/);

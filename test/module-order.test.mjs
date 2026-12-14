@@ -316,7 +316,8 @@ test("HUD 设置弹窗：模块卡片列表、拖动排序、恢复默认均已�
   assert.match(source, /const cancelDrag = \(\) => \{/);
   // 「恢复默认」不提交拖动的半成品，只清理拖动状态。
   // v0.20.0：「恢复默认」同时复位便笺上限，再取消拖动。
-  assert.match(source, /setPanelDraft\(defaultPanelSettings\(\)\);\n\t+setNoteDraft\(defaultNoteSettings\(\)\);\n\t+setGitDraft\(defaultGitSettings\(\)\);\n\t+\/\/ v0\.22\.0：「产物」上限与监控格式同样回到默认。\n\t+setOutputsDraft\(defaultOutputSettings\(\)\);\n\t+\/\/ v0\.21\.2：置顶一并清空（置顶状态属于左栏）。\n\t+setPinnedDraft\(""\);\n\t+pinBaselineRef\.current = null;\n\t+cancelDrag\(\);/);
+  // v0.24.2：右栏的 MCP 与插件设置也一并复位。
+  assert.match(source, /setPanelDraft\(defaultPanelSettings\(\)\);\n\t+setNoteDraft\(defaultNoteSettings\(\)\);\n\t+setGitDraft\(defaultGitSettings\(\)\);\n\t+\/\/ v0\.22\.0：「产物」上限与监控格式同样回到默认。\n\t+setOutputsDraft\(defaultOutputSettings\(\)\);\n\t+\/\/ v0\.24\.2 修复：右栏的「MCP」与「插件」设置此前漏复位，导致按钮亮着却点了没反应。\n\t+setPluginsDraft\(defaultPluginsSettings\(\)\);\n\t+setMcpDraft\(defaultMcpSettings\(\)\);\n\t+\/\/ v0\.21\.2：置顶一并清空（置顶状态属于左栏）。\n\t+setPinnedDraft\(""\);\n\t+pinBaselineRef\.current = null;\n\t+cancelDrag\(\);/);
   assert.match(source, /\.hud-settings-list\[data-settling=true\] \.hud-settings-card\{transition:none\}/);
   assert.match(source, /transition:border-color \.12s var\(--ds-ease-in-out,ease\),background \.12s var\(--ds-ease-in-out,ease\),opacity \.12s var\(--ds-ease-in-out,ease\),transform \.16s var\(--ds-ease-in-out,ease\)/);
 

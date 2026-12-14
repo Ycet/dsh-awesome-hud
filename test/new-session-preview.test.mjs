@@ -165,6 +165,8 @@ test("按 hooks 顺序真实渲染：预览开关切换组件返回 null / 按�
     getPanelSide: () => "right",
     getLeftDrawerOpen: () => false,
     isHudVisible: () => false,
+    // v0.24.2：悬浮入口也读标签页状态（新建会话页无标签条 → 恒为对话）。
+    getChatTabActive: () => true,
     subscribeHud: () => () => {},
     subscribeSidebar: () => () => {},
     watchFloatingHudPosition: () => () => {},

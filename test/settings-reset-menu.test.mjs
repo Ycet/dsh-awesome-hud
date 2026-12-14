@@ -177,6 +177,8 @@ function baseProps(overrides = {}) {
     panel: defaultPanelSettings(),
     note: { maxCount: 5, popupEdit: false },
     plugins: defaultPluginsSettings(),
+    // v0.24.2：MCP 设置同样是右栏草稿，参与「恢复默认」。
+    mcp: defaultMcpSettings(),
     balanceAvailable: true,
     usageAvailability: { deepseek: true, opencode: true, codex: true },
     usageReasons: {},
@@ -262,6 +264,9 @@ test('「恢复所有设置」：左右两栏草稿全部回到默认', () => {
     order: ['git', ...normalizeModuleOrder(null).filter(key => key !== 'git')],
     panel: { style: 'sidebar', side: 'left', newSessionOpen: true, chatOpen: false },
     note: { maxCount: 8, popupEdit: true },
+    // v0.24.2：MCP 与插件设置都改离默认，验证「恢复所有设置」会把它们复位。
+    plugins: { paged: true, popup: true },
+    mcp: { paged: true },
     onConfirm: (...args) => calls.push(args),
   }));
   openMenu(runtime);
@@ -277,6 +282,9 @@ test('「恢复所有设置」：左右两栏草稿全部回到默认', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(noteDraft)), { maxCount: 5, popupEdit: false });
   // v0.21.2：恢复默认一并取消置顶。
   assert.equal(pinnedDraft, '');
+  // v0.24.2：插件与 MCP 设置同样回到默认（此前漏复位，导致按钮亮着却点了没反应）。
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][9])), defaultPluginsSettings(), '插件设置回到默认');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][10])), defaultMcpSettings(), 'MCP 设置回到默认');
 });
 
 test('「恢复 hud 模块启用状态、排序」：只复位左栏，右栏草稿保持', () => {
@@ -315,6 +323,9 @@ test('「恢复 hud 模块功能设置」：只复位右栏，模块开关与排
     pinned: 'context',
     panel: { style: 'sidebar', side: 'right', newSessionOpen: false, chatOpen: true },
     note: { maxCount: 7, popupEdit: true },
+    // v0.24.2：MCP 与插件设置属于右栏范围。
+    plugins: { paged: true, popup: true },
+    mcp: { paged: true },
     onConfirm: (...args) => calls.push(args),
   }));
   openMenu(runtime);
@@ -331,6 +342,9 @@ test('「恢复 hud 模块功能设置」：只复位右栏，模块开关与排
   assert.equal(pinnedDraft, 'context', '置顶属于左栏，右栏复位不影响它');
   assert.equal(panelDraft.style, 'card');
   assert.deepEqual(JSON.parse(JSON.stringify(noteDraft)), { maxCount: 5, popupEdit: false });
+  // v0.24.2：「仅恢复模块功能设置」也必须把插件与 MCP 设置复位。
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][9])), defaultPluginsSettings(), '插件设置回到默认');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][10])), defaultMcpSettings(), 'MCP 设置回到默认');
 });
 
 test('置灰规则：全部默认时按钮置灰；单项按自身范围是否已默认置灰', () => {

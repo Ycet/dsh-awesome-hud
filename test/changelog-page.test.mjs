@@ -308,10 +308,11 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
     ['changelog0212GroupSession', 'changelog0212GroupPanel', 'changelog0212GroupGit', 'changelog0212GroupContext', 'changelog0212GroupPin'],
     'v0.21.2 的五个分组',
   );
+  // v0.24.2 起改用固定五类分组（只写非空分类，顺序固定）：体验优化 / 功能变更 / 问题修复。
   assert.deepEqual(
-    groupTitles('v0.21.1'),
-    ['changelog0211GroupNote', 'changelog0211GroupGit'],
-    'v0.21.1 的两个分组',
+    groupTitles('v0.24.2'),
+    ['changelogGroupExperience', 'changelogGroupChange', 'changelogGroupFix'],
+    'v0.24.2 的三个分类',
   );
   const pattern = /^v\d+\.\d+\.\d+$/;
   for (const version of versions) assert.match(version, pattern);

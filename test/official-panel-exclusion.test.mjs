@@ -29,7 +29,10 @@ test('官方会话面板按渲染标记判定：data-session-panel + 可见性',
 test('HUD 可见性叠加官方会话面板：官方优先，HUD 让位', () => {
   const source = extractFunction('isHudVisible');
   assert.match(source, /officialPanelOpen/);
-  assert.ok(source.indexOf('officialPanelOpen') < source.indexOf('return true'));
+  // v0.24.2：可见性收敛为「浮层 / 停靠」两条返回，官方互斥必须排在任何一条之前。
+  assert.match(source, /if \(officialPanelOpen\) return false;/);
+  assert.ok(source.indexOf('officialPanelOpen') < source.indexOf('return hudOverlayOpen'));
+  assert.ok(source.indexOf('officialPanelOpen') < source.indexOf('return getHudOpen'));
 });
 
 test('官方会话面板开合由 body MutationObserver 驱动，且只观察相关属性', () => {
@@ -103,11 +106,15 @@ test('使用说明与更新日志都有本版条目，双语键齐全', () => {
     'changelog0240OfficialRestore', 'changelog0240OfficialJudge', 'changelog0240OfficialDegrade',
     'changelog0241GroupPanel', 'changelog0241OfficialOrder', 'changelog0241OfficialRetry', 'changelog0241SidebarRestore',
     'changelog0241GroupLook', 'changelog0241SmoothReset', 'changelog0241GroupNote', 'changelog0241NoteAlign', 'changelog0241NoteCompose',
-    'changelog0241HudSwitch', 'changelog0241OfficialPress', 'changelog0241HudRestore', 'changelog0241OfficialYield']) {
+    'changelog0241HudSwitch', 'changelog0241OfficialPress', 'changelog0241HudRestore', 'changelog0241OfficialYield',
+    // v0.24.2：更新日志改用固定五类分组；条目覆盖侧栏交互、恢复默认与对话标签页。
+    'changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupChange', 'changelogGroupFix', 'changelogGroupOther',
+    'changelog0242SidebarUx', 'changelog0242ChatTabOnly', 'changelog0242ResetDefaults',
+    'guidePanelChatTab', 'guidePanelOverlay', 'hudChatOnly']) {
     assert.equal(typeof zh[key], 'string', `zh 缺少 ${key}`);
     assert.equal(typeof en[key], 'string', `en 缺少 ${key}`);
   }
-  assert.equal(entries[0].version, 'v0.24.1');
+  assert.equal(entries[0].version, 'v0.24.2');
   assert.match(entries[0].date, /^\d{4}-\d{2}-\d{2}$/, '版本日期格式由 changelog-date 脚本守护');
   assert.equal(`v${manifest.version}`, entries[0].version);
 });
@@ -179,6 +186,9 @@ const build = ({ hudVisible = true, panelPresent = false, autoOpen = true } = {}
     readOfficialPanelOpen: () => ({ open: state.panelPresent, presentation: state.panelPresent ? 'docked' : null }),
     setOfficialPanelOpen: () => {},
     cancelOfficialOpenCheck: () => {},
+    // v0.24.2：观察器同一批刷新里顺带重算标签页状态；本用例只关心官方面板互斥。
+    readChatTabActive: () => true,
+    setChatTabActive: () => {},
     isHudVisible: () => hudVisible,
     yieldHudToOfficial: () => { state.yields += 1; },
     scheduler: () => {}, // 占位，保持 vm 上下文结构清晰

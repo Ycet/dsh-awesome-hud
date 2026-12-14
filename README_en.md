@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.24.1)](#️-upgrade-notes-v011x--v0241)
+- [⬆️ Upgrade Notes (v0.11.x → v0.24.2)](#️-upgrade-notes-v011x--v0242)
 - [📄 License](#-license)
 
 ---
@@ -226,7 +226,7 @@ Lists the installed third-party plugins (official plugins are excluded). The tit
 
 ## ⚙️ HUD settings and panel behaviour
 
-Click the gear at the top right of the Session module to open the settings dialog. The dialog has three tabs: **“HUD settings”**, **“Usage guide”** and **“Changelog”** (the guide is the built-in manual with a heading and one-line entries per topic; the changelog groups the changes by version, and its version list marks the current version as Current).
+Click the gear at the top right of the Session module to open the settings dialog. The dialog has three tabs: **“HUD settings”**, **“Usage guide”** and **“Changelog”** (the guide is the built-in manual with a heading and one-line entries per topic; the changelog groups the changes by version and, from v0.24.2 on, into New features, Experience, Behavior changes, Bug fixes and Other changes, and its version list marks the current version as Current).
 
 - **Left pane**: tick modules to show or hide them, drag a handle to set the panel order, and a pin on each card pins that module (one at a time);
 - **Right pane**: seven cards — HUD panel general settings (panel style: card or sidebar, card by default; panel side: left or right; the two default open states), Context, Usage, Outputs, Git changes, Notes and Plugins;
@@ -250,7 +250,8 @@ Panel behaviour:
 - **Open state**: saved per session; the blank session page starts collapsed and the default can be changed in settings;
 - **Fold**: a click on a module title folds or unfolds it; the state is saved per session, and a folded context module keeps its usage bar by default;
 - **Pin**: a pinned module stays right below Session, up to 40vh, scrolls inside that zone and keeps its sticky title;
-- **Sidebar**: the panel hides while the right sidebar is open and returns when the sidebar closes.
+- **Sidebar**: the panel hides while the right sidebar is open. A press on the entry button then opens a floating panel: the sidebar stays open, the body and the composer keep their place, and a click outside the panel or on the button closes it. Once the sidebar closes, the panel returns to the open state it had before the sidebar opened.
+- **Chat tab**: the panel shows only on the Chat tab of a chat page. Switching to the Trajectory, Context, Fleet or any other tab hides the panel and greys out the top-right entry button, which then ignores clicks and explains the reason on hover. Switching back to Chat restores the previous state.
 - **Official panel**: the HUD panel and the official session panel never stay open at the same time. Opening the HUD first clicks the official panel's own toggle to close it (the plugin never reads or writes the official saved state); while the official panel is open the HUD panel closes automatically and later returns by its saved open state. On narrow windows (conversation area < 1040px) the HUD hides automatically; opening it shows an opaque overlay that does not reflow content and closes on an outside click.
 
 ---
@@ -261,7 +262,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.24.1
+dsh plugin --profile web add dsh-awesome-hud@0.24.2
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -273,7 +274,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.24.1
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.24.1"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.24.2"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -291,7 +292,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.24.1/dsh-awesome-hud-0.24.1.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.24.2/dsh-awesome-hud-0.24.2.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -304,7 +305,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.24.1
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.24.2
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -360,7 +361,7 @@ npm run changelog:date -- --check
 npm run changelog:date
 ```
 
-`scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`.
+`scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
 Current baseline: **990 tests / 987 passed / 0 failed / 3 skipped**.
 
@@ -386,10 +387,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.24.1)
+## ⬆️ Upgrade Notes (v0.11.x → v0.24.2)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.24.2: Restore defaults is complete, the panel shows only on the Chat tab, and an open right sidebar opens it as an overlay.** (1) Restore defaults used to skip the MCP and Plugins settings in the right pane: the default check already counted them, so the button stayed active while the reset changed nothing visible. Both "Restore all settings" and "Restore module settings only" now also reset MCP paging, Plugins paging and the Plugins dialog display, and the change takes effect as soon as the settings are saved. (2) The panel now shows only on the Chat tab of a session page: switching to Trajectory, Context, Fleet or any other tab hides the panel and greys out the top-right HUD entry with a native disabled state, so a click does nothing and hovering explains "Available only on the Chat tab"; switching back to Chat restores the previous state and the tab switch never rewrites the saved open state. The check is derived from the official tab strip markers, and a page without a tab strip, such as a single-view page, the blank session page or an older host, counts as the Chat tab so the HUD stays usable. (3) With the right sidebar open, a press on the HUD entry now opens the panel as an overlay: the open sidebar used to push the conversation area below the narrow-window threshold, where a press flipped an internal overlay flag that the "hide while the sidebar is open" rule then suppressed, so a press appeared to do nothing. Both the narrow window and the open right sidebar now take the overlay path: the sidebar stays open, the transcript and composer keep their place, and a click outside the panel, including on the sidebar, or a second press closes it. The overlay never writes the saved docked open state, so after the sidebar closes the panel shows or hides exactly as it did before the sidebar opened, which matches v0.24.1. A sidebar-style panel in overlay mode now sits at the conversation-area right edge instead of the window right edge, so it no longer covers the sidebar. The floating entry on the blank session page stays hidden while the sidebar is open, as before. (4) The changelog writing rules change from v0.24.2 on: each version groups its items into New features, Experience, Behavior changes, Bug fixes and Other changes, in that fixed order and with empty categories left out, and every item states what changed and who it affects in up to two sentences, with at most 40 Chinese characters or 30 English words per sentence instead of the old one-line summary. Older versions stay as they are. The in-app guide and the changelog page match this. Baseline: 1059 tests / 1056 passed / 0 failed / 3 skipped.
 
 **v0.24.1: the HUD panel and the official session panel are mutually exclusive, and layout deferral now uses the host reserve.** (1) Two-way exclusion: opening the HUD panel while the official panel is open first clicks the official panel's own toggle, then waits for the observer to confirm the close before opening the HUD; while the official panel is open, the HUD panel only hides without touching its saved open state and comes back once the official panel closes, so both never show at once. (2) Detection uses the rendered official panel (the `[data-session-panel]` marker, docked and overlay forms); the plugin never reads or writes the official saved state or hides the official panel. The official toggle does not open the panel: with no docking room it opens an overlay, with room it flips the docking preference, and an overlay closes as soon as the dock probe reports room. The left-side HUD pushes the transcript with `margin-left`, so at press time the probe reports no room, the official panel can only open as an overlay, and the host collapses that overlay once the HUD yields and the transcript widens; that reads as "the HUD closed and the official panel never opened". A press therefore stops before the official toggle, frees 348px of docking space, polls the official dock probe until it reports room (at most 200ms), and only then dispatches the click, so the panel opens docked instead of covering the transcript and the HUD yields afterwards. If the panel still does not render, a press therefore stops before the official toggle, closes the HUD at once and releases its layout push, and only after the exit animation ends and the layout settles (260ms) dispatches that click to the official toggle. If the official panel has already docked itself in the meantime the plugin does not click at all, so it never flips an open panel shut, and it presses once more only if the panel never appeared (at most two presses per click). The HUD toggle retries when it cannot close the official panel, so neither toggle becomes a dead key. DSH 0.3.0 moved the desktop-app APIs from `remote.session` to `remote.desktopFiles` (`canOpen` / `applications` / `open`), which left the Git menu on its generic label and removed the outputs entries entirely; the plugin now calls a compatibility layer that prefers the new API and falls back to the old one, resolving the service by its dotted name (`remote.desktopFiles`), deriving a missing absolute path from the session directory and the relative path, and probing the capability up to ten times while the host service registers; Git shows the associated application icon and name and the outputs hover bar and context menu offer the same action again. The outputs context menu no longer offers "Stop showing this file"; the hover trash button still hides an entry. An open reading must hold for 120ms before the plugin accepts it, and that confirmation window is never reset by the dozens of DOM changes a streaming transcript produces each second, so a one-frame misreading such as the right sidebar sliding in never triggers a yield. The plugin and the HUD right-side reserve share `--dsh-chat-end-reserve` and mark ownership with `data-hud-official-reserve`, so unmounting the HUD never turns that 348px back into an empty band and never takes the official panel's docking room away; the left and right panel sides behave the same way. A yield keeps the HUD hidden for 500ms: releasing the left push makes the layout reflow, and the official probe may briefly report no room, unmounting the panel for a frame, so restoring the HUD at once would let the two push each other out (measured: the official panel opened and then vanished after about 200ms). While the official probe still carries its docking mark (`data-session-panel-reserve`), the HUD stays hidden until the panel docks again, and a user close, which clears that mark, restores the HUD at once. (3) Layout deferral matches the host: the plugin no longer rewrites the transcript margin or `--dsh-chat-content-width`; it only declares `--dsh-chat-end-reserve` on `[data-conversation-content]` (348px for the card style, 340px for the sidebar style, including a 40px breathing gap) and lets the host move the transcript and composer. Opening and closing use the official 160ms curve; closing the HUD now resets the transcript and composer smoothly in sync with the panel exit instead of snapping back. (4) If the official toggle is missing, closing falls back to Escape, and both panels coexisting without errors is the last resort. (5) On narrow windows (conversation area < 1040px) the HUD hides automatically; opening it shows an opaque overlay that covers the content without reflowing the transcript or composer, and clicking outside closes it; the sidebar style follows the same rules. (6) The HUD restores itself once the right sidebar collapses: the sidebar state comes from the official service (falling back to a DOM sample when that service is absent) plus one settle re-read after the 160ms slide. The narrow-window check additionally waits for a 260ms confirmation before it accepts a wide-to-narrow change, so the transient width of a sidebar slide (888 / 608px in practice) no longer counts as a narrow window, and every sidebar state change plus a 350ms re-check recomputes the check instead of relying on the conversation-area size observer alone; both the session page and the new-session page are covered. (7) The note editor lines up: the textarea is block level, so its wrapper is no longer stretched by the inline baseline gap (about 5px) and the highlight mirror and focus ring share one box with the visible editing area in both the dialog and the inline view; while an input method composes, the textarea shows the text itself, so composing text is no longer invisible under a floating underline. The settings footer no longer prints a version or build tag, so Restore defaults returns to the left button slot. The in-app guide and changelog page match this. Baseline: 1041 tests / 1038 passed / 0 failed / 3 skipped.
 

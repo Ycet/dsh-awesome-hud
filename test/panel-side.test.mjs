@@ -166,10 +166,14 @@ test('左侧抽屉（窄窗口遮罩）只在面板位于左侧时驱逐面板',
     let hudYieldHold = false;
     let hudNarrow = false;
     let hudOverlayOpen = false;
+    // v0.24.2：派生可见性先受「只在对话标签页」限制；本用例只关心侧位与互斥，保持对话页。
+    let chatTabActive = true;
     let open = true;
     let side = 'right';
     function getHudOpen() { return open; }
     function getPanelSide() { return side; }
+    // v0.24.2：浮层资格（窄窗或侧栏展开）。本用例只验证侧位与互斥，按真实定义引入。
+    function hudOverlayEligible() { return hudNarrow || sidebarExpanded; }
     ${extractFunction('isHudVisible')}
     this.api = {
       setSide(value) { side = value; },
@@ -212,15 +216,17 @@ test('左侧抽屉（窄窗口遮罩）只在面板位于左侧时驱逐面板',
   api.setOpen(false);
   assert.equal(api.visible(), false);
 
-  // v0.24.2：窄窗口默认隐藏；手动打开走临时浮层；浮层仍遵守侧栏互斥；恢复宽屏按记忆展示。
+  // v0.24.2：窄窗口默认隐藏；手动打开走临时浮层；侧栏展开时浮层照常展示（不再被侧栏互斥挡掉）；
+  // 恢复宽屏按记忆展示。
   api.setOpen(true);
   api.setNarrow(true);
   assert.equal(api.visible(), false, '窄窗口自动隐藏');
   api.setOverlay(true);
   assert.equal(api.visible(), true, '窄窗口手动打开临时浮层');
   api.setSidebar(true);
-  assert.equal(api.visible(), false, '临时浮层仍遵守右侧栏互斥');
+  assert.equal(api.visible(), true, '侧栏展开时浮层照常展示，不再被右侧栏互斥挡掉');
   api.setSidebar(false);
+  assert.equal(api.visible(), true, '仍在窄窗浮层态：浮层保持');
   api.setNarrow(false);
   assert.equal(api.visible(), true, '恢复宽屏后按展开记忆展示');
 });
