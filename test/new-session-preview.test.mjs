@@ -177,6 +177,8 @@ test("按 hooks 顺序真实渲染：预览开关切换组件返回 null / 按�
     fullscreenPreviewOpen: () => false,
     HUD_FLOAT_RIGHT: 72,
     Icon: "Icon",
+    // v0.24.3：入口按钮外包官方 Tooltip；沙箱里直接返回锚点，便于继续断言按钮本身。
+    HudTooltip: props => props.children,
     t: key => key,
     toggleHud: () => {},
     ctx: {},

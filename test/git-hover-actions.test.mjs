@@ -29,7 +29,7 @@ test("操作区自身获得焦点时仍然可见，键盘用户不会丢按钮",
 });
 
 test("默认隐藏与触屏兜底保持不变", () => {
-  assert.match(source, /\.hud-git-file-actions\{position:absolute;top:0;bottom:0;right:3px;z-index:1;display:flex;align-items:center;gap:2px;padding-left:18px;background:linear-gradient\(90deg,transparent 0,var\(--hud-surface-bg\) 18px\);opacity:0;visibility:hidden/);
+  assert.match(source, /\.hud-git-file-actions\{position:absolute;top:0;bottom:0;right:0;z-index:1;display:flex;align-items:center;gap:2px;padding-left:18px;background:linear-gradient\(90deg,transparent 0,var\(--hud-surface-bg\) 18px\);opacity:0;visibility:hidden/);
   assert.match(source, /@media\(hover:none\)\{\.hud-git-file-actions\{opacity:1;visibility:visible\}\}/);
 });
 

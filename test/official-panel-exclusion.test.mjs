@@ -110,11 +110,16 @@ test('使用说明与更新日志都有本版条目，双语键齐全', () => {
     // v0.24.2：更新日志改用固定五类分组；条目覆盖侧栏交互、恢复默认与对话标签页。
     'changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupChange', 'changelogGroupFix', 'changelogGroupOther',
     'changelog0242SidebarUx', 'changelog0242ChatTabOnly', 'changelog0242ResetDefaults',
+    // v0.24.3：「···」入口、官方悬停框与官方气泡。
+    'changelog0243DotsSession', 'changelog0243DotsRows', 'changelog0243HoverCards',
+    'changelog0243HoverCardRows', 'changelog0243Tooltip',
+    'moreActions', 'hudShowPanel', 'hudHidePanel', 'hoverCreatedAt', 'hoverTimeAgo',
+    'timeNow', 'timeMinutes', 'timeHours', 'timeDays', 'timeMonths', 'timeYears', 'dateYmd',
     'guidePanelChatTab', 'guidePanelOverlay', 'hudChatOnly']) {
     assert.equal(typeof zh[key], 'string', `zh 缺少 ${key}`);
     assert.equal(typeof en[key], 'string', `en 缺少 ${key}`);
   }
-  assert.equal(entries[0].version, 'v0.24.2');
+  assert.equal(entries[0].version, 'v0.25.0');
   assert.match(entries[0].date, /^\d{4}-\d{2}-\d{2}$/, '版本日期格式由 changelog-date 脚本守护');
   assert.equal(`v${manifest.version}`, entries[0].version);
 });

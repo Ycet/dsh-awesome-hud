@@ -84,5 +84,5 @@ test('旧 .hud-switch 样式已删除，面板只保留 .hud-official-switch 一
   assert.match(css, /\.hud-official-switch\{/);
   assert.match(css, /\.hud-official-switch-thumb\{/);
   assert.equal(clientSource.includes('"hud-switch"'), false);
-  assert.match(clientSource, /checked: server\.enabled === true/);
+  assert.match(clientSource, /checked: row\.enabled === true/);
 });

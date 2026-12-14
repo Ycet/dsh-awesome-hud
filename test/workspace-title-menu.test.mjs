@@ -69,8 +69,18 @@ test('工作区标题是按钮：hover 灰底、点击与右键都能打开菜�
   assert.equal(typeof button.props.onClick, 'function');
   assert.equal(typeof button.props.onContextMenu, 'function');
   assert.equal(button.props['aria-haspopup'], 'menu');
-  // 标题仍带完整文本，省略号由 CSS 负责
-  assert.equal(button.props.title, 'Session');
+  // v0.24.3：名称改用官方悬停框展示完整信息，不再挂原生 title（否则两个提示会叠在一起）。
+  assert.equal(button.props.title, undefined);
+  assert.equal(button.props.text ?? button.children[0], 'Session', '标题文本仍完整渲染，省略号由 CSS 负责');
+  // v0.24.3：名称行里还有一个「···」更多按钮，与右键菜单同一入口。
+  const more = tree.find((node) => node.props?.className === 'hud-more-btn');
+  assert.ok(more, '名称行渲染「···」按钮');
+  assert.equal(more.props['data-hud-more'], 'workspace');
+  assert.equal(more.props['aria-haspopup'], 'menu');
+  assert.equal(typeof more.props.onClick, 'function');
+  // 名称行与悬停框外层都在（`.hud-name-hover` 承担 flex 尺寸，官方 HoverCard 自己再包一层）。
+  assert.ok(tree.some((node) => node.props?.className === 'hud-name-row'), '名称与「···」同排');
+  assert.ok(tree.some((node) => node.props?.className === 'hud-name-hover'), '整行外包悬停框容器');
 });
 
 test('工作区标题不再渲染铅笔/确认类按钮，编辑态只有输入框', () => {
@@ -169,7 +179,10 @@ test('菜单锚点优先鼠标位置，键盘触发退回元素左下角', () =>
 test('工作区标题样式：hover 灰底、编辑输入框与置顶图钉都在样式表里', () => {
   const client = workspaceClient();
   const css = client.styles.join('');
-  assert.match(css, /\.hud-workspace-name:hover:not\(:disabled\)\{background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 8%,transparent\)\}/);
+  // v0.24.3：hover 灰底改由整行（名称 + 「···」）承担，名称按钮自身不再画胶囊。
+  assert.match(css, /\.hud-name-row:hover\{background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 8%,transparent\)\}/);
+  assert.match(css, /\.hud-workspace-name:hover:not\(:disabled\)\{background:0 0\}/);
+  assert.match(css, /\.hud-name-row\{display:flex;align-items:center;gap:2px;min-width:0;width:100%/);
   assert.match(css, /\.hud-workspace-edit\{/);
   assert.match(css, /\.hud-pin-mark\{/);
   // 旧的「会话行里的确认按钮」样式必须移除

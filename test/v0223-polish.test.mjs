@@ -117,8 +117,12 @@ test("Git 悬浮操作栏：文件与文件夹最左都是 @ 按钮，无输入�
   assert.equal(listActions.buttons[0].props["aria-label"], "chatAddToChat", "最左是 @");
   assert.equal(listActions.buttons[0].props["data-tone"], "info");
   assert.equal(nodes(listActions.buttons[0]).some((node) => node.props?.name === "at"), true);
-  // 其余按钮顺序不变：暂存（+）→ 撤销。
-  assert.deepEqual(listActions.buttons.slice(1).map((node) => node.props["data-tone"]), ["info", "danger"]);
+  // 其余按钮顺序不变：暂存（+）→ 撤销 → 最右「···」（v0.24.3，无 tone）。
+  assert.deepEqual(listActions.buttons.slice(1).map((node) => node.props["data-tone"]), ["info", "danger", undefined]);
+  const listMore = listActions.buttons.at(-1);
+  assert.equal(listMore.props["data-hud-more"], "git", "最右是「···」更多按钮");
+  assert.equal(listMore.props["aria-haspopup"], "menu");
+  assert.equal(typeof listMore.props.onClick, "function");
   // 无聊天输入框：@ 置灰并给出原因。
   const noTargetTree = renderGit(client, gitSnapshot(files), { sendSessionId: "" });
   const noTargetActions = actionButtons(noTargetTree);

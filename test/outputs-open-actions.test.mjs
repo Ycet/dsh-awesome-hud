@@ -80,6 +80,10 @@ function loadOutputsModule(dict, extra = {}) {
         : t("workspaceMenuRevealFolder"),
     // v0.22.3：产物行悬浮操作栏使用图标组件。
     Icon: (props) => ({ type: "Icon", props, children: [] }),
+    // v0.24.3：「···」更多按钮的图标（沙箱里给一个可断言的占位组件）。
+    moreIcon: (size) => ({ type: "MoreIcon", props: { size }, children: [] }),
+    // v0.24.3：菜单锚点常量（「···」按钮兜底用）。
+    HUD_MENU_MARGIN: 8,
     MenuIcon: (props) => ({ type: "MenuIcon", props, children: [] }),
     resolveComposerTarget: async () => null,
     copyWithToast: async () => false,

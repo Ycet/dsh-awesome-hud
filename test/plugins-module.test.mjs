@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
-import { clientSource as source, extractFunction, hudClient } from "./helpers/client-harness.mjs";
+import { clientSource as source, extractConst, extractFunction, hudClient } from "./helpers/client-harness.mjs";
 
 const { zh } = hudClient().dictionaries[0];
 
@@ -73,7 +73,20 @@ function makeWorld(options = {}) {
     },
   });
   vm.runInContext(
-    `${extractFunction("PluginDefaultArtwork")}\nthis.PluginDefaultArtwork = PluginDefaultArtwork;\n${extractFunction("PluginsModule")}\nthis.PluginsModule = PluginsModule;`,
+    [
+      extractConst("PLUGINS_PAGE_SIZE_MIN"),
+      extractConst("PLUGINS_PAGE_SIZE_MAX"),
+      extractConst("PLUGINS_PAGE_SIZE_DEFAULT"),
+      extractConst("MCP_PAGE_SIZE_MIN"),
+      extractConst("MCP_PAGE_SIZE_MAX"),
+      extractConst("MCP_PAGE_SIZE_DEFAULT"),
+      extractFunction("normalizePluginsPageSize"),
+      extractFunction("normalizeMcpPageSize"),
+      extractFunction("PluginDefaultArtwork"),
+      "this.PluginDefaultArtwork = PluginDefaultArtwork;",
+      extractFunction("PluginsModule"),
+      "this.PluginsModule = PluginsModule;",
+    ].join("\n"),
     context,
   );
   // 每次「渲染」都从第 0 个槽位重新开始，避免重复渲染时槽位错位。
@@ -92,6 +105,8 @@ const baseProps = (world, rows) => ({
   enabled: rows.filter((row) => row.enabled).length,
   total: rows.length,
   fold: false,
+  // 本轮：每页最大展示插件数（设置里可改，默认 5）。
+  pageSize: 5,
   onState: (body) => world.calls.state.push(body),
   onMutate: () => {},
   onFoldChange: (value) => world.calls.fold.push(value),
@@ -244,40 +259,40 @@ test("插件模块：分页开启且插件数不足一页时，页码固定 1/1 
   assert.equal(byClass(tree, "hud-plugin-row").length, 2);
 });
 
-// v0.23.3：插件模块「弹窗展示插件列表」——模块内只列待更新插件。
-test("插件模块：弹窗模式只列待更新插件，且忽略分页设置", () => {
+test("插件模块：翻页按钮上方渲染「查看全部插件」，点击打开全量弹窗", () => {
   const world = makeWorld();
-  const tree = world.render({ ...baseProps(world, [selfRow, otherRow]), popup: true, paged: true });
-  assert.equal(byClass(tree, "hud-plugin-row").length, 1, "只保留待更新的那一个插件");
-  assert.equal(byClass(tree, "hud-plugin-row")[0].props.children, undefined);
-  assert.equal(byClass(tree, "hud-plugin-pager").length, 0, "弹窗模式不再分页");
-  assert.ok(nodes(tree).some((node) => node.props?.className === "hud-plugin-popup-entry"), "有查看全部插件的入口");
-});
-
-test("插件模块：全部插件已是最新时显示空态文案与居中按钮", () => {
-  const world = makeWorld();
-  const rows = [{ ...selfRow }, { ...otherRow, pendingVersion: null }];
-  const tree = world.render({ ...baseProps(world, rows), popup: true });
-  assert.equal(byClass(tree, "hud-plugin-row").length, 0);
-  const text = nodes(tree).find((node) => node.props?.className === "hud-plugin-popup-entry");
-  assert.ok(text, "空态与入口都在");
-  assert.ok(nodes(tree).some((node) => node.children.length === 1 && String(node.children[0]).includes(zh.pluginsAllUpToDate)), "显示「所有插件已是最新」");
-});
-
-test("插件模块：点击入口打开全量弹窗，正文可滚动且宽度收窄", () => {
-  const world = makeWorld();
-  const props = { ...baseProps(world, [selfRow, otherRow]), popup: true };
+  const props = { ...baseProps(world, [selfRow, otherRow]), paged: true };
   let tree = world.render(props);
-  const entry = nodes(tree).find((node) => node.props?.className === "hud-plugin-popup-btn");
-  assert.ok(entry, "入口按钮存在");
+  const body = byClass(tree, "hud-module-body")[0];
+  const classes = (body.children ?? []).map((child) => child?.props?.className);
+  const entryIndex = classes.indexOf("hud-list-more hud-list-more-center");
+  const pagerIndex = classes.indexOf("hud-plugin-pager");
+  assert.ok(entryIndex >= 0, "分页开启时有「查看全部插件」入口");
+  assert.ok(pagerIndex > entryIndex, "入口排在翻页按钮上方");
+  const entry = body.children[entryIndex];
+  assert.equal(entry.children[0], zh.pluginsViewAll, "入口文案为「查看全部插件」");
   entry.props.onClick({ stopPropagation: () => {} });
   tree = world.render(props);
   const card = nodes(tree).find((node) => String(node.props?.className ?? "").includes("hud-plugin-popup-card"));
   assert.ok(card, "弹窗卡片带专用宽度类");
-  const body = nodes(tree).find((node) => String(node.props?.className ?? "").includes("hud-plugin-popup-body"));
-  assert.ok(body, "弹窗正文带滚动类");
-  const bodyRows = nodes(body).filter((node) => node.props?.className === "hud-plugin-row");
+  const popupBody = nodes(tree).find((node) => String(node.props?.className ?? "").includes("hud-plugin-popup-body"));
+  assert.ok(popupBody, "弹窗正文带滚动类");
+  const bodyRows = nodes(popupBody).filter((node) => node.props?.className === "hud-plugin-row");
   assert.equal(bodyRows.length, 2, "弹窗里展示全部已安装插件");
+});
+
+test("插件模块：每页数量按「每页最大展示插件数」生效", () => {
+  const world = makeWorld();
+  const rows = [selfRow, ...Array.from({ length: 6 }, (_, index) => ({ ...otherRow, name: `plugin-${index}`, title: `Plugin ${index}` }))];
+  const tree = world.render({ ...baseProps(world, rows), paged: true, pageSize: 2 });
+  assert.equal(byClass(tree, "hud-plugin-row").length, 2, "每页只渲染 2 个");
+  assert.equal(byClass(byClass(tree, "hud-plugin-pager")[0], "hud-plugin-page-info")[0].children[0], "1/4", "共 4 页");
+});
+
+test("插件模块：分页关闭时不渲染「查看全部插件」入口", () => {
+  const world = makeWorld();
+  const tree = world.render(baseProps(world, [selfRow, otherRow]));
+  assert.equal(nodes(tree).filter((node) => node.props?.className === "hud-list-more hud-list-more-center").length, 0, "未分页时没有入口");
 });
 
 test("插件模块：待更新插件排在本插件之后，其余保持原顺序", () => {

@@ -76,7 +76,11 @@ test('会话名称是按钮：hover 灰底、点击与右键都能打开菜单',
   assert.equal(typeof button.props.onClick, 'function');
   assert.equal(typeof button.props.onContextMenu, 'function');
   assert.equal(button.props['aria-haspopup'], 'menu');
-  assert.equal(button.props.title, 'Session A');
+  // v0.24.3：改用官方悬停框，原生 title 移除。
+  assert.equal(button.props.title, undefined);
+  const more = tree.find((node) => node.props?.className === 'hud-more-btn');
+  assert.ok(more, '会话名称行渲染「···」按钮');
+  assert.equal(more.props['data-hud-more'], 'session');
   // 未置顶时不渲染图钉
   assert.equal(tree.some((node) => node.props.className === 'hud-pin-mark'), false);
 });

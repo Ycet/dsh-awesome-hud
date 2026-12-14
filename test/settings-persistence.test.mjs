@@ -4,15 +4,39 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { extractFunction } from "./helpers/client-harness.mjs";
 import {
-  normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch,
-  modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, sanitizeNotePatch, sanitizeGitPatch,
-  normalizeNoteSettings, noteSettingsOf, normalizeGitSettings, gitSettingsOf, NOTE_COUNT_DEFAULT,
-  normalizeModuleOrder, defaultModuleOrder,
-  isDefaultSettings, DEFAULT_MODULE_ORDER, defaultContextSettings, normalizeContextSettings,
-  defaultPanelSettings, normalizePanelSettings, defaultUsageDisplay,
-  sanitizePinnedPatch, pinnedOf, normalizePinned,
-  outputSettingsOf, sanitizeOutputPatch, OUTPUT_COUNT_DEFAULT,
-
+  normalizeSettings,
+  sanitizeModulesPatch,
+  sanitizeUsagePatch,
+  sanitizeOrderPatch,
+  sanitizeContextPatch,
+  sanitizePanelPatch,
+  modulesOf,
+  usageDisplayOf,
+  contextSettingsOf,
+  moduleOrderOf,
+  panelSettingsOf,
+  sanitizeNotePatch,
+  sanitizeGitPatch,
+  normalizeNoteSettings,
+  noteSettingsOf,
+  normalizeGitSettings,
+  gitSettingsOf,
+  NOTE_COUNT_DEFAULT,
+  normalizeModuleOrder,
+  defaultModuleOrder,
+  isDefaultSettings,
+  DEFAULT_MODULE_ORDER,
+  defaultContextSettings,
+  normalizeContextSettings,
+  defaultPanelSettings,
+  normalizePanelSettings,
+  defaultUsageDisplay,
+  sanitizePinnedPatch,
+  pinnedOf,
+  normalizePinned,
+  outputSettingsOf,
+  sanitizeOutputPatch,
+  OUTPUT_COUNT_DEFAULT,
   DEFAULT_OUTPUT_EXTENSIONS,
   defaultOutputSettings,
   normalizeOutputMaxCount,
@@ -27,6 +51,14 @@ import {
   normalizePluginsSettings,
   pluginsSettingsOf,
   sanitizePluginsPatch,
+  PLUGINS_PAGE_SIZE_MIN,
+  PLUGINS_PAGE_SIZE_MAX,
+  PLUGINS_PAGE_SIZE_DEFAULT,
+  MCP_PAGE_SIZE_MIN,
+  MCP_PAGE_SIZE_MAX,
+  MCP_PAGE_SIZE_DEFAULT,
+  normalizePluginsPageSize,
+  normalizeMcpPageSize,
 } from "../lib/settings.js";
 
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
@@ -109,8 +141,16 @@ function loadUseHudModules(options = {}) {
     normalizePluginsSettings,
     defaultMcpSettings,
     normalizeMcpSettings,
-    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true),
-    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
+    PLUGINS_PAGE_SIZE_MIN,
+    PLUGINS_PAGE_SIZE_MAX,
+    PLUGINS_PAGE_SIZE_DEFAULT,
+    MCP_PAGE_SIZE_MIN,
+    MCP_PAGE_SIZE_MAX,
+    MCP_PAGE_SIZE_DEFAULT,
+    normalizePluginsPageSize,
+    normalizeMcpPageSize,
+    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true && normalizeMcpPageSize(value.pageSize) === MCP_PAGE_SIZE_DEFAULT),
+    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true && normalizePluginsPageSize(value.pageSize) === PLUGINS_PAGE_SIZE_DEFAULT),
     ensurePanelPrefs: () => Promise.resolve(defaultPanelSettings()),
     applyPanelPrefs: () => {},
     MODULE_KEYS: ["context", "git", "subagents", "tasks", "mcp", "balance", "plans", "note", "todo", "plugins"],
@@ -153,7 +193,7 @@ test("一次确认只发送一个同时包含模块与用量的设置请求", as
       // v0.23.1：插件设置默认（不分页）随同一次请求落盘。
       plugins: defaultPluginsSettings(),
       // v0.23.3：MCP 设置默认（不分页）随同一次请求落盘。
-      mcp: { paged: false },
+      mcp: { paged: false, pageSize: 5 },
     },
   }]);
 });
@@ -184,9 +224,9 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
   // v0.20.0：便笺条数上限同样可读回。
   assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 8, popupEdit: false });
   // v0.23.1：插件设置同样可读回（未设置 → 默认不分页）。
-  assert.deepEqual(JSON.parse(JSON.stringify(restored.plugins)), { paged: false, popup: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.plugins)), { paged: false, pageSize: 5 });
   // v0.23.3：MCP 设置同样可读回（未设置 → 默认不分页）。
-  assert.deepEqual(JSON.parse(JSON.stringify(restored.mcp)), { paged: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.mcp)), { paged: false, pageSize: 5 });
 });
 
 test("profile 运行时设置服务缺失不得伪装为保存成功", async () => {

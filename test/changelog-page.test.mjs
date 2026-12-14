@@ -8,9 +8,14 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  MODULE_KEYS, defaultModules, defaultUsageDisplay, defaultContextSettings, normalizeContextSettings,
-  normalizeModuleOrder, defaultPanelSettings, normalizePanelSettings,
-
+  MODULE_KEYS,
+  defaultModules,
+  defaultUsageDisplay,
+  defaultContextSettings,
+  normalizeContextSettings,
+  normalizeModuleOrder,
+  defaultPanelSettings,
+  normalizePanelSettings,
   DEFAULT_OUTPUT_EXTENSIONS,
   defaultOutputSettings,
   normalizeOutputMaxCount,
@@ -22,6 +27,14 @@ import {
   defaultMcpSettings,
   normalizeMcpSettings,
   mcpSettingsOf,
+  PLUGINS_PAGE_SIZE_MIN,
+  PLUGINS_PAGE_SIZE_MAX,
+  PLUGINS_PAGE_SIZE_DEFAULT,
+  MCP_PAGE_SIZE_MIN,
+  MCP_PAGE_SIZE_MAX,
+  MCP_PAGE_SIZE_DEFAULT,
+  normalizePluginsPageSize,
+  normalizeMcpPageSize,
 } from '../lib/settings.js';
 import { extractFunction, extractConst, hudClient, nodes, clientSource } from './helpers/client-harness.mjs';
 import { assetFileFor } from '../lib/index.js';
@@ -96,8 +109,16 @@ function createRuntime() {
     normalizePluginsSettings,
     defaultMcpSettings,
     normalizeMcpSettings,
-    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true),
-    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
+    PLUGINS_PAGE_SIZE_MIN,
+    PLUGINS_PAGE_SIZE_MAX,
+    PLUGINS_PAGE_SIZE_DEFAULT,
+    MCP_PAGE_SIZE_MIN,
+    MCP_PAGE_SIZE_MAX,
+    MCP_PAGE_SIZE_DEFAULT,
+    normalizePluginsPageSize,
+    normalizeMcpPageSize,
+    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true && normalizeMcpPageSize(value.pageSize) === MCP_PAGE_SIZE_DEFAULT),
+    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true && normalizePluginsPageSize(value.pageSize) === PLUGINS_PAGE_SIZE_DEFAULT),
     normalizeNoteSettings: raw => ({ maxCount: raw?.maxCount === undefined ? 5 : Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))), popupEdit: raw?.popupEdit === true }),
     noteCountViolations: () => [],
     toast: () => {},
@@ -298,16 +319,29 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
     ['changelog0214GroupMcp', 'changelog0214GroupGit', 'changelog0214GroupOutputs'],
     'v0.21.4 的三个分组',
   );
+  // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
+  assert.equal(entries.some((entry) => entry.version === 'v0.21.3'), false, '超出 20 条的旧版本不再保留');
+  assert.equal(entries.some((entry) => entry.version === 'v0.21.2'), false, '超出 20 条的旧版本不再保留');
+  // v0.25.0：合并原 v0.24.3 的条目与本次 MCP 连接器改动，固定五类分组按顺序只列非空分类。
   assert.deepEqual(
-    groupTitles('v0.21.3'),
-    ['changelog0213GroupOutputs', 'changelog0213GroupBranch', 'changelog0213GroupChangelog'],
-    'v0.21.3 的三个分组',
+    groupTitles('v0.25.0'),
+    ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupChange', 'changelogGroupFix'],
+    'v0.25.0 的四个分类',
   );
-  assert.deepEqual(
-    groupTitles('v0.21.2'),
-    ['changelog0212GroupSession', 'changelog0212GroupPanel', 'changelog0212GroupGit', 'changelog0212GroupContext', 'changelog0212GroupPin'],
-    'v0.21.2 的五个分组',
-  );
+  assert.equal(entries.some((entry) => entry.version === 'v0.24.3'), false, 'v0.24.3 的内容已并入 v0.25.0');
+  // 原 v0.24.3 的条目仍保留在 v0.25.0 的对应分组里。
+  const v0250 = entries.find((entry) => entry.version === 'v0.25.0');
+  const itemsOf0250 = (groupTitle) => v0250.groups.find((group) => group.title === groupTitle)?.items ?? [];
+  for (const key of ['changelog0243DotsSession', 'changelog0243DotsRows', 'changelog0243PageSize', 'changelog0243ViewAll', 'changelog0250Connectors', 'changelog0250Gear']) {
+    assert.ok(itemsOf0250('changelogGroupFeature').includes(key), `新增功能应包含 ${key}`);
+  }
+  for (const key of ['changelog0243HoverCards', 'changelog0243HoverCardRows', 'changelog0243Tooltip', 'changelog0250RowStyle']) {
+    assert.ok(itemsOf0250('changelogGroupExperience').includes(key), `体验优化应包含 ${key}`);
+  }
+  assert.deepEqual(Array.from(itemsOf0250('changelogGroupChange')), ['changelog0243NoPopup']);
+  for (const key of ['changelog0243NoteSpace', 'changelog0243Compacting', 'changelog0250ManagerRows']) {
+    assert.ok(itemsOf0250('changelogGroupFix').includes(key), `问题修复应包含 ${key}`);
+  }
   // v0.24.2 起改用固定五类分组（只写非空分类，顺序固定）：体验优化 / 功能变更 / 问题修复。
   assert.deepEqual(
     groupTitles('v0.24.2'),
@@ -332,8 +366,15 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
       assert.ok(group.items.length >= 1, `${entry.version}/${group.title} 至少要一条要点`);
     }
   }
+  // v0.24.3 起分类标题是跨版本复用的共享键（同一分类可在多个版本出现），
+  // 因此只要求要点键与旧版的版本专属分组键唯一。
+  const SHARED_GROUP_TITLES = new Set([
+    'changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupChange',
+    'changelogGroupFix', 'changelogGroupOther',
+  ]);
   const seen = new Set();
   for (const key of allKeys) {
+    if (SHARED_GROUP_TITLES.has(key)) continue;
     assert.equal(seen.has(key), false, `键不能重复：${key}`);
     seen.add(key);
   }

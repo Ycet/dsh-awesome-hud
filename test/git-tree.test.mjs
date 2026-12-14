@@ -87,7 +87,7 @@ test("Git 模块接线：gitView、悬浮操作、文件夹批量、右键图标
 
 test("Git 悬浮操作蒙层与文件树样式", () => {
   assert.match(source, /\.hud-git-file-row\{position:relative;min-width:0\}/);
-  assert.match(source, /\.hud-git-file-actions\{position:absolute;top:0;bottom:0;right:3px;z-index:1;display:flex;align-items:center;gap:2px;padding-left:18px;background:linear-gradient\(90deg,transparent 0,var\(--hud-surface-bg\) 18px\)/);
+  assert.match(source, /\.hud-git-file-actions\{position:absolute;top:0;bottom:0;right:0;z-index:1;display:flex;align-items:center;gap:2px;padding-left:18px;background:linear-gradient\(90deg,transparent 0,var\(--hud-surface-bg\) 18px\)/);
   // v0.21.2：改为 hover + 键盘可见焦点（鼠标点击后按钮不再黏住）。
   assert.match(source, /\.hud-git-file-row:hover \.hud-git-file-actions,\.hud-git-dir-row:hover \.hud-git-file-actions,\.hud-git-file-row:has\(:focus-visible\) \.hud-git-file-actions,\.hud-git-dir-row:has\(:focus-visible\) \.hud-git-file-actions,\.hud-git-file-actions:focus-within\{opacity:1;visibility:visible\}/);
   assert.doesNotMatch(source, /:focus-within \.hud-git-file-actions/);

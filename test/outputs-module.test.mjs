@@ -295,6 +295,10 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
         : t("workspaceMenuRevealFolder"),
     // v0.22.3：产物行悬浮操作栏使用图标组件。
     Icon: (props) => ({ type: "Icon", props, children: [] }),
+    // v0.24.3：「···」更多按钮的图标（沙箱里给一个可断言的占位组件）。
+    moreIcon: (size) => ({ type: "MoreIcon", props: { size }, children: [] }),
+    // v0.24.3：菜单锚点常量（「···」按钮兜底用）。
+    HUD_MENU_MARGIN: 8,
     MenuIcon: (props) => ({ type: "MenuIcon", props, children: [] }),
     resolveComposerTarget: async () => null,
     copyWithToast: async () => false,
@@ -375,10 +379,14 @@ test("组件：计数、文件名与目录、截断提示；无产物时整个�
   const bars = walk(tree).filter((node) => node.props?.className === "hud-output-actions");
   assert.equal(bars.length, 2, "每行一个悬浮操作栏");
   const barButtons = walk(bars[0]).filter((node) => node.type === "button");
-  assert.equal(barButtons.length, 2, "能力缺失时渲染 @ 与垃圾桶两个按钮");
+  // v0.24.3：操作栏最右新增「···」更多按钮（打开同一右键菜单）。
+  assert.equal(barButtons.length, 3, "能力缺失时渲染 @、垃圾桶与「···」三个按钮");
   assert.equal(barButtons[0].props.disabled, true, "无发送目标时 @ 置灰");
-  assert.equal(barButtons[1].props["aria-label"], zh.outputsRemove, "最右是删除按钮");
+  assert.equal(barButtons[1].props["aria-label"], zh.outputsRemove, "垃圾桶仍在「···」左侧");
   assert.equal(walk(barButtons[1]).some((node) => node.type === "Icon" && node.props.name === "trash-outline"), true);
+  assert.equal(barButtons[2].props["data-hud-more"], "output", "最右是「···」更多按钮");
+  assert.equal(barButtons[2].props["aria-label"], zh.moreActions);
+  assert.equal(walk(barButtons[2]).some((node) => node.type === "MoreIcon"), true, "使用官方省略号图标");
   assert.equal(rows[0].props.className, "hud-output-row");
   // v0.20.0：改用自定义悬停提示（0.5s、跟随鼠标），不再挂原生 title（避免两个提示同时出现）。
   assert.equal(rows[0].props.title, undefined);
@@ -457,7 +465,8 @@ test("v0.22.3：产物行悬浮操作栏——@ 与默认应用打开按钮（�
   const actions = walk(item).find((node) => node.props?.className === "hud-output-actions");
   assert.ok(actions, "渲染悬浮操作栏");
   const buttons = walk(actions).filter((node) => node.type === "button");
-  assert.equal(buttons.length, 3, "能力齐备时渲染 @、默认应用与垃圾桶三个按钮");
+  // v0.24.3：再加一个「···」更多按钮。
+  assert.equal(buttons.length, 4, "能力齐备时渲染 @、默认应用、垃圾桶与「···」四个按钮");
   // @ 在最左（与便笺列表同款信息色），点击只加入聊天、不打开文件。
   assert.equal(buttons[0].props.className, "hud-ic-btn");
   assert.equal(buttons[0].props["data-tone"], "info");
@@ -1050,11 +1059,14 @@ test("v0.23.1：删除只移除目标条目，不覆盖其它入口刚加入的�
     && walk(node).some((child) => child.type === "button" && child.props?.className === "hud-output-row"
       && walk(child).some((text) => text === name)));
   const first = itemOf(runtime.render(props), "a.md");
-  const trash = walk(first).filter((node) => node.type === "button").at(-1);
+  // v0.24.3：操作栏最右多了「···」，垃圾桶按 aria-label 取，不再用「最后一个按钮」。
+  const trash = walk(first).find((node) => node.type === "button" && node.props?.["aria-label"] === zh.outputsRemove);
+  assert.ok(trash, "找到垃圾桶按钮");
   trash.props.onClick({ stopPropagation: () => {} });
   const confirming = itemOf(runtime.render(props), "a.md");
-  const confirmButtons = walk(confirming).filter((node) => node.props?.className === "hud-ic-btn");
-  assert.equal(confirmButtons.length, 2, "确认态只剩取消与确认");
+  const confirmButtons = walk(confirming).filter((node) => node.props?.className === "hud-ic-btn")
+    .filter((node) => node.props?.["data-hud-more"] === undefined);
+  assert.equal(confirmButtons.length, 2, "确认态只剩取消与确认（「···」不计入）");
   confirmButtons[1].props.onClick({ stopPropagation: () => {} });
   // 写回后：a 被移除，组件状态里没有的 c 必须保留（不能整表覆盖）。
   const manualRecord = JSON.parse(runtime.context.localStorage.getItem(manualKey) ?? "{}");

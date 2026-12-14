@@ -5,9 +5,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import {
-  MODULE_KEYS, defaultModules, defaultUsageDisplay, defaultContextSettings, normalizeContextSettings,
-  normalizeModuleOrder, defaultPanelSettings, normalizePanelSettings,
-
+  MODULE_KEYS,
+  defaultModules,
+  defaultUsageDisplay,
+  defaultContextSettings,
+  normalizeContextSettings,
+  normalizeModuleOrder,
+  defaultPanelSettings,
+  normalizePanelSettings,
   DEFAULT_OUTPUT_EXTENSIONS,
   defaultOutputSettings,
   normalizeOutputMaxCount,
@@ -19,6 +24,14 @@ import {
   defaultMcpSettings,
   normalizeMcpSettings,
   mcpSettingsOf,
+  PLUGINS_PAGE_SIZE_MIN,
+  PLUGINS_PAGE_SIZE_MAX,
+  PLUGINS_PAGE_SIZE_DEFAULT,
+  MCP_PAGE_SIZE_MIN,
+  MCP_PAGE_SIZE_MAX,
+  MCP_PAGE_SIZE_DEFAULT,
+  normalizePluginsPageSize,
+  normalizeMcpPageSize,
 } from '../lib/settings.js';
 import { extractFunction, extractConst, hudClient, nodes, clientSource } from './helpers/client-harness.mjs';
 import { assetFileFor } from '../lib/index.js';
@@ -80,8 +93,16 @@ function createRuntime(primitives = null) {
     normalizePluginsSettings,
     defaultMcpSettings,
     normalizeMcpSettings,
-    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true),
-    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
+    PLUGINS_PAGE_SIZE_MIN,
+    PLUGINS_PAGE_SIZE_MAX,
+    PLUGINS_PAGE_SIZE_DEFAULT,
+    MCP_PAGE_SIZE_MIN,
+    MCP_PAGE_SIZE_MAX,
+    MCP_PAGE_SIZE_DEFAULT,
+    normalizePluginsPageSize,
+    normalizeMcpPageSize,
+    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true && normalizeMcpPageSize(value.pageSize) === MCP_PAGE_SIZE_DEFAULT),
+    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true && normalizePluginsPageSize(value.pageSize) === PLUGINS_PAGE_SIZE_DEFAULT),
     normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true }),
     noteCountViolations: () => [],
     toast: () => {},
@@ -317,10 +338,11 @@ test('说明页：13 个模块小节，每节按小标题分组并逐行「名�
       assert.ok(items.length >= 1 && items.length <= 12, `${section.key}/${group.key} 条目数量应克制（1–12 条）`);
       total += items.length;
     }
-    // 整节上限：HUD 面板（8 + 2 + 9，v0.24.0 增加「官方面板互斥」；v0.24.2 增加「对话标签页」与「侧栏浮层」）、
+    // 整节上限：HUD 面板（8 + 2 + 11，v0.24.0 增加「官方面板互斥」；v0.24.2 增加「对话标签页」与「侧栏浮层」；
+    // v0.24.3 增加「更多入口」与「悬停提示」）、
     // Git（7 + 3 + 4）、便笺（9 + 11，v0.22.0 增加「引用到输入框」与「切换便笺」）与计划清单（4 + 4）分多个小标题，允许更多；
     // 其余模块单小节按 12 条克制。
-    const limit = section.key === 'panel' ? 21 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 16 : 12;
+    const limit = section.key === 'panel' ? 23 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 16 : 12;
     assert.ok(total >= 3 && total <= limit, `${section.key} 整节条目总数应为 3–${limit} 条（保持简短）`);
   }
 });
@@ -421,8 +443,8 @@ test('底部栏常驻：未改动时「恢复默认」「保存设置」都置�
   assert.equal(confirmations.length, 1);
   // v0.21.2：追加第 8 个参数（置顶模块键）；v0.22.0 第 9 个（产物）；v0.23.1 第 10 个（插件）；v0.23.3 第 11 个（MCP）。
   assert.equal(confirmations[0].length, 11, '确认时同时提交十一个草稿（含便笺、git 变更、置顶、产物、插件与 MCP 设置）');
-  assert.deepEqual(JSON.parse(JSON.stringify(confirmations[0][9])), { paged: false, popup: false }, '插件设置默认随确认提交');
-  assert.deepEqual(JSON.parse(JSON.stringify(confirmations[0][10])), { paged: false }, 'MCP 设置默认随确认提交');
+  assert.deepEqual(JSON.parse(JSON.stringify(confirmations[0][9])), { paged: false, pageSize: 5 }, '插件设置默认随确认提交');
+  assert.deepEqual(JSON.parse(JSON.stringify(confirmations[0][10])), { paged: false, pageSize: 5 }, 'MCP 设置默认随确认提交');
 });
 
 test('guideActiveKey：首屏 / 阈值边界 / 末尾 / 负滚动位置 / 空大纲', () => {

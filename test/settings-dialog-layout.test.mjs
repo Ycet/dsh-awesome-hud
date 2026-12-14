@@ -3,9 +3,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import {
-  MODULE_KEYS, defaultModules, defaultUsageDisplay, defaultContextSettings, normalizeContextSettings,
-  normalizeModuleOrder, defaultPanelSettings, normalizePanelSettings,
-
+  MODULE_KEYS,
+  defaultModules,
+  defaultUsageDisplay,
+  defaultContextSettings,
+  normalizeContextSettings,
+  normalizeModuleOrder,
+  defaultPanelSettings,
+  normalizePanelSettings,
   DEFAULT_OUTPUT_EXTENSIONS,
   defaultOutputSettings,
   normalizeOutputMaxCount,
@@ -19,6 +24,14 @@ import {
   mcpSettingsOf,
   pluginsSettingsOf,
   sanitizePluginsPatch,
+  PLUGINS_PAGE_SIZE_MIN,
+  PLUGINS_PAGE_SIZE_MAX,
+  PLUGINS_PAGE_SIZE_DEFAULT,
+  MCP_PAGE_SIZE_MIN,
+  MCP_PAGE_SIZE_MAX,
+  MCP_PAGE_SIZE_DEFAULT,
+  normalizePluginsPageSize,
+  normalizeMcpPageSize,
 } from '../lib/settings.js';
 import { extractFunction, extractConst, nodes, clientSource as clientSource } from './helpers/client-harness.mjs';
 
@@ -83,8 +96,16 @@ function createRuntime(primitives, options = {}) {
     normalizePluginsSettings,
     defaultMcpSettings,
     normalizeMcpSettings,
-    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true),
-    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
+    PLUGINS_PAGE_SIZE_MIN,
+    PLUGINS_PAGE_SIZE_MAX,
+    PLUGINS_PAGE_SIZE_DEFAULT,
+    MCP_PAGE_SIZE_MIN,
+    MCP_PAGE_SIZE_MAX,
+    MCP_PAGE_SIZE_DEFAULT,
+    normalizePluginsPageSize,
+    normalizeMcpPageSize,
+    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true && normalizeMcpPageSize(value.pageSize) === MCP_PAGE_SIZE_DEFAULT),
+    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true && normalizePluginsPageSize(value.pageSize) === PLUGINS_PAGE_SIZE_DEFAULT),
     normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true }),
     // v0.21.2：置顶按钮的图钉图标走官方 primitives（officialIcon / OfficialIcon 均按真实源码抽取）
     noteCountViolations: options.noteViolations ?? (() => []),
@@ -349,8 +370,9 @@ test('primitives 可用时右栏直接使用官方 Switch / SegmentedControl', (
   const official = nodes(dialog).filter(node => node.type === OfficialSwitch);
   // 面板 2 + 上下文 5（v0.22.1「始终显示占用明细」、v0.22.3「折叠时保留进度条」）
   // + 用量 3（折叠展示用下拉）+ 便笺 1（v0.21.0 弹窗编辑）
-  // + 产物 1（v0.23.0「允许手动添加文件」）+ MCP 1（v0.23.3「分页展示」）+ 插件 2（v0.23.1「分页展示」、v0.23.3「弹窗展示」）= 15
-  assert.equal(official.length, 15, '所有启停项都应走官方 Switch');
+  // + 产物 1（v0.23.0「允许手动添加文件」）+ MCP 1（「分页展示」）+ 插件 1（「分页展示」；
+  //   本轮删除了「通过弹窗展示插件列表」，每页数量改用数字步进器，不再是开关）= 14
+  assert.equal(official.length, 14, '所有启停项都应走官方 Switch');
   // v0.21.0：分段控件 3 个（面板样式 + 侧位 + git 变更查看方式）。
   assert.equal(nodes(dialog).filter(node => node.type === OfficialSegmented).length, 3);
   // 官方组件必须收到受控 props。
@@ -634,9 +656,9 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
     migrated: 0,
   }, '默认产物设置随确认提交');
   // v0.23.1：插件设置默认（不分页）随确认提交。
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][9])), { paged: false, popup: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][9])), { paged: false, pageSize: 5 });
   // v0.23.3：MCP 设置默认（不分页）随确认提交。
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][10])), { paged: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][10])), { paged: false, pageSize: 5 });
 });
 
 test('调整便笺上限且工作区超限时同样保存成功', () => {
@@ -834,4 +856,94 @@ test('置顶：本页不展示的模块图钉置灰，恢复默认会清空置�
   assert.equal(calls.length, 1);
   assert.equal(calls[0][7], '', '恢复默认后置顶为空');
   assert.deepEqual(JSON.parse(JSON.stringify(calls[0][2])), normalizeModuleOrder(null), '顺序回到出厂顺序');
+});
+
+test('分页设置卡：分页开关关闭时「每页最大展示数量」置灰不可改，开启后可改', () => {
+  const runtime = createRuntime(null);
+  let dialog = runtime.render(baseProps());
+
+  // 找到「插件 / MCP」卡片里带数字步进器的那一行：标签文案即字典键（测试桩 t 直接回传 key）。
+  const rowOf = (labelKey) => nodes(dialog).find(node => node.props?.className === 'hud-setting-row'
+    && nodes(node).some(child => child.props?.className === 'hud-setting-name' && String(child.props?.children?.[1] ?? child.children?.[0] ?? '') === labelKey));
+
+  const pluginsRow = rowOf('settingsPluginsPageSize');
+  assert.ok(pluginsRow, '插件卡片有「每页最大展示数量」设置项');
+  const pluginsInput = nodes(pluginsRow).find(node => node.props?.className === 'hud-number-input');
+  assert.equal(pluginsInput.props.disabled, true, '未开启分页时数字不可编辑');
+  assert.equal(pluginsInput.props.min, PLUGINS_PAGE_SIZE_MIN);
+  assert.equal(pluginsInput.props.max, PLUGINS_PAGE_SIZE_MAX);
+  assert.ok(nodes(pluginsRow).some(node => node.props?.className === 'hud-setting-hint' && String(node.children?.[0]).includes('settingsPluginsPageSizeHintDisabled')), '置灰时给出「开启分页后生效」说明');
+
+  const mcpRow = rowOf('settingsMcpPageSize');
+  assert.ok(mcpRow, 'MCP 卡片有「每页最大展示MCP数」设置项');
+  assert.equal(nodes(mcpRow).find(node => node.props?.className === 'hud-number-input').props.disabled, true);
+
+  // 打开插件卡片的「分页展示」开关后，数字可编辑。
+  const pagedRow = nodes(dialog).find(node => node.props?.className === 'hud-setting-row'
+    && nodes(node).some(child => child.props?.className === 'hud-setting-name' && String(child.props?.children?.[1] ?? child.children?.[0] ?? '') === 'settingsPluginsPaged'));
+  const pagedSwitch = nodes(pagedRow).find(node => node.type === 'button' && node.props?.role === 'switch');
+  pagedSwitch.props.onClick();
+  dialog = runtime.render();
+  const enabledInput = nodes(dialog).find(node => node.props?.className === 'hud-number-input' && node.props.disabled === false);
+  assert.ok(enabledInput, '开启分页后插件数量控件恢复可编辑');
+  // 已移除的弹窗模式设置项不应再出现。
+  assert.equal(nodes(dialog).some(node => String(node.props?.children?.[1] ?? node.children?.[0] ?? '') === 'settingsPluginsPopup'), false, '弹窗展示设置项已移除');
+});
+
+test('分页设置卡：只改「每页最大展示数量」也会激活「保存设置」并提交新值', () => {
+  // 回归用例：分页数量此前没参与「本次是否改过草稿」的比较，改了数量后保存按钮仍置灰。
+  const confirmations = [];
+  const runtime = createRuntime(null);
+  const props = baseProps({
+    plugins: { paged: true, pageSize: PLUGINS_PAGE_SIZE_DEFAULT },
+    mcp: { paged: true, pageSize: MCP_PAGE_SIZE_DEFAULT },
+    onConfirm: (...args) => confirmations.push(args),
+  });
+  let dialog = runtime.render(props);
+
+  // 名称行取字典键（测试桩 t 原样回传 key），据此定位插件 / MCP 的数量步进器。
+  const rowOf = (labelKey) => nodes(dialog).find(node => node.props?.className === 'hud-setting-row'
+    && nodes(node).some(child => child.props?.className === 'hud-setting-name' && String(child.props?.children?.[1] ?? child.children?.[0] ?? '') === labelKey));
+  const plusOf = (labelKey) => nodes(rowOf(labelKey)).filter(node => node.props?.className === 'hud-number-step').at(-1);
+  const confirmOf = () => nodes(dialog).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+
+  assert.equal(confirmOf().props.disabled, true, '刚打开时没有改动，保存按钮置灰');
+
+  // 插件每页数量 5 → 6。
+  plusOf('settingsPluginsPageSize').props.onClick();
+  dialog = runtime.render();
+  assert.equal(nodes(rowOf('settingsPluginsPageSize')).find(node => node.props?.className === 'hud-number-input').props.disabled, false, '分页开启后数量可编辑');
+  assert.equal(confirmOf().props.disabled, false, '只改插件每页数量也要激活保存按钮');
+
+  // MCP 每页数量 5 → 6（再点一次插件行会变成 7，这里只验证 MCP 单独也能激活）。
+  plusOf('settingsMcpPageSize').props.onClick();
+  dialog = runtime.render();
+
+  confirmOf().props.onClick();
+  assert.equal(confirmations.length, 1);
+  const [pluginsSaved, mcpSaved] = confirmations[0].slice(-2);
+  assert.equal(JSON.parse(JSON.stringify(pluginsSaved)).pageSize, PLUGINS_PAGE_SIZE_DEFAULT + 1, '插件数量随保存一起提交');
+  assert.equal(JSON.parse(JSON.stringify(mcpSaved)).pageSize, MCP_PAGE_SIZE_DEFAULT + 1, 'MCP 数量随保存一起提交');
+});
+
+test('分页设置卡：只改「每页最大展示MCP数」也会激活「保存设置」', () => {
+  const confirmations = [];
+  const runtime = createRuntime(null);
+  let dialog = runtime.render(baseProps({
+    plugins: { paged: true, pageSize: PLUGINS_PAGE_SIZE_DEFAULT },
+    mcp: { paged: true, pageSize: MCP_PAGE_SIZE_DEFAULT },
+    onConfirm: (...args) => confirmations.push(args),
+  }));
+
+  const rowOf = (labelKey) => nodes(dialog).find(node => node.props?.className === 'hud-setting-row'
+    && nodes(node).some(child => child.props?.className === 'hud-setting-name' && String(child.props?.children?.[1] ?? child.children?.[0] ?? '') === labelKey));
+  const confirmOf = () => nodes(dialog).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+
+  assert.equal(confirmOf().props.disabled, true);
+  nodes(rowOf('settingsMcpPageSize')).filter(node => node.props?.className === 'hud-number-step').at(-1).props.onClick();
+  dialog = runtime.render();
+  assert.equal(confirmOf().props.disabled, false, '只改 MCP 每页数量也要激活保存按钮');
+
+  confirmOf().props.onClick();
+  assert.equal(JSON.parse(JSON.stringify(confirmations[0].slice(-1)[0])).pageSize, MCP_PAGE_SIZE_DEFAULT + 1);
 });

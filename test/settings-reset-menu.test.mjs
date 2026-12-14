@@ -3,9 +3,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import {
-  MODULE_KEYS, defaultModules, defaultUsageDisplay, defaultContextSettings, normalizeContextSettings,
-  normalizeModuleOrder, defaultPanelSettings, normalizePanelSettings,
-
+  MODULE_KEYS,
+  defaultModules,
+  defaultUsageDisplay,
+  defaultContextSettings,
+  normalizeContextSettings,
+  normalizeModuleOrder,
+  defaultPanelSettings,
+  normalizePanelSettings,
   DEFAULT_OUTPUT_EXTENSIONS,
   defaultOutputSettings,
   normalizeOutputMaxCount,
@@ -17,6 +22,14 @@ import {
   defaultMcpSettings,
   normalizeMcpSettings,
   mcpSettingsOf,
+  PLUGINS_PAGE_SIZE_MIN,
+  PLUGINS_PAGE_SIZE_MAX,
+  PLUGINS_PAGE_SIZE_DEFAULT,
+  MCP_PAGE_SIZE_MIN,
+  MCP_PAGE_SIZE_MAX,
+  MCP_PAGE_SIZE_DEFAULT,
+  normalizePluginsPageSize,
+  normalizeMcpPageSize,
 } from '../lib/settings.js';
 import { extractFunction, extractConst, clientSource as source } from './helpers/client-harness.mjs';
 
@@ -73,8 +86,16 @@ function createRuntime(options = {}) {
     normalizePluginsSettings,
     defaultMcpSettings,
     normalizeMcpSettings,
-    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true),
-    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true),
+    PLUGINS_PAGE_SIZE_MIN,
+    PLUGINS_PAGE_SIZE_MAX,
+    PLUGINS_PAGE_SIZE_DEFAULT,
+    MCP_PAGE_SIZE_MIN,
+    MCP_PAGE_SIZE_MAX,
+    MCP_PAGE_SIZE_DEFAULT,
+    normalizePluginsPageSize,
+    normalizeMcpPageSize,
+    sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true && normalizeMcpPageSize(value.pageSize) === MCP_PAGE_SIZE_DEFAULT),
+    samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true && normalizePluginsPageSize(value.pageSize) === PLUGINS_PAGE_SIZE_DEFAULT),
     normalizeNoteSettings: (raw) => ({
       maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount))
         ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5,
