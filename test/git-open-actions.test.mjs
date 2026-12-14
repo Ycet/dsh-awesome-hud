@@ -124,9 +124,10 @@ test("源码：浮窗走 git/file-preview + destination float；默认应用优�
   const appBody = source.slice(appStart, menuStart);
   assert.match(appBody, /requestOpenWithApplication\(\{/);
   assert.match(appBody, /timeoutMs: GIT_OPEN_TIMEOUT_MS/);
-  assert.match(appBody, /session\.openWorkspacePath\(/);
-  assert.match(source, /session\.workspacePathApplications\(\{ path: absolute \}\)/);
-  assert.match(source, /const application = list\.find\(\(item\) => item\?\.default === true\) \?\? null;/);
+  // v0.24.4：官方接口走兼容层（0.3.0 起是 remote.desktopFiles，旧 remote.session 兜底）。
+  assert.match(appBody, /officialRequestPathAction\(ctx, absolute, \{ application \}\)/);
+  assert.match(source, /officialApplicationsOf\(ctx, absolute\)/);
+  assert.match(source, /const application = applications\.find\(\(item\) => item\?\.default === true\) \?\? null;/);
   assert.match(source, /const GIT_OPEN_TIMEOUT_MS = 25000;/);
 
   // 打开菜单时异步补默认应用名，答案回来只更新同一条菜单。

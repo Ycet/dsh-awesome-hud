@@ -166,7 +166,7 @@ test("能力齐备：菜单顺序对齐官方（浮窗在显示之前，默认�
   const menu = openMenu(runtime, props, baseFile);
   assert.deepEqual(
     JSON.parse(JSON.stringify(keyOf(menu.props.items))),
-    ["add-to-chat", "float", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute", "remove"],
+    ["add-to-chat", "float", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute"],
   );
   assert.equal(itemOf(menu.props.items, "float").label, zh.outputsOpenInFloat);
   // 关联答案未到时用官方通用文案，而不是空白或应用名。
@@ -183,14 +183,14 @@ test("能力缺失：浮窗项 / 默认应用项分别隐藏，其余菜单不�
   const legacy = openMenu(runtime, { ...base, canOpenFloat: false, canOpenNative: false }, baseFile);
   assert.deepEqual(
     JSON.parse(JSON.stringify(keyOf(legacy.props.items))),
-    ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute", "remove"],
+    ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute"],
   );
   // 只有浮窗能力。
   const floatOnly = openMenu(runtime, { ...base, canOpenFloat: true, canOpenNative: false }, baseFile);
-  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(floatOnly.props.items))), ["add-to-chat", "float", "reveal", "copy-name", "copy-relative", "copy-absolute", "remove"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(floatOnly.props.items))), ["add-to-chat", "float", "reveal", "copy-name", "copy-relative", "copy-absolute"]);
   // 只有默认应用能力。
   const nativeOnly = openMenu(runtime, { ...base, canOpenFloat: false, canOpenNative: true }, baseFile);
-  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(nativeOnly.props.items))), ["add-to-chat", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute", "remove"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(nativeOnly.props.items))), ["add-to-chat", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute"]);
 });
 
 test("浮窗项：只调用 onOpenFloat，不触碰 onOpen / onOpenWithApplication", () => {
@@ -289,14 +289,13 @@ test("接线：HudPanel 用官方能力探测并注入五个 prop", () => {
   assert.match(source, /const outputsCanOpenFloat = typeof ctx\.get\?\.\("sidebarRight"\)\?\.openResource === "function";/);
   // 浮窗调用带 destination: "float"，与官方一致。
   assert.match(source, /sidebar\.openResource\(address, \{ destination: "float" \}\)/);
-  // 桌面能力来自官方 canOpenWorkspacePath，每页一次。
-  assert.match(source, /typeof session\.canOpenWorkspacePath !== "function"/);
-  assert.match(source, /session\.canOpenWorkspacePath\(\)/);
-  // 关联查询仍走官方 remote 会话方法；打开动作改为先走宿主路由（v0.22.0 冷启动修复）。
-  assert.match(source, /session\.workspacePathApplications\(\{ path: absolute \}\)/);
+  // 桌面能力来自官方探测（v0.24.4：desktopFiles.canOpen，旧 canOpenWorkspacePath 兜底），每页一次。
+  assert.match(source, /await officialCanOpenWithApplication\(ctx\)/);
+  assert.match(source, /function officialCanOpenWithApplication\(ctx\)/);
+  // 关联查询与打开动作都走统一兼容层（v0.24.4：desktopFiles 优先、旧 remote.session 兜底）。
+  assert.match(source, /officialApplicationsOf\(ctx, absolute\)/);
   assert.match(source, /deps\.call\("workspace\/open-file", \{/);
-  assert.match(source, /session\.openWorkspacePath\(payload\)/);
-  assert.match(source, /officialSessionOf\(deps\.ctx\)/);
+  assert.match(source, /officialRequestPathAction\(deps\.ctx, absolute, \{ application \}\)/);
   assert.match(source, /const OUTPUT_OPEN_TIMEOUT_MS = 25000;/);
   // HudPanel 只做薄封装：把会话/工作区/超时交给模块级请求函数。
   assert.match(source, /const openOutputWithApplication = \(file, applicationId\) => requestOpenWithApplication\(\{/);
@@ -347,6 +346,12 @@ function loadOpenRequest(options = {}) {
   const session = options.session ?? {
     openWorkspacePath: async (payload) => { events.official.push(payload); return { ok: true }; },
   };
+  // v0.24.4：官方 0.3.0 起把「默认应用」能力放在 remote.desktopFiles 上（canOpen / applications / open）。
+  const desktopFiles = options.desktopFiles ?? {
+    canOpen: async () => ({ ok: true, value: true }),
+    applications: async () => ({ ok: true, value: [] }),
+    open: async (request) => { events.official.push(request); return { ok: true }; },
+  };
   const context = vm.createContext({
     Promise, Error, String, RegExp, Object, Array,
     window: {
@@ -354,8 +359,12 @@ function loadOpenRequest(options = {}) {
       clearTimeout: (id) => { const timer = timers.get(id); if (timer !== undefined) timer.cleared = true; },
     },
   });
+  // extractFunction 从 `function <name>(` 起截取，async 声明需要补回关键字，否则 await 不是合法语句。
+  const fn = (name) => `${source.includes(`async function ${name}(`) ? "async " : ""}${extractFunction(name)}`;
   vm.runInContext(
-    `${extractFunction("officialSessionOf")}\n${extractFunction("requestOpenWithApplication")}\n`
+    `${fn("officialSessionOf")}\n${fn("officialDesktopFilesOf")}\n`
+    + `${fn("officialApplicationsOf")}\n${fn("officialRequestPathAction")}\n`
+    + `${fn("requestOpenWithApplication")}\n`
     + `this.requestOpenWithApplication = requestOpenWithApplication;`,
     context,
   );
@@ -367,7 +376,7 @@ function loadOpenRequest(options = {}) {
     toast: (message, level) => events.toasts.push({ message, level }),
     t: (key) => zh[key] ?? key,
     interpolate: (template, values) => template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ""),
-    ctx: { get: (key) => (key === "remote.session" ? session : undefined) },
+    ctx: { get: (key) => (key === "remote.session" ? session : key === "remote" ? { session, desktopFiles } : undefined) },
     sessionId: "s1",
     cwd: "/ws",
     timeoutMs: 25000,

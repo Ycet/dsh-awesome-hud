@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.24.0）](#️-升级说明v011x--v0240)
+- [⬆️ 升级说明（v0.11.x → v0.24.1）](#️-升级说明v011x--v0241)
 - [📄 许可证](#-许可证)
 
 ---
@@ -251,7 +251,7 @@ hud设置页面：
 - **折叠**：点模块标题折叠或展开，折叠状态按会话保存；上下文模块折叠后默认保留进度条；
 - **置顶**：置顶模块固定在「会话」下方，最高 40vh、超出在固定区内滚动、标题行照常吸附；
 - **侧栏协作**：右侧栏展开期间面板临时隐藏，侧栏关闭后自动恢复。
-- **官方面板互斥**：官方「会话面板」与 HUD 面板不会同时打开——打开 HUD 时先点击官方自己的开关按钮关闭官方（不读写官方记忆键），再打开面板；官方打开时 HUD 面板自动关闭（仅派生隐藏、不改写开合记忆），官方关闭后按键合记忆恢复。
+- **官方面板互斥**：官方「会话面板」与 HUD 面板不会同时打开——打开 HUD 时先点击官方自己的开关按钮关闭官方（不读写官方记忆键），再打开面板；官方打开时 HUD 面板自动关闭（仅派生隐藏、不改写开合记忆），官方关闭后按键合记忆恢复。窄窗口（会话区 < 1040px）下 HUD 自动隐藏，点开时以不透明浮层覆盖内容、不让位，点击面板外关闭。
 
 ---
 
@@ -261,7 +261,7 @@ hud设置页面：
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.24.0
+dsh plugin --profile web add dsh-awesome-hud@0.24.1
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -273,7 +273,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.24.0
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.24.0"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.24.1"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -291,7 +291,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.24.0/dsh-awesome-hud-0.24.0.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.24.1/dsh-awesome-hud-0.24.1.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -304,7 +304,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.24.0
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.24.1
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -328,7 +328,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 | 数据作用域 | 「便笺」「待办」按工作区目录共享；无 `cwd` 的会话降级为会话级隔离；折叠与开合记忆按会话保存 |
 | 子代理会话 | 使用官方 `subagentchat` 资源在右侧栏打开；旧版没有该接口时给出失败提示，不替换主会话 |
 | 计划清单数据源 | 会话日志里的 `exit_plan_mode`（`tool/call` / `tool/result` / `plan/mode`）；上游审批语义变化时需复查状态推导 |
-| 官方会话面板 | 与 HUD 面板互斥，二者不会同时打开（打开 HUD 时通过官方开关关闭官方，官方打开时 HUD 自动关闭）；判定基于 DSH `0.3.0-rc.1` 的 `data-session-panel` 渲染标记，上游改版时退化为两者并存、不报错 |
+| 官方会话面板 | 与 HUD 面板互斥，二者不会同时打开（打开 HUD 时通过官方开关关闭官方，官方打开时 HUD 自动关闭；按下官方开关时先等停靠空间就绪再放行，官方仍没渲染出来则补点一次）；判定基于 DSH `0.3.0-rc.1` 的 `data-session-panel` 渲染标记，上游改版时退化为两者并存、不报错 |
 | 关联插件 | [dsh-account-usage](https://github.com/Ycet/dsh-account-usage)、[dsh-codex-subscription](https://github.com/WSL043/dsh-codex-subscription)、[dsh-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar)（`0.32.0` 起协同） |
 
 桌面端兼容性验收记录见 [docs/desktop-compatibility-0.14.7.md](docs/desktop-compatibility-0.14.7.md)。
@@ -386,12 +386,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.24.0）
+## ⬆️ 升级说明（v0.11.x → v0.24.1）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
 
-**v0.24.0：HUD 面板与官方会话面板互斥**：① 双向互斥：打开 HUD 面板时若官方「会话面板」正打开，先点击官方自己的开关按钮把它关闭再打开 HUD；官方「会话面板」打开时 HUD 面板连同开合记忆一起关闭，两者不会同时出现；② 判定以当前渲染出的官方面板为准（`[data-session-panel]`，停靠与浮层都算打开），不读写官方记忆键，也不隐藏官方面板；点官方开关时先同步松开 HUD 的页尾预留，官方按停靠形态打开，不再退化成浮层；若官方经其它路径仍以浮层打开，HUD 面板壳继续以不可见状态托住布局推挤，避免宿主把刚打开的浮层自动收起；③ 找不到官方开关按钮时退化为 Esc 关闭浮层，再不行则两者并存、不报错；使用说明页「HUD 面板」一节与更新日志页同步。基线：1017 tests / 1014 pass / 0 fail / 3 skipped。
+**v0.24.1：HUD 面板与官方会话面板互斥，默认应用入口改用新版官方接口**：① 双向互斥：打开 HUD 面板时若官方「会话面板」正打开，先点击官方自己的开关按钮把它关闭，等观察器确认关闭后再打开 HUD；官方「会话面板」打开时 HUD 收起，两者不会同时打开。② 按下官方开关的顺序是「先让位、再交给官方」：拦下这次点击、**立即收起 HUD（写入该会话的开合记忆）并释放它的布局推挤**，等 HUD 退场动画结束、布局稳定（260ms）再把这次点击派发给官方开关；官方面板若在这期间已经自行停靠出来就**不再点击**，避免把刚打开的面板翻成关闭，只有它始终没出现才补点一次（每次点击最多两次）。官方「打开」要连续维持 120ms 才采信，且这个确认窗口不会被正文流式输出触发的 DOM 变更重置。③ 让位释放按「属性 + 写入值」扫描当前所有 `[data-conversation-content]`：宿主重建正文节点后旧引用会失效，只按引用复原正是「HUD 关了、正文与输入框还保持向右让位」的原因；同时不再维护临时停靠预留，避免与 HUD 自己的预留抢同一个 CSS 变量。④ 找不到官方开关时退化为 Esc，再不行两者并存不报错。⑤ 窄窗口（会话区宽度 < 1040px）下 HUD 自动隐藏；点开时以**不透明浮层**覆盖内容、正文与输入框不让位，点击面板外直接关闭；边栏样式同样适用。⑥ 右侧栏收起后 HUD 自动恢复：开合以官方服务状态为准（服务缺席时退回 DOM 采样，并在 160ms 位移动画结束后补一次对账）；窄窗口判定另加 260ms 确认窗口——由宽变窄要复测一次才采信，侧栏开合动画的瞬时宽度（实测 888 / 608px）不再被当成「窄窗口」；侧栏每次状态变更与 350ms 复查都会重算窄窗，不再只依赖会话区尺寸观察器，会话页与新建会话页都已覆盖。⑦ 便笺编辑器对齐：正文输入框改为块级，父盒子不再被行内基线多撑约 5px，高亮镜像层与焦点框从此与可见编辑区严格同框（编辑弹窗与编辑视图一致）；输入法组合输入期间改由输入框自身显示文字，组合文字不再隐身、只有下划线悬空。⑧ **默认应用入口修复**：DSH 0.3.0 把 `canOpenWorkspacePath` / `workspacePathApplications` / `openWorkspacePath` 迁到 `remote.desktopFiles`（`canOpen` / `applications` / `open`），旧接口已移除，导致 Git 右键只显示通用文案、产物模块的悬浮按钮与右键项整组消失。现统一走兼容层（新接口优先、旧 `remote.session` 兜底）：服务按官方的点号名解析（`remote.desktopFiles`），产物条目缺失绝对路径时用「会话工作目录 + 相对路径」补出，能力探测按 300ms 重试 10 次以等宿主服务就绪；Git 菜单按文件关联显示应用图标与应用名（如「用 Visual Studio Code.app 打开」），产物文件行的悬浮操作栏与右键菜单恢复「用默认应用打开」；同时按需求移除产物右键菜单里的「不再显示该文件」（隐藏动作仍保留在悬浮操作栏的垃圾桶按钮）。设置页脚不再显示版本/构建标记，「恢复默认」回到左端按钮位。说明页与更新日志同步。基线：1041 tests / 1038 pass / 0 fail / 3 skipped。
 
 **v0.23.3：插件模块待更新提示与便笺输入补全**：① 有插件待更新时，插件模块标题右侧的计数标签自动由灰色变为黄色，没有待更新插件时保持灰色，无需设置；② 未开启「通过弹窗展示插件列表」时，待更新插件紧跟本插件（dsh-awesome-hud）之后优先展示，其余插件保持插件管理页顺序，更新完成后回到原来的展示位置；开启弹窗展示时保持原有展示方式；③ 便笺输入框新增 `@` 文件、文件夹与会话引用菜单和 `/` 技能菜单，在行首或空格后触发，插入结果是普通文字。基线：1006 tests / 1003 pass / 0 fail / 3 skipped。
 

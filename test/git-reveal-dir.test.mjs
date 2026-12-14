@@ -119,15 +119,15 @@ test('客户端：Git 文件夹定位改走 workspace/reveal-dir，菜单不再�
     client.indexOf('const path = gitWorkspacePath(target);\n\t\t\t\t\tif (path === null) { toast(t("chatAddOutside")); return; }'),
   );
   assert.match(dirBranch, /call\("workspace\/reveal-dir"/, '主路径使用新接口');
-  // 官方 remote 优先：宿主进程仍跑旧代码时也能定位子目录，不必等重启。
-  assert.match(dirBranch, /openWorkspacePath/, '先尝试官方默认应用/文件管理器接口');
+  // 官方接口优先：宿主进程仍跑旧代码时也能定位子目录，不必等重启（v0.24.4 起走 desktopFiles 兼容层）。
+  assert.match(dirBranch, /officialRequestPathAction\(ctx, absolute, \{ action: "reveal" \}\)/, '先尝试官方默认应用/文件管理器接口');
   // v0.22.0：官方服务探测抽成 officialSessionOf，供 Git 定位与产物菜单共用。
   const helper = client.slice(
     client.indexOf('function officialSessionOf(ctx) {'),
     client.indexOf('/** 读取模块设置（GET）。 */'),
   );
   assert.match(helper, /\["remote\.session", "remote"\]/, '兼容两种官方服务暴露方式');
-  assert.match(dirBranch, /officialSessionOf\(ctx\)/, '目录分支复用同一个探测函数');
+  assert.match(dirBranch, /officialRequestPathAction/, '目录分支复用同一个兼容层');
   assert.doesNotMatch(client, /open-default/, '「在默认应用中打开」已整体移除');
   // v0.22.0：文件菜单新增浮窗与默认应用两项（8 / 10），文件夹菜单仍是 6 / 8。
   assert.match(client, /const items = group === "staged" \? 9 : 11;/);

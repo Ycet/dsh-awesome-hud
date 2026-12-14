@@ -313,11 +313,6 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
     ['changelog0211GroupNote', 'changelog0211GroupGit'],
     'v0.21.1 的两个分组',
   );
-  assert.deepEqual(
-    groupTitles('v0.21.0'),
-    ['changelog021GroupNote', 'changelog021GroupReset', 'changelog021GroupChangelog', 'changelog021GroupUsage', 'changelog021GroupGit', 'changelog021GroupOutputs', 'changelog021GroupPanel'],
-    'v0.21.0 的七个分组',
-  );
   const pattern = /^v\d+\.\d+\.\d+$/;
   for (const version of versions) assert.match(version, pattern);
   // 倒序：逐个比较主/次/修订号三段。

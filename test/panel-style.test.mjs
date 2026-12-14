@@ -139,29 +139,31 @@ test('默认卡片样式：右侧 8px、限高仍在、滚动容器补回窗口�
   assert.equal(panel.props.style.right, '8px');
   assert.equal(panel.props.style.bottom, undefined, '卡片样式不设 bottom');
   geometry();
-  // v0.18.2 既定行为：正文让位 + 滚动容器补回窗口右缘 + 浮层座位收窄。
-  assert.equal(dom.body.style.peek('margin-right'), '300px');
-  assert.equal(dom.scroll.style.peek('margin-right'), '-300px');
-  assert.equal(dom.scroll.style.peek('padding-right'), '300px');
-  assert.equal(dom.seat.style.peek('margin-right'), '300px');
+  // A 方案：声明宿主预留变量，正文与输入框由宿主移动；不再内联改写滚动容器与座位。
+  assert.equal(dom.body.style.peek('--dsh-chat-end-reserve'), '348px');
+  assert.equal(dom.body.style.peek('margin-right'), '');
+  assert.equal(dom.scroll.style.peek('margin-right'), '');
+  assert.equal(dom.scroll.style.peek('padding-right'), '');
+  assert.equal(dom.seat.style.peek('margin-right'), '');
 });
 
-test('边栏样式：通高贴边（bottom:0、无 maxHeight、右侧 0px）', () => {
+test('边栏样式：通高贴边（bottom:0、无 maxHeight、贴会话区右缘 8px）', () => {
   const dom = makeDom();
   const client = hudClient({ storage: { [PANEL_KEY]: sidebarPrefs }, querySelector: selectorMap(dom) });
   const { panel, geometry } = openPanel(client);
 
   assert.equal(panel.props['data-style'], 'sidebar');
-  assert.equal(panel.props.style.right, '0px', '贴窗口右缘');
+  // v0.24.2：右侧锚点改由会话区右缘计算，默认留 8px；右侧栏展开时该值随 frame 变宽。
+  assert.equal(panel.props.style.right, '0px', '边栏样式贴会话区右缘，不留间隙');
   assert.equal(panel.props.style.left, 'auto');
   assert.equal(panel.props.style.bottom, 0, '底部通到视口底部');
   assert.equal(panel.props.style.maxHeight, 'none', '边栏不受输入框底部限高');
   geometry();
-  // 正文照常让位，但滚动容器不再向窗口右缘补回：滚动条停在内容区右缘、紧贴分隔线。
-  assert.equal(dom.body.style.peek('margin-right'), '300px');
+  // 边栏样式同样走宿主预留：正文停在分隔线处，滚动条与输入框座位都不再二次收窄。
+  assert.equal(dom.body.style.peek('--dsh-chat-end-reserve'), '340px');
+  assert.equal(dom.body.style.peek('margin-right'), '');
   assert.equal(dom.scroll.style.peek('margin-right'), '');
   assert.equal(dom.scroll.style.peek('padding-right'), '');
-  // v0.20.1：边栏样式下座位已随正文停在分隔线处，不再二次收窄（否则输入框偏窄）。
   assert.equal(dom.seat.style.peek('margin-right'), '');
 });
 
@@ -178,6 +180,7 @@ test('边栏样式左侧镜像：贴会话区左缘（不含 8px），正文收�
   assert.equal(anchored.props.style.right, 'auto');
   assert.equal(dom.body.style.peek('margin-left'), '300px');
   assert.equal(dom.body.style.peek('margin-right'), '');
+  assert.equal(dom.body.style.peek('--dsh-chat-end-reserve'), '', '左侧镜像不写宿主预留');
   assert.equal(dom.scroll.style.peek('margin-left'), '', '滚动条补偿在边栏样式下一并取消');
   assert.equal(dom.seat.style.peek('margin-left'), '', '左侧面板同样不再二次收窄');
 });
@@ -187,17 +190,17 @@ test('边栏样式卸载时还原写入；切回卡片样式会重新补回滚�
   const client = hudClient({ storage: { [PANEL_KEY]: sidebarPrefs }, querySelector: selectorMap(dom) });
   const { geometry } = openPanel(client);
   const cleanup = geometry();
-  assert.equal(dom.body.style.peek('margin-right'), '300px');
+  assert.equal(dom.body.style.peek('--dsh-chat-end-reserve'), '340px');
   cleanup();
-  assert.equal(dom.body.style.peek('margin-right'), '', '卸载后正文恢复全宽');
+  assert.equal(dom.body.style.peek('--dsh-chat-end-reserve'), '', '卸载后撤销宿主预留');
   assert.equal(dom.scroll.style.peek('margin-right'), '', '边栏样式从未写过滚动容器补偿');
 
-  // 切回卡片样式（新挂载）：滚动容器补偿重新写入。
+  // 切回卡片样式（新挂载）：按卡片内距重新声明预留。
   const cardDom = makeDom();
   const cardClient = hudClient({ storage: { [PANEL_KEY]: cardPrefs }, querySelector: selectorMap(cardDom) });
   const cardGeometry = openPanel(cardClient).geometry;
   cardGeometry();
-  assert.equal(cardDom.scroll.style.peek('margin-right'), '-300px');
+  assert.equal(cardDom.body.style.peek('--dsh-chat-end-reserve'), '348px');
 });
 
 test('旧宿主（响应无 style）不会把边栏样式打回卡片', async () => {

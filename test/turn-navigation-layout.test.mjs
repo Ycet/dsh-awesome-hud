@@ -1,111 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import vm from "node:vm";
 
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
 
-/** 抽取 HUD 面板布局 effect 中的真实回调，避免只测替代实现。 */
-function extractArrow(name) {
-  const start = source.indexOf(`const ${name} = (`);
-  assert.ok(start >= 0);
-  const bodyStart = source.indexOf("{", start);
-  let depth = 0;
-  for (let index = bodyStart; index < source.length; index += 1) {
-    if (source[index] === "{") depth += 1;
-    if (source[index] === "}") {
-      depth -= 1;
-      if (depth === 0) return source.slice(start, index + 1);
-    }
-  }
-  throw new Error(`${name} body is incomplete`);
-}
-
-function style() {
-  const values = new Map();
-  return {
-    getPropertyValue: name => values.get(name) ?? "",
-    getPropertyPriority: () => "",
-    setProperty: (name, value) => values.set(name, String(value)),
-    removeProperty: name => values.delete(name),
-  };
-}
-
-test("HUD 展开后轮次导航须位于正文可见区域，而非被右侧面板遮住", () => {
-  const viewportRight = 2048;
-  const bodyRight = 1500;
-  const slot = {
-    style: style(),
-    getBoundingClientRect() {
-      return { right: viewportRight - Number.parseFloat(this.style.getPropertyValue("right") || "0") };
-    },
-  };
-  const nav = {
-    parentElement: slot,
-    style: style(),
-    getBoundingClientRect() {
-      return { right: slot.getBoundingClientRect().right - Number.parseFloat(this.style.getPropertyValue("right") || "12") };
-    },
-  };
-  const context = vm.createContext({
-    conversationRoot: { querySelectorAll: () => [nav] },
-    conversationBody: { getBoundingClientRect: () => ({ right: bodyRight, width: bodyRight }) },
-    TURN_NAVIGATION_MIN_COLUMN_WIDTH: 720,
-    TURN_NAVIGATION_RIGHT_GAP: 12,
-    restoreTurnNavigation: () => {},
-    rememberStyle: () => {},
-    turnNavStyles: new Map(),
-    turnNavDisplayStyles: new Map(),
-    turnNavSlotStyles: new Map(),
-    // v0.19.0：固定展示仍要避让轮次导航（只有悬停覆盖层 skipped）。
-    pushed: true,
-    Math,
-  });
-  vm.runInContext(`${extractArrow("syncTurnNavigation")}; syncTurnNavigation();`, context);
-  assert.ok(nav.getBoundingClientRect().right <= bodyRight - 12,
-    `导航右缘 ${nav.getBoundingClientRect().right} 应在 HUD 左侧 ${bodyRight - 12} 以内`);
-
-  // 宿主若已把导航容器收窄到正文内，重新同步时不能再多左移一次。
-  slot.style.setProperty("right", `${viewportRight - bodyRight}px`);
-  vm.runInContext("syncTurnNavigation();", context);
-  assert.equal(nav.style.getPropertyValue("right"), "12px");
-  assert.equal(nav.getBoundingClientRect().right, bodyRight - 12);
+// A 方案（v0.24.0）后，HUD 只向宿主声明 --dsh-chat-end-reserve，正文与轮次导航一起由
+// ConversationRoot 的 scrollBody 让位；旧的轮次导航样式覆盖（syncTurnNavigation /
+// restoreTurnNavigation / turnNavStyles）已删除，这里锁住“不再回潮”。
+test("A 方案：轮次导航不再单独覆盖样式，正文预留由宿主统一处理", () => {
+  assert.doesNotMatch(source, /syncTurnNavigation\(/);
+  assert.doesNotMatch(source, /restoreTurnNavigation\(/);
+  assert.doesNotMatch(source, /turnNavStyles/);
+  // 预留仍由面板 effect 写入正文容器，宿主据此 pad 正文（含轮次导航区域）。
+  assert.match(source, /body\.style\.setProperty\("--dsh-chat-end-reserve", reserveValue\);/);
+  assert.match(source, /conversationBody = resolveConversationBody\(scrollEl\);/);
 });
 
-test("HUD 收窄正文至 900px 以下时，仍应覆盖宿主容器查询的导航隐藏规则", () => {
-  const bodyWidth = 800;
-  const slot = { style: style() };
-  const nav = {
-    parentElement: slot,
-    style: style(),
-    getBoundingClientRect() {
-      // DSH 宿主规则：@container (width<=900px) 使导航 display:none。
-      const visible = bodyWidth > 900 || this.style.getPropertyValue("display") === "block";
-      return { right: visible ? bodyWidth - Number.parseFloat(this.style.getPropertyValue("right") || "12") : 0 };
-    },
-  };
-  const context = vm.createContext({
-    conversationRoot: { querySelectorAll: () => [nav] },
-    conversationBody: { getBoundingClientRect: () => ({ right: bodyWidth, width: bodyWidth }) },
-    TURN_NAVIGATION_MIN_COLUMN_WIDTH: 720,
-    TURN_NAVIGATION_RIGHT_GAP: 12,
-    turnNavStyles: new Map(),
-    turnNavSlotStyles: new Map(),
-    turnNavDisplayStyles: new Map(),
-    // v0.19.0：固定展示仍要避让轮次导航（只有悬停覆盖层 skipped）。
-    pushed: true,
-    Math,
-  });
-  vm.runInContext([
-    extractArrow("rememberStyle"),
-    extractArrow("restoreStyles"),
-    extractArrow("restoreTurnNavigation"),
-    extractArrow("syncTurnNavigation"),
-    "syncTurnNavigation();",
-  ].join("\n"), context);
-  assert.equal(nav.style.getPropertyValue("display"), "block", "宿主在 900px 以下默认隐藏导航，HUD 应使其可见");
-  assert.equal(nav.getBoundingClientRect().right, bodyWidth - 12);
-  vm.runInContext("restoreTurnNavigation();", context);
-  assert.equal(nav.style.getPropertyValue("display"), "", "HUD 收起后应恢复宿主控制的显示规则");
-  assert.equal(nav.style.getPropertyValue("right"), "", "HUD 收起后应恢复宿主定位");
+test("预留值与过渡同源：卡片 348、边栏 340、动画 160ms", () => {
+  assert.match(source, /const reservePx = panelStyle === "sidebar" \? PANEL_WIDTH \+ 40 : PANEL_WIDTH \+ HUD_PANEL_GAP \+ 40;/);
+  assert.match(source, /const HUD_PANEL_ANIM_MS = 160;/);
+  assert.match(source, /scroll\.style\.setProperty\("transition", "padding-inline-end 160ms cubic-bezier\(0\.4, 0, 0\.2, 1\)"\)/);
 });

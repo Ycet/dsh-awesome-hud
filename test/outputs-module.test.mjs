@@ -856,7 +856,8 @@ test("v0.21.0：产物右键菜单：五项、分割线、添加至聊天/定位
   }))));
   // v0.22.0：未注入浮窗 / 默认应用能力时，菜单是 2 个动作 + 3 个复制项；
   // 能力齐备时的完整顺序见 outputs-open-actions.test.mjs。
-  assert.deepEqual(items.map((item) => item.key), ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute", "remove"]);
+  // v0.24.4：右键菜单移除「不再显示该文件」（隐藏动作只在悬浮操作栏提供）。
+  assert.deepEqual(items.map((item) => item.key), ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute"]);
   assert.equal(items[0].icon.asset, "at");
   assert.equal(items[1].icon.asset, "folder");
   assert.equal(items[2].separatorBefore, true, "复制组前应有分割线");

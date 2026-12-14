@@ -11,15 +11,19 @@ const coordination = source.slice(
   source.indexOf("// —— 样式"),
 );
 
-function setup({ hud = true, official = false, legacy = false, officialStuck = false } = {}) {
+function setup({ hud = true, official = false, legacy = false, officialStuck = false, withService = true } = {}) {
   const observers = new Set();
   const listeners = new Set();
+  const timers = [];
   let open = hud;
+  // v0.24.3：官方服务状态与 DOM 采样分开持有——收起动画期间两者会短暂不一致，
+  // 这正是「HUD 不自动恢复」的根因，测试要能分别驱动它们。
+  let dom = official;
   const services = {
-    sidebarRight: {
+    sidebarRight: withService ? {
       isExpanded: () => official,
       toggleExpanded: () => { if (officialStuck) return; official = !official; notify(); },
-    },
+    } : undefined,
     betterSidebar: {
       getSnapshot: () => ({ state: { panelOpen: legacy } }),
       subscribeState: fn => { listeners.add(fn); return () => listeners.delete(fn); },
@@ -29,15 +33,23 @@ function setup({ hud = true, official = false, legacy = false, officialStuck = f
   const context = vm.createContext({
     getHudOpen: () => open,
     setHudOpen: value => { open = value; },
+    // v0.24.2：可见性叠加窄窗口逻辑；本文件只验证宽窗口互斥，固定为宽屏。
+    hudNarrow: false,
+    hudOverlayOpen: false,
     // v0.18.2：派生可见性还要读面板侧位与左侧抽屉状态（本文件固定为「右侧 + 抽屉关闭」）。
     getPanelSide: () => "right",
     getLeftDrawerOpen: () => false,
     readLeftDrawerOpen: () => false,
     setLeftDrawerOpen: () => {},
-    window: { innerWidth: 1200 },
+    window: {
+      innerWidth: 1200,
+      // v0.24.3：开合动画结束后的延迟对账；由 flushTimers 手动触发。
+      setTimeout: fn => { timers.push(fn); return timers.length; },
+      clearTimeout: () => {},
+    },
     document: {
       body: {},
-      querySelectorAll: () => official ? [{
+      querySelectorAll: () => dom ? [{
         closest: () => null,
         getBoundingClientRect: () => ({ left: 900, right: 1200, width: 300 }),
       }] : [],
@@ -60,8 +72,13 @@ function setup({ hud = true, official = false, legacy = false, officialStuck = f
     get sidebarExpanded() { return context.getSidebarExpanded(); },
     get legacyOpen() { return legacy; },
     services, watcher,
-    official(value) { official = value; notify(); },
+    official(value) { official = value; dom = value; notify(); },
     legacy(value) { legacy = value; notify(); },
+    // 只改 DOM 采样：模拟 160ms 位移动画中途仍然「在屏内」。
+    dom(value) { dom = value; },
+    // 只改服务状态：官方收起瞬间即为 false，不看几何。
+    service(value) { official = value; notify(); },
+    flushTimers() { const queued = timers.splice(0, timers.length); for (const fn of queued) fn(); },
     openHud: () => context.openHud(ctx),
     toggleHud: () => context.toggleHud(ctx),
     get subscriptions() { return observers.size + listeners.size; },
@@ -138,4 +155,27 @@ test("晚到服务重挂后订阅不泄漏且可见性仍然正确", () => {
   assert.equal(state.visible, true);
   state.watcher.dispose();
   assert.equal(state.subscriptions, 0);
+});
+
+test("右侧栏收起以官方服务状态为准：动画期间读到旧几何也不会卡住", () => {
+  const state = setup({ official: true });
+  assert.equal(state.visible, false);
+  // 服务已记为收起，但位移动画期间 DOM 采样仍把面板算作在屏内。
+  state.service(false);
+  assert.equal(state.sidebarExpanded, false, "不得沿用动画中途的 DOM 几何");
+  assert.equal(state.visible, true);
+  state.watcher.dispose();
+});
+
+test("官方服务缺席时退回 DOM 采样，动画结束后的补对账自动恢复 HUD", () => {
+  const state = setup({ withService: false });
+  assert.equal(state.visible, true);
+  state.official(true);
+  assert.equal(state.visible, false);
+  // 收起：面板已离开屏内，但动画结束只改 transform，不会再产生 DOM 变更事件。
+  state.dom(false);
+  assert.equal(state.visible, false);
+  state.flushTimers();
+  assert.equal(state.visible, true);
+  state.watcher.dispose();
 });

@@ -69,7 +69,7 @@ function openPanel(client) {
   return { panel, geometry };
 }
 
-test('默认侧位为右侧：面板 data-side=right，正文收右、滚动容器补右缘', () => {
+test('默认侧位为右侧：面板 data-side=right，正文按宿主预留变量收右', () => {
   const dom = makeDom();
   const client = hudClient({ storage: { [PANEL_KEY]: rightPrefs }, querySelector: selectorMap(dom) });
   const { panel, geometry } = openPanel(client);
@@ -79,17 +79,18 @@ test('默认侧位为右侧：面板 data-side=right，正文收右、滚动容�
   assert.equal(panel.props.style.left, 'auto');
 
   geometry();
-  assert.equal(dom.body.style.peek('margin-right'), '300px');
+  // A 方案：不再内联改写 margin，改为声明宿主预留变量，由宿主移动正文与输入框。
+  assert.equal(dom.body.style.peek('--dsh-chat-end-reserve'), '348px');
+  assert.equal(dom.body.style.peek('margin-right'), '');
   assert.equal(dom.body.style.peek('margin-left'), '', '右侧面板不动左边距');
-  assert.equal(dom.scroll.style.peek('margin-right'), '-300px');
-  assert.equal(dom.scroll.style.peek('padding-right'), '300px');
-  assert.equal(dom.scroll.style.peek('margin-left'), '');
-  // 轨迹/统计等输入框浮层视图：座位只收右缘。
-  assert.equal(dom.seat.style.peek('margin-right'), '300px');
+  assert.equal(dom.scroll.style.peek('transition'), 'padding-inline-end 160ms cubic-bezier(0.4, 0, 0.2, 1)');
+  assert.equal(dom.scroll.style.peek('margin-right'), '');
+  assert.equal(dom.scroll.style.peek('padding-right'), '');
+  assert.equal(dom.seat.style.peek('margin-right'), '');
   assert.equal(dom.seat.style.peek('margin-left'), '');
 });
 
-test('侧位=左侧：面板贴会话区左缘 +8px，正文收左、滚动容器补左缘（镜像让位）', () => {
+test('侧位=左侧：面板贴会话区左缘 +8px，仅收左缘边距（宿主无左侧预留）', () => {
   const dom = makeDom({ anchorLeft: 256 });
   const client = hudClient({ storage: { [PANEL_KEY]: leftPrefs }, querySelector: selectorMap(dom) });
   const { panel, geometry } = openPanel(client);
@@ -101,13 +102,13 @@ test('侧位=左侧：面板贴会话区左缘 +8px，正文收左、滚动容�
   const anchored = client.panel();
   assert.equal(anchored.props.style.left, '264px');
   assert.equal(anchored.props.style.right, 'auto');
+  // 左侧镜像：只收左缘边距，不覆写内容宽度变量、不推滚动容器与输入框座位。
   assert.equal(dom.body.style.peek('margin-left'), '300px');
   assert.equal(dom.body.style.peek('margin-right'), '', '左侧面板不动右边距');
-  assert.equal(dom.scroll.style.peek('margin-left'), '-300px');
-  assert.equal(dom.scroll.style.peek('padding-left'), '300px');
-  assert.equal(dom.scroll.style.peek('padding-right'), '');
-  assert.equal(dom.seat.style.peek('margin-left'), '300px');
-  assert.equal(dom.seat.style.peek('margin-right'), '');
+  assert.equal(dom.body.style.peek('--dsh-chat-end-reserve'), '');
+  assert.equal(dom.scroll.style.peek('margin-left'), '');
+  assert.equal(dom.scroll.style.peek('padding-left'), '');
+  assert.equal(dom.seat.style.peek('margin-left'), '');
 });
 
 test('左侧锚点跟随会话区左缘：会话列表更宽时面板一起右移', () => {
@@ -162,6 +163,9 @@ test('左侧抽屉（窄窗口遮罩）只在面板位于左侧时驱逐面板',
     let sidebarExpanded = false;
     let leftDrawerOpen = false;
     let officialPanelOpen = false;
+    let hudYieldHold = false;
+    let hudNarrow = false;
+    let hudOverlayOpen = false;
     let open = true;
     let side = 'right';
     function getHudOpen() { return open; }
@@ -170,6 +174,8 @@ test('左侧抽屉（窄窗口遮罩）只在面板位于左侧时驱逐面板',
     this.api = {
       setSide(value) { side = value; },
       setDrawer(value) { leftDrawerOpen = value; },
+      setNarrow(value) { hudNarrow = value; },
+      setOverlay(value) { hudOverlayOpen = value; },
       setSidebar(value) { sidebarExpanded = value; },
       setOfficial(value) { officialPanelOpen = value; },
       setOpen(value) { open = value; },
@@ -205,6 +211,18 @@ test('左侧抽屉（窄窗口遮罩）只在面板位于左侧时驱逐面板',
   api.setSidebar(false);
   api.setOpen(false);
   assert.equal(api.visible(), false);
+
+  // v0.24.2：窄窗口默认隐藏；手动打开走临时浮层；浮层仍遵守侧栏互斥；恢复宽屏按记忆展示。
+  api.setOpen(true);
+  api.setNarrow(true);
+  assert.equal(api.visible(), false, '窄窗口自动隐藏');
+  api.setOverlay(true);
+  assert.equal(api.visible(), true, '窄窗口手动打开临时浮层');
+  api.setSidebar(true);
+  assert.equal(api.visible(), false, '临时浮层仍遵守右侧栏互斥');
+  api.setSidebar(false);
+  api.setNarrow(false);
+  assert.equal(api.visible(), true, '恢复宽屏后按展开记忆展示');
 });
 
 test('抽屉状态由宿主 frame 属性派生（[data-sidebar-drawer] 且未 collapsed）', () => {

@@ -170,7 +170,10 @@ test("面板顶部跟随真实标题栏，侧位由设置决定（v0.18.2）", (
   assert.match(source, /"data-side": panelSide,/);
   assert.match(source, /"data-style": panelStyle,/);
   assert.match(source, /left: panelSide === "left" \? `\$\{left\}px` : "auto",/);
-  assert.match(source, /right: panelSide === "right" \? \(panelStyle === "sidebar" \? "0px" : `\$\{HUD_PANEL_GAP\}px`\) : "auto",/);
+  assert.match(source, /right: panelSide === "right" \? `\$\{panelStyle === "sidebar" \? 0 : rightGap\}px` : "auto",/);
+  // v0.24.2：右侧锚点来自会话区（[data-phase]）右缘与窗口的差值，右侧栏展开时自动左移。
+  assert.match(source, /const frameRect = \(conversationRoot \?\? headerEl\)\?\.getBoundingClientRect\?\.\(\);/);
+  assert.match(source, /setRightGap\(Math\.max\(HUD_PANEL_GAP, Math\.round\(window\.innerWidth - frameRect\.right\) \+ HUD_PANEL_GAP\)\);/);
   assert.match(source, /maxHeight: panelStyle === "sidebar" \? "none" : \(limitH === null \? undefined : `\$\{limitH\}px`\),/);
   assert.match(source, /bottom: panelStyle === "sidebar" \? 0 : undefined,/);
   // 有会话页眉时跟随下沿；新建页的最低位置额外避开 Windows 原生标题栏。
@@ -185,10 +188,10 @@ test("面板顶部跟随真实标题栏，侧位由设置决定（v0.18.2）", (
   assert.match(source, /const HUD_FLOAT_INSET = 12;/);
   assert.match(source, /const HUD_FLOAT_RIGHT = 72;/);
   // 让位逻辑保留（新建会话页同样收窄正文，方向跟随面板侧位）
-  assert.match(source, /conversationBody\.style\.setProperty\(pushSide === "left" \? "margin-left" : "margin-right", `\$\{PANEL_WIDTH\}px`\);/);
+  assert.match(source, /body\.style\.setProperty\("--dsh-chat-end-reserve", reserveValue\);/);
   // 推挤/留白必须在同一提交内应用与清理（侧栏展开→面板卸载→同步移除空白）
   assert.match(source, /const useLayoutEffect = typeof react\.useLayoutEffect === "function" \? react\.useLayoutEffect : react\.useEffect;/);
-  assert.match(source, /useLayoutEffect\(\(\) => \{\s*\n\s*const headerEl = document\.querySelector/);
+  assert.match(source, /useLayoutEffect\(\(\) => \{[\s\S]*?(?:const|let) scrollEl = readScroll\(\);/);
 });
 
 test("主 HUD 面板保留主题描边并叠加柔和投影", () => {
