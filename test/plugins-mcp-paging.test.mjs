@@ -30,7 +30,7 @@ import { extractConst, extractFunction, hudClient } from "./helpers/client-harne
 
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
 const hostSource = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
-const { zh } = hudClient().dictionaries[0];
+const { zh, en } = hudClient().dictionaries[0];
 
 const nodes = (tree) => {
   const list = [];
@@ -238,8 +238,11 @@ test("MCP 模块：分页关闭时不分页、也不渲染「查看全部MCP」�
   assert.equal(nodes(tree).filter((node) => node.props?.className === "hud-list-more hud-list-more-center").length, 0, "没有查看全部入口");
 });
 
-test("插件模块：插件弹窗入口同样是灰色居中文字按钮，且文案为「查看全部插件」", () => {
-  assert.equal(zh.pluginsViewAll, "查看全部插件");
+test("v0.25.2：插件与 MCP 弹窗入口统一为「在弹窗中查看」", () => {
+  assert.equal(zh.pluginsViewAll, "在弹窗中查看");
+  assert.equal(zh.mcpViewAll, "在弹窗中查看");
+  assert.equal(en.pluginsViewAll, "View in dialog");
+  assert.equal(en.mcpViewAll, "View in dialog");
   assert.match(
     source,
     /className: "hud-list-more hud-list-more-center",\s*\n\s*onClick: \(\) => setPopupOpen\(true\),/,

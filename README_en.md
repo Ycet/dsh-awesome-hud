@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.25.1)](#️-upgrade-notes-v011x--v0251)
+- [⬆️ Upgrade Notes (v0.11.x → v0.25.2)](#️-upgrade-notes-v011x--v0252)
 - [📄 License](#-license)
 
 ---
@@ -49,7 +49,7 @@ Click to jump to a section.
 
 | Module | What you see and what you can do |
 | --- | --- |
-| Session | Workspace and session names, run state with live elapsed time while active, one chip for model and reasoning level (plus an Agent Team chip while teamwork is on); menus for rename, pin, branch, archive and copy. |
+| Session | Workspace and session names, run state (state name only by default, live elapsed time while hovering the whole session module), one chip for model and reasoning level (plus an Agent Team chip while teamwork is on); menus for rename, pin, branch, archive and copy. |
 | Context | Fill ratio and a seven-category bar, session stats and token usage; one-click compaction (with billion-context installed it explains that manual compaction is taken over), or a subagent that writes a handoff document. |
 | Usage | DeepSeek balance, OpenCode Go quota and Codex quota; one of them can show in the title while folded. |
 | Outputs | Documents, sheets, slides, images, videos, archives and txt files this session and its subagents wrote, delivered files and AI-generated images; click to preview, right click to add to chat, open in a floating panel or the default application, reveal or copy a path. |
@@ -70,7 +70,7 @@ The panel also offers **module folding and pinning**, **card and sidebar panel s
 
 ### Session module
 
-While the session state is Running, Waiting for subagents, Awaiting approval or Awaiting answer, the status chip shows its original text followed by “: … elapsed”, for example “Running: 34s elapsed”, and refreshes every second. Failed and Idle keep their original text. The elapsed time starts at the latest turn start of the current task. Seconds are shown without leading zeros; a full minute adds minutes and a full hour adds hours. When the host has not returned a valid turn start, the chip keeps its original text instead of showing a guessed duration. When the chip is wider than half the HUD panel, it moves to the line below the session name with its left edge aligned to the name.
+By default, the session status chip shows only the state name (Running, Waiting for subagents, Awaiting approval, Awaiting answer, Failed or Idle), with no elapsed time and no wrapping. The chip stays on the same line as the session name and stays right aligned and fully visible; when space runs out, the session name truncates first. While the mouse pointer is anywhere in the session module (including its header and session info area), the four active or waiting states above show only live elapsed time, for example “8m 8s elapsed”, refreshing every second with the same chip color; leaving the session module restores the state name. If the pointer is already inside the module when the state becomes active, elapsed time appears immediately. Touch and keyboard focus do not trigger the switch. When the host has not returned a valid turn start, the chip keeps its original state name instead of showing a guessed duration. Clicking a session name to rename hides the status chip; after the rename is committed or cancelled, hover logic resumes immediately if the pointer is still inside the session module. Clicking Handoff in the Context module immediately shows the yellow “Handoff in progress” chip, which never switches to elapsed time. Multiple handoffs can run at once, and the chip stays until all finish; a failed start rolls the chip back. The main session’s Running, Awaiting approval, Awaiting answer and Waiting for subagents states take priority over Handoff in progress, which in turn takes priority over Idle and Failed; when the handoff subagents end or fail, the real session state returns, including Failed. The handoff state is tracked by the host and stays visible after the HUD is closed and opened again or the page is refreshed. The session module header no longer shows the whale icon to the left of the workspace name, so the workspace name lines up with the session name.
 
 Shows the workspace name, the session name, the session state, and one chip with the model name and reasoning level (the chip color follows the level). While agent teamwork is on for the session, a purple `Agent Team` chip follows the model chip, with the hover title “Agent teamwork is on for this session”; it is a status label and is not clickable, and it disappears when teamwork is off or when an older DSH build has no such projection. When the model chip is too wide for both to share a line, the team chip drops to the next line. A left click on a name starts renaming in place, while a right click opens the menu at the pointer (a workspace that cannot be renamed falls back to the menu):
 
@@ -188,7 +188,7 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 
 - **List**: the note list shows every note; a click opens the editor and a hover shows `@`, copy and delete buttons; a copy sits below its original and adds a title suffix;
 - **Quote to input**: a hover on a note bar and a click on `@` append the note as a quote block to the current chat input (the chip reads “Note: title”), with an “Image N: file name” list ending the text and the note images added to the input, so the model can tie “image one / two” in the text to the real images; existing content stays, repeats are allowed and a note with only images uses its title;
-- **Completion**: while editing a note, type `@` at a line start or after a space to reference a workspace file, a folder or a session, or type `/` to pick a skill; the menu follows the caret, supports the arrow keys and Enter, and a folder drills down with Tab, while the inserted text stays plain;
+- **Completion**: while editing a note, type `@` at a line start or after a space to reference a workspace file, a folder or a session, or type `/` to pick a skill; the menu follows the caret, supports the arrow keys and Enter, and a folder drills down with Tab; after drilling down, picking a file inserts the full file path, while the inserted text stays plain;
 - **Order**: drag the handle at the left of a note bar to change the order;
 - **New note**: “Add note” starts an empty note in the editor; “Create from chat” starts a note from the input text and images;
 - **Delete**: the button turns into cancel and confirm, and a confirm deletes; “Delete all” asks for a confirmation too;
@@ -215,13 +215,13 @@ A to-do list shared per workspace: a check marks an item done and a second click
 
 ### MCP module
 
-Shares its rows with the official Plugins - Connectors page: installed official connectors (Feishu, WeCom, DingTalk, Tencent Meeting, Notion, Tencent Docs, Linear) come first, and custom MCP servers follow (`@deepseek-ai/dsh-mcp-manager/server` rows and legacy `dsh-mcp-client` rows). Each row shows an icon, a name, a gear and a switch: connectors use their package icon and custom servers use the generic placeholder artwork, while a server that fails to start shows a red Failed tag whose tooltip gives the host reason cut to 80 characters. A click on the switch starts or stops a row without a page refresh; connectors go through the official plugin manager bundle switch and report when DSH needs a restart. The gear to the left of the switch opens that MCP settings page under the official Plugins - Connectors tab and falls back to the Connectors tab or a hint when the page cannot be located. The header count covers both groups. HUD settings - MCP offers **Paged display** (off by default) plus **MCP servers per page** (2-20, 5 by default, locked while paging is off); with paging on, **View all MCP servers** sits above the page controls and opens the installed MCP dialog over the merged list, where servers and connectors can still be toggled.
+Shares its rows with the official Plugins - Connectors page: installed official connectors (Feishu, WeCom, DingTalk, Tencent Meeting, Notion, Tencent Docs, Linear) come first, and custom MCP servers follow (`@deepseek-ai/dsh-mcp-manager/server` rows and legacy `dsh-mcp-client` rows). Each row shows an icon, a name, a gear and a switch: connectors use their package icon and custom servers use the generic placeholder artwork, while a server that fails to start shows a red Failed tag whose tooltip gives the host reason cut to 80 characters. A click on the switch starts or stops a row without a page refresh; connectors go through the official plugin manager bundle switch and report when DSH needs a restart. The gear to the left of the switch opens that MCP settings page under the official Plugins - Connectors tab and falls back to the Connectors tab or a hint when the page cannot be located. The header count covers both groups. HUD settings - MCP offers **Paged display** (off by default) plus **MCP servers per page** (2-20, 5 by default, locked while paging is off); with paging on, **View in dialog** sits above the page controls and opens the installed MCP dialog over the merged list, where servers and connectors can still be toggled.
 
 ![MCP module](docs/module-mcp.png)
 
 ### Plugins module
 
-Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. A new version turns the tag yellow and reads **Update**; after an update, the tag returns to the version. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded; DSH checks for updates once on the first open each day. HUD settings - Plugins offers **Paged display** (off by default) plus **Plugins per page** (2-20, 5 by default, locked while paging is off); with paging on, the bottom shows previous / next buttons and a current / total page label, and **View all plugins** above them opens the installed plugins dialog. While any plugin has a pending update, the count label next to the title turns from grey to yellow; with nothing pending it stays grey, and no setting is needed. Pending plugins follow dsh-awesome-hud and return to their place in the plugin manager order after the update. The module only views and toggles plugins - it cannot uninstall, add or update plugins.
+Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. A new version turns the tag yellow and reads **Update**; after an update, the tag returns to the version. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded; DSH checks for updates once on the first open each day. HUD settings - Plugins offers **Paged display** (off by default) plus **Plugins per page** (2-20, 5 by default, locked while paging is off); with paging on, the bottom shows previous / next buttons and a current / total page label, and **View in dialog** above them opens the installed plugins dialog. While any plugin has a pending update, the count label next to the title turns from grey to yellow; with nothing pending it stays grey, and no setting is needed. Pending plugins follow dsh-awesome-hud and return to their place in the plugin manager order after the update. The module only views and toggles plugins - it cannot uninstall, add or update plugins.
 
 ![Plugins module](docs/module-plugins.png)
 
@@ -267,7 +267,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.25.1
+dsh plugin --profile web add dsh-awesome-hud@0.25.2
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -279,7 +279,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.1
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.1"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.2"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -297,7 +297,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.1/dsh-awesome-hud-0.25.1.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.2/dsh-awesome-hud-0.25.2.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -310,7 +310,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.1
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.2
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -392,10 +392,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.25.1)
+## ⬆️ Upgrade Notes (v0.11.x → v0.25.2)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.25.2: Session state chips are static single-line labels by default, show live elapsed time while hovering the whole session module, and show Handoff in progress during a handoff.** (1) Running, Waiting for subagents, Awaiting approval and Awaiting answer show only the state name by default, with no elapsed time and no wrapping. They stay on the same line as the session name, right aligned and fully visible, and the session name truncates first when space runs out. (2) While the mouse is anywhere in the session module, those four active labels show only live elapsed time, for example “8m 8s elapsed”, refreshing every second with the same chip color. Leaving the module restores the state name. If the pointer is already inside when the state becomes active, elapsed time appears immediately. Touch and keyboard focus do not trigger the switch. Without a valid turn start the label falls back to the state name. (3) Renaming hides the status chip while the inline input is shown; committing or cancelling restores hover behavior immediately if the pointer is still inside the module. (4) Clicking Handoff in the Context module immediately shows the yellow Handoff in progress chip, which never switches to elapsed time. Multiple handoffs can run concurrently, the chip stays until all finish, and a failed start rolls back immediately. The main session’s Running, Awaiting approval, Awaiting answer and Waiting for subagents states take priority over Handoff in progress, which outranks Idle and Failed; after the handoffs end, the real state returns, including Failed. (5) The host tracks the handoff state, so it stays visible after the HUD is closed and opened again or the page is refreshed. (6) The session module header no longer shows the whale icon to the left of the workspace name, so the workspace name aligns with the session name. (7) The paged Plugins and MCP modules both label their full-list entry View in dialog. (8) The Notes `@` file menu now inserts the full file path after drilling into a folder and picking a file, instead of only the folder path. Baseline: 1154 tests / 1151 passed / 0 failed / 3 skipped.
 
 **v0.25.1: Active status labels show live elapsed time, the name hover cards follow the theme surface, and all hover info cards sit outside the panel and close with a delay.** (1) The Running, Waiting for subagents, Awaiting approval and Awaiting answer labels append “: … elapsed” to their original text, for example “Running: 34s elapsed”. The elapsed time starts at the latest turn start of the current task and refreshes every second. Seconds are shown without leading zeros; a full minute adds minutes and a full hour adds hours. Other state labels stay unchanged. (2) The workspace and session name hover cards now use a white background and black text in the light theme, while the dark theme stays dark. Their content, position and 200ms delay stay the same. (3) Name hover cards and all existing module info cards now sit 10px outside the HUD panel without covering it, which fixes the name card covering the panel when the panel is docked left; file and folder hints open after 0.2 seconds. (4) Hover content is richer: a plan row shows its name, creation time and state chip; an output row shows the file name, absolute path and edit time; a Git file row shows its name, absolute path, edit time and stage state; a Git folder row shows its name, absolute path and stage state. (5) A session status chip wider than half the HUD panel moves to the line below the session name, aligned with the name left edge. (6) Hover info cards close 200ms after the pointer leaves the hot area. Moving the pointer onto a card during that delay cancels the close and keeps it open so its text can be selected. Baseline: 1140 tests / 1137 passed / 0 failed / 3 skipped.
 

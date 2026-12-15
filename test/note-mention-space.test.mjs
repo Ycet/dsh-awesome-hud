@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { extractFunction } from "./helpers/client-harness.mjs";
+import { extractArrowHandler, extractFunction } from "./helpers/client-harness.mjs";
 
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
 
@@ -78,4 +78,74 @@ test("便笺补空格：Tab 下钻目录后收起菜单也会结算（文本未�
   assert.match(source, /drillPendingRef\.current = \{ noteId: menu\.noteId, caret: inserted\.caret, before: inserted\.text \};/, "下钻时记住插入位置与当时的全文");
   assert.match(source, /const settleDrillPending = \(\) => \{[\s\S]*?if \(note\.text !== pending\.before\) return;[\s\S]*?noteSpaceAfterInsert\(note\.text, pending\.caret\)/, "收起菜单时按旧位置补空格，且文本变过就放弃");
   assert.match(source, /const closeTriggerMenu = \(\) => \{\s*\n\s*settleDrillPending\(\);/, "closeTriggerMenu 先结算下钻残留");
+});
+
+/**
+ * v0.25.2 修复回归：加载真实的 pickTriggerItem / settleDrillPending。
+ * docRef 只在 flush（对应 React 重新渲染）后前移，模拟同一批 setState 里
+ * 选中更新后紧接着关闭菜单会读到的旧文本。
+ */
+function loadPickFlow() {
+  const docRef = { current: { notes: [{ id: "n1", title: "便笺1", text: "@docs/handoff/", updatedAt: 1 }] } };
+  const drillPendingRef = { current: { noteId: "n1", caret: "@docs/handoff/".length, before: "@docs/handoff/" } };
+  const queued = [];
+  const carets = [];
+  const context = vm.createContext({
+    docRef,
+    drillPendingRef,
+    triggerMenu: {
+      noteId: "n1",
+      token: { start: 0, end: "@docs/handoff/".length, query: "docs/handoff/", quoted: false },
+      items: [],
+      active: 0,
+    },
+    updateNote(noteId, patch) {
+      const base = docRef.current;
+      queued.push({
+        ...base,
+        notes: base.notes.map((note) => (note.id === noteId ? { ...note, ...patch, updatedAt: 2 } : note)),
+      });
+    },
+    restoreNoteCaret(caret) { carets.push(caret); },
+    closeTriggerMenu() {},
+    triggerSeqRef: { current: 0 },
+    triggerTimerRef: { current: null },
+    triggerAbortRef: { current: null },
+    setTriggerMenu() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
+    NOTE_TRIGGER_DEBOUNCE_MS: 120,
+  });
+  vm.runInContext([
+    extractFunction("noteInsertToken"),
+    extractFunction("noteSpaceAfterInsert"),
+    `${extractArrowHandler("settleDrillPending")};`,
+    `${extractArrowHandler("pickTriggerItem")};`,
+    "this.pickTriggerItem = pickTriggerItem; this.settleDrillPending = settleDrillPending;",
+  ].join("\n"), context);
+  context.closeTriggerMenu = () => {
+    context.settleDrillPending();
+    context.triggerMenu = null;
+  };
+  return {
+    context, docRef, drillPendingRef, carets,
+    flush() { for (const next of queued.splice(0)) docRef.current = next; },
+  };
+}
+
+test("v0.25.2 修复：下钻文件夹后选中文件，只插入文件路径而不是文件夹", () => {
+  const flow = loadPickFlow();
+  flow.context.pickTriggerItem({ mention: "@docs/handoff/guide.md", fileKind: "file" }, "settle");
+  assert.equal(flow.drillPendingRef.current, null, "选中候选后先清掉下钻残留");
+  flow.flush();
+  assert.equal(flow.docRef.current.notes[0].text, "@docs/handoff/guide.md ", "旧文件夹文本不能覆盖刚选中的文件路径");
+  assert.deepEqual(flow.carets, ["@docs/handoff/guide.md ".length], "光标落在补好空格后的文件引用末尾");
+});
+
+test("v0.25.2 修复：下钻后直接关闭菜单仍沿用文件夹补空格规则", () => {
+  const flow = loadPickFlow();
+  flow.context.closeTriggerMenu();
+  flow.flush();
+  assert.equal(flow.docRef.current.notes[0].text, "@docs/handoff/ ", "Esc / 失焦时未完成的文件夹引用仍补一个空格");
+  assert.equal(flow.drillPendingRef.current, null);
 });

@@ -222,33 +222,27 @@ test("计划清单悬停：0.2 秒后生成三行信息卡（名称 / 创建时�
 	assert.equal(walk(tree).find((node) => node.props?.className === "hud-info-tip"), undefined, "移出悬停框满 200ms 后收起");
 });
 
-test("状态标签换行判定：严格超过面板宽度一半才换行", () => {
-	const context = vm.createContext({ Number });
-	const shouldWrap = vm.runInContext(`${extractFunction("sessionStatusShouldWrap")}\nsessionStatusShouldWrap;`, context);
-	const onNextLine = vm.runInContext(`${extractFunction("sessionStatusOnNextLine")}\nsessionStatusOnNextLine;`, context);
-	assert.equal(shouldWrap(151, 300), true);
-	assert.equal(shouldWrap(150, 300), false, "恰好一半不换行");
-	assert.equal(shouldWrap(149, 300), false);
-	assert.equal(shouldWrap(10, 0), false, "无效面板宽度不换行");
-	assert.equal(shouldWrap(Number.NaN, 300), false);
-	// 同一行时状态标签顶部落在名称行底部以上；换行后落到名称行底部以下。
-	assert.equal(onNextLine({ top: 157 }, { bottom: 175 }), false, "同一行不启用左对齐覆盖");
-	assert.equal(onNextLine({ top: 189 }, { bottom: 185 }), true, "自然换行或阈值换行都要左对齐");
-	assert.equal(onNextLine({ top: 184 }, { bottom: 185 }), true, "允许 1px 子像素误差");
-	assert.equal(onNextLine(null, { bottom: 185 }), false, "缺少矩形时不影响原排布");
+test("v0.25.2 状态标签单行：移除换行测宽逻辑，名称让位且标签右对齐不换行", () => {
+	// 旧的换行判定、测宽 ref/状态与 data-wrap/data-align-left 全部移除。
+	assert.doesNotMatch(clientSource, /sessionStatusShouldWrap|sessionStatusOnNextLine|statusChipRef|statusWrap|statusNextLine|data-wrap|data-align-left/);
+	assert.match(clientSource, /\.hud-session-name-row\{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0\}/);
+	assert.doesNotMatch(clientSource, /\.hud-session-name-row\{[^}]*flex-wrap:wrap/);
+	assert.match(clientSource, /\.hud-status-slot\{display:flex;flex:none;margin-left:auto;min-width:0\}/);
+	assert.match(clientSource, /\.hud-session-status-chip\{white-space:nowrap\}/);
+	assert.match(clientSource, /\.hud-name-hover\{flex:1 1 auto;min-width:0;display:block\}/);
+	assert.match(clientSource, /\.hud-session-name\{flex:1 1 auto\}/);
+	assert.match(clientSource, /\.hud-session-name\{[^}]*overflow:hidden;text-overflow:ellipsis;white-space:nowrap/);
+	assert.match(clientSource, /className: "hud-status-slot",/);
 });
 
-test("状态标签换行接线：实测状态标签与面板宽度，换行时独占名称下一行", () => {
-	assert.match(clientSource, /const statusLabelText = useSessionStatusLabel\(props\.statusKey, props\.statusText/);
-	assert.match(clientSource, /const statusChipRef = react\.useRef\(null\);/);
-	assert.match(clientSource, /const next = sessionStatusShouldWrap\(chipWidth, panelWidth\);/);
-	assert.match(clientSource, /const wrapped = sessionStatusOnNextLine\(chipRect, nameRect\);/);
-	assert.match(clientSource, /"data-wrap": statusWrap \? "true" : "false",/);
-	assert.match(clientSource, /"data-align-left": statusWrap \|\| statusNextLine \? "true" : "false",/);
-	assert.match(clientSource, /flex-wrap:wrap;row-gap:4px/);
-	assert.match(clientSource, /\.hud-status-slot\{display:flex;flex:none;margin-left:auto;min-width:0\}/);
-	assert.match(clientSource, /\.hud-status-slot\[data-wrap=true\]\{flex:0 0 100%;margin-left:0\}/);
-	assert.match(clientSource, /\.hud-status-slot\[data-align-left=true\]\{margin-left:0\}/);
+test("v0.25.2 悬停热区：整个会话模块监听指针进入/离开，仅鼠标触发", () => {
+	assert.match(clientSource, /const \[moduleHovered, setModuleHovered\] = react\.useState\(false\);/);
+	assert.match(clientSource, /const onModulePointerEnter = \(event\) => \{/);
+	assert.match(clientSource, /if \(type === undefined \|\| type === "" \|\| type === "mouse"\) setModuleHovered\(true\);/);
+	assert.match(clientSource, /className: "hud-section",\s+onPointerEnter: onModulePointerEnter,\s+onPointerLeave: onModulePointerLeave,\s+onPointerCancel: onModulePointerLeave,/);
+	assert.match(clientSource, /moduleHovered,/);
+	assert.match(clientSource, /props\.moduleHovered === true && !editing/);
+	assert.doesNotMatch(clientSource, /onFocus[^\n]*setModuleHovered|onClick[^\n]*setModuleHovered/);
 });
 
 test("共享延迟收起：默认 200ms，重新计时会取消旧计时器，取消后不再关闭", () => {

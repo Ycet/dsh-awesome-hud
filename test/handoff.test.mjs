@@ -160,7 +160,8 @@ test("宿主 handoff 失败分流：无存活 agent / 服务缺失 / 无 fork / 
 
 test("宿主：handoff 已进入路由方法白名单与接口注释表", () => {
   assert.match(hostSource, /method === "handoff"/);
-  assert.match(hostSource, /\/\/        handoff     → \{ok, subagentId\}/);
+  assert.match(hostSource, /\/\/        handoff     → \{ok, subagentId, handoffSubagentIds\}/);
+  assert.match(hostSource, /\/\/        subagents   → \{entries:\[\{id,mode,activity,depth,parentId,label\?\}\], handoffSubagentIds:\[\.\.\.\]\}/);
 });
 
 test("客户端：压缩按钮改为拆分按钮，左半压缩右半下拉", () => {
@@ -207,6 +208,11 @@ test("客户端接线：菜单项「交接」调用 handoff 接口并给成功/�
   assert.match(clientSource, /items: \[\{ key: "handoff", label: t\("contextHandoff"\), run: startHandoff \}\],/);
   assert.match(clientSource, /const toggleHandoffMenu = \(event\) => \{/);
   assert.match(clientSource, /await call\("handoff", \{ sessionId: targetSession, label: t\("handoffLabel"\) \}\);/);
+  // v0.25.2：点击即通知父级乐观显示，成功与失败都必须 settle 清除乐观标记。
+  assert.match(clientSource, /props\.onHandoffStart\?\.\(targetSession\);/);
+  assert.match(clientSource, /const started = await call\("handoff", \{ sessionId: targetSession, label: t\("handoffLabel"\) \}\);/);
+  assert.match(clientSource, /props\.onHandoffSettled\?\.\(targetSession, started \?\? \{\}\);/);
+  assert.match(clientSource, /props\.onHandoffSettled\?\.\(targetSession, null\);/);
   assert.match(clientSource, /toast\(t\("handoffStarted"\), "success"\);/);
   assert.match(clientSource, /toast\(interpolate\(t\("handoffFailed"\), \{ detail: error\?\.message \?\? String\(error\) \}\), "error"\);/);
   // 宿主错误码映射成本地化文案（缺失 agent / 无 fork 提供者），其余原样展示
