@@ -153,7 +153,8 @@ test("计划清单：超过 3 条默认只渲染 3 条，展开后全部渲染�
     plan: "body",
   }));
 
-  const controls = { expandedSlot: 1 };
+  // v0.25.1：PlansModule 的 useState 依次是 openId、hoverTip、expanded。
+  const controls = { expandedSlot: 2 };
   const context = makeSandbox(controls, {
     planStatusMeta: () => ({ kind: "pending", label: "待审批" }),
   });
@@ -171,7 +172,7 @@ test("计划清单：超过 3 条默认只渲染 3 条，展开后全部渲染�
   more.props.onClick();
   assert.equal(controls.next, true, "点击展开全部");
 
-  const openControls = { expanded: true, expandedSlot: 1 };
+  const openControls = { expanded: true, expandedSlot: 2 };
   const openContext = makeSandbox(openControls, {
     planStatusMeta: () => ({ kind: "pending", label: "待审批" }),
   });

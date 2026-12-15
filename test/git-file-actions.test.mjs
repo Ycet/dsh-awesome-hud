@@ -40,13 +40,29 @@ test('文件行左键先开官方「第 N 轮改动」review，再回退 diff ta
   assert.match(source, /call\("git\/file-preview", \{ sessionId: props\.sessionId, cwd: props\.cwd, path: file\.path \}\)/);
 });
 
-test('悬停文件行 0.5s 后在鼠标位置显示完整路径（v0.17.0）', () => {
-  assert.match(source, /onMouseEnter: \(event\) => scheduleFileTip\(event, file\.path\)/);
-  assert.match(source, /onMouseMove: \(event\) => \{ fileTipPosRef\.current = \{ x: event\.clientX, y: event\.clientY \}; \}/);
-  assert.match(source, /onMouseLeave: cancelFileTip/);
-  assert.match(source, /\}, 500\);/);
+test('悬停文件/文件夹行 0.2s 后在 HUD 面板外侧显示信息卡（v0.25.1）', () => {
+  assert.match(source, /onMouseEnter: \(event\) => scheduleFileTip\(event, file, group, "file"\)/);
+  assert.match(source, /onMouseEnter: \(event\) => scheduleFileTip\(event, node, group, "folder"\)/);
+  assert.match(source, /onMouseLeave: scheduleFileTipClose/);
+  assert.match(source, /const scheduleFileTipClose = \(\) => \{[\s\S]*?armHoverTipClose\(fileTipCloseTimerRef, window, \(\) => setFileTip\(null\)\);/);
+  assert.match(source, /onMouseEnter: cancelFileTipClose,\s*\n\s*onMouseLeave: scheduleFileTipClose,/);
+  assert.match(source, /\.hud-info-tip\{[^}]*pointer-events:auto;-webkit-user-select:text;user-select:text;cursor:text/);
+  assert.doesNotMatch(source, /fileTipPosRef|onMouseMove: \(event\) => \{ fileTipPosRef/);
+  assert.match(source, /\}, FILE_TIP_DELAY_MS\);/);
+  assert.match(source, /hudOutsideTipStyle\(anchorEl, 340\)/);
+  assert.match(source, /hudHoverCardContent\(gitChangeHoverInfo\(fileTip, props\.git\?\.root, t\)\)/);
+  // 文件四行：名称 / 绝对路径 / 编辑时间 / 暂存状态；文件夹三行：名称 / 绝对路径 / 暂存状态。
+  assert.match(source, /function gitChangeHoverInfo\(tip, root, translate\) \{/);
+  assert.match(source, /path: absoluteOf\(file\.path\),/);
+  assert.match(source, /timeText: time === "" \? t\("hoverEditedAtUnknown"\) : interpolate\(t\("hoverEditedAt"\), \{ time \}\),/);
+  assert.match(source, /if \(file\.staged === true\) statuses\.push\(\{ label: t\("hoverStaged"\), kind: "done" \}\);/);
+  assert.match(source, /if \(file\.unstaged === true\) statuses\.push\(\{ label: t\("hoverUnstaged"\), kind: "pending" \}\);/);
+  assert.match(source, /title: tip\.target\.name,[\s\S]*?statuses: \[\{ label: t\(staged \? "hoverStaged" : "hoverUnstaged"\), kind: staged \? "done" : "pending" \}\]/);
+  // 文件夹行不再依赖原生 title 触发慢速浏览器提示。
+  assert.doesNotMatch(source, /"aria-expanded": !collapsed,\s*\n\s*title: node\.path/);
   // git graph 提交记录的悬停提示同样统一为 0.5s。
   assert.match(source, /const hoverTip = \(event, commit\) => \{[\s\S]*?\}, 500\);/);
+  assert.match(source, /className: "hud-info-tip"/);
   assert.match(source, /className: "hud-file-tip"/);
   assert.match(source, /role: "tooltip"/);
   // 滚动/缩放时隐藏，避免提示停在已经移走的行上方。

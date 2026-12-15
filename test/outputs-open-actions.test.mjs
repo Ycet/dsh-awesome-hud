@@ -91,17 +91,18 @@ function loadOutputsModule(dict, extra = {}) {
     toast: () => {},
     t: (key) => dict[key] ?? key,
     interpolate: (template, values) => template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ""),
+    getPanelSide: () => "right",
     ...extra,
   });
   vm.runInContext(
-    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractConst("OUTPUT_TIP_DELAY_MS")}\n${extractConst("OUTPUT_APP_WAIT_MS")}\n`
+    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractConst("FILE_TIP_DELAY_MS")}\n${extractConst("HOVER_TIP_CLOSE_DELAY_MS")}\n${extractConst("HUD_HOVERCARD_GAP")}\n${extractConst("HUD_HOVERCARD_MARGIN")}\n${extractConst("OUTPUT_APP_WAIT_MS")}\n`
     + `${extractConst("OUTPUT_MANUAL_MAX")}\n${extractConst("OUTPUT_HIDDEN_MAX")}\n`
     + `${extractConst("OUTPUT_MANUAL_KEY")}\n${extractConst("OUTPUT_HIDDEN_KEY")}\n`
     + `${extractConst("outputsRefreshHooks")}\n`
     + `${extractFunction("loadJsonStorage")}\n${extractFunction("isStorageRecord")}\n`
     + `${extractFunction("commitStorage")}\n${extractFunction("outputScopeRecord")}\n`
     + `${extractFunction("writeOutputScopeRecord")}\n`
-    + `${extractFunction("fileHoverTipPlacement")}\n${extractFunction("previewListRows")}\n`
+    + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n`
     + `${extractFunction("listMoreButton")}\n${extractFunction("outputExtensionOf")}\n`
     + `${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
     + `async ${extractFunction("addPathToChat")}\n${extractFunction("OutputsModule")}\n`

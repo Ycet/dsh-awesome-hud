@@ -201,7 +201,7 @@ test("客户端接线：默认位于 git 之上、新建会话页不展示、说
   assert.match(source, /if \(outputFiles\.length === 0 && !manualAddOn\) return null;/, "无产物且未开手动添加时不渲染模块");
   assert.doesNotMatch(source, /supported: outputs\.supported !== false/, "不再向组件传 supported");
   assert.match(source, /const refreshOutputs = async \(optimistic = null\) => \{/, "轮询存在");
-  assert.match(source, /const polls = \[refreshGit, refreshSubagents, refreshPlans, refreshSessionFailure\]\.map\(singleFlight\)/, "git/子代理/计划/会话失败并入 5 秒轮询批次");
+  assert.match(source, /const polls = \[refreshGit, refreshSubagents, refreshPlans, refreshSessionFailure\];/, "git/子代理/计划/会话失败并入 5 秒轮询批次");
   assert.match(source, /void refreshOutputs\(\);/, "产物刷新在同一 5 秒批次里触发");
   assert.match(source, /withOptimisticOutput\(prev, entry\)/, "手动添加后先乐观插入列表顶部");
   assert.equal(source.includes("const manual = Object.entries(manualRecord).map(([path, addedAt]) => ({ path, addedAt }));"), true, "客户端按宿主约定发送手动条目数组（记录表在本地）");
@@ -308,18 +308,19 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
     toast: () => {},
     t: (key) => dict[key] ?? key,
     interpolate: (template, values) => template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ""),
+    getPanelSide: () => "right",
     ...extra,
   });
   vm.runInContext(
-    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractConst("OUTPUT_TIP_DELAY_MS")}\n`
+    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractConst("FILE_TIP_DELAY_MS")}\n${extractConst("HOVER_TIP_CLOSE_DELAY_MS")}\n${extractConst("HUD_HOVERCARD_GAP")}\n${extractConst("HUD_HOVERCARD_MARGIN")}\n`
     + `${extractConst("OUTPUT_MANUAL_KEY")}\n${extractConst("OUTPUT_HIDDEN_KEY")}\n${extractConst("OUTPUT_MANUAL_MAX")}\n${extractConst("OUTPUT_HIDDEN_MAX")}\n`
     + `${extractFunction("loadJsonStorage")}\n${extractFunction("persistSessionField")}\n${extractFunction("isStorageRecord")}\n${extractFunction("outputScopeRecord")}\n${extractFunction("writeOutputScopeRecord")}\n${extractFunction("commitStorage")}\n`
     + `${extractFunction("optimisticOutputEntry")}\n`
     + `${extractConst("IME_INPUT_PROPS")}\n${extractFunction("isImeComposing")}\n`
-    + `${extractFunction("fileHoverTipPlacement")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("outputExtensionOf")}\n${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
+    + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("outputExtensionOf")}\n${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
     + `async ${extractFunction("addPathToChat")}\n`
     + `${extractFunction("OutputsModule")}\n`
-    + `this.OutputsModule = OutputsModule; this.outputExtensionOf = outputExtensionOf; this.outputFileMention = outputFileMention; this.previewListRows = previewListRows; this.fileHoverTipPlacement = fileHoverTipPlacement; this.OUTPUT_TIP_DELAY_MS = OUTPUT_TIP_DELAY_MS;`,
+    + `this.OutputsModule = OutputsModule; this.outputExtensionOf = outputExtensionOf; this.outputFileMention = outputFileMention; this.previewListRows = previewListRows; this.hudOutsideTipPlacement = hudOutsideTipPlacement; this.FILE_TIP_DELAY_MS = FILE_TIP_DELAY_MS;`,
     context,
   );
   // 预置「已展开」的初始 state（组件内是 useState(false)，槽位 0 即展开态）。
@@ -342,8 +343,18 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
     timersByDelay,
     context,
     rowsView: context.previewListRows,
-    placement: context.fileHoverTipPlacement,
-    delay: context.OUTPUT_TIP_DELAY_MS,
+    placement: context.hudOutsideTipPlacement,
+    delay: context.FILE_TIP_DELAY_MS,
+  };
+}
+
+/** 悬停提示的假锚点：提供 closest('.hud-panel') 与真实矩形读取接口。 */
+function tipAnchor(anchorRect, panelRect = { left: 1000, right: 1272, top: 40, bottom: 760 }) {
+  const panel = { getBoundingClientRect: () => panelRect };
+  return {
+    isConnected: true,
+    closest: (selector) => (selector === ".hud-panel" ? panel : null),
+    getBoundingClientRect: () => anchorRect,
   };
 }
 
@@ -388,10 +399,10 @@ test("组件：计数、文件名与目录、截断提示；无产物时整个�
   assert.equal(barButtons[2].props["aria-label"], zh.moreActions);
   assert.equal(walk(barButtons[2]).some((node) => node.type === "MoreIcon"), true, "使用官方省略号图标");
   assert.equal(rows[0].props.className, "hud-output-row");
-  // v0.20.0：改用自定义悬停提示（0.5s、跟随鼠标），不再挂原生 title（避免两个提示同时出现）。
+  // v0.25.1：自定义悬停信息卡（0.2s、贴在 HUD 面板外侧），不再挂原生 title 或跟随鼠标。
   assert.equal(rows[0].props.title, undefined);
   assert.equal(typeof rows[0].props.onMouseEnter, "function");
-  assert.equal(typeof rows[0].props.onMouseMove, "function");
+  assert.equal(rows[0].props.onMouseMove, undefined, "悬停框按文件行定位，不再跟随鼠标");
   assert.equal(typeof rows[0].props.onMouseLeave, "function");
   assert.equal(rows[0].props["aria-label"], "docs/a.md");
   // v0.22.3：后缀标签是纯文本，颜色由 CSS 统一控制（不内联颜色）。
@@ -560,116 +571,173 @@ test("v0.19.2：列表默认只给前 3 个，超过时提供「展开其余 n �
   assert.equal(walk(smallTree).find((node) => node.props?.className === "hud-list-more"), undefined, "不超过 3 个时没有入口");
 });
 
-test("v0.20.0：悬停 0.5 秒在鼠标位置弹出与 git 一致的路径提示", () => {
+test("v0.25.1：悬停 0.2 秒在 HUD 面板外侧展示三行产物信息卡", () => {
   const { zh } = hudClient().dictionaries[0];
   const runtime = loadOutputsModule(zh);
-  assert.equal(runtime.delay, 500, "悬停延迟固定为 0.5 秒");
-  const files = [{ path: "docs/a.md", display: "docs/a.md", name: "a.md", dir: "docs" }];
+  assert.equal(runtime.delay, 200, "悬停延迟固定为 0.2 秒");
+  const editedAt = new Date(2026, 11, 15, 16, 4, 0).getTime();
+  const files = [{ path: "docs/a.md", display: "docs/a.md", name: "a.md", dir: "docs", absolutePath: "/work/docs/a.md", mtime: editedAt }];
+  const props = { files, cwd: "/work", limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} };
 
-  let tree = runtime.render({ files, limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} });
+  let tree = runtime.render(props);
   let row = walk(tree).find((node) => node.type === "button" && node.props.className === "hud-output-row");
-  row.props.onMouseEnter({ clientX: 300, clientY: 200 });
+  assert.equal(row.props.onMouseMove, undefined, "不再用 mousemove 跟随鼠标");
+  row.props.onMouseEnter({ currentTarget: tipAnchor({ left: 1040, right: 1200, top: 200, bottom: 224 }) });
   // 计时器未到：不弹提示。
-  tree = runtime.render({ files, limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} });
-  assert.equal(walk(tree).find((node) => node.props?.className === "hud-file-tip"), undefined, "0.5 秒内不出现提示");
+  tree = runtime.render(props);
+  assert.equal(walk(tree).find((node) => node.props?.className === "hud-info-tip"), undefined, "0.2 秒内不出现提示");
 
-  runtime.fireTimers(500);
-  tree = runtime.render({ files, limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} });
-  const tip = walk(tree).find((node) => node.props?.className === "hud-file-tip");
-  assert.ok(tip, "悬停超过 0.5 秒后出现提示");
+  runtime.fireTimers(200);
+  tree = runtime.render(props);
+  const tip = walk(tree).find((node) => node.props?.className === "hud-info-tip");
+  assert.ok(tip, "悬停满 0.2 秒后出现提示");
   assert.equal(tip.props.role, "tooltip");
-  // 内容与 git 变更文件行的提示一致：只有完整相对路径，没有标签行。
-  assert.equal(textOf(tip), "docs/a.md");
-  // 定位与 git 共用：鼠标右下 12 / 18px，宽度按剩余空间收敛。
-  assert.deepEqual([tip.props.style.left, tip.props.style.top, tip.props.style.maxWidth], [312, 218, 960]);
-  assert.equal(tip.props.style.transform, undefined, "空间足够时显示在鼠标下方");
+  // 面板停右：信息卡紧贴面板左缘外侧 10px；宽度上限 340，纵向与文件行顶部对齐。
+  assert.deepEqual(JSON.parse(JSON.stringify(tip.props.style)), { right: 290, top: 200, maxWidth: 340, maxHeight: 592 });
+  const lines = walk(tip).filter((node) => /^hud-hovercard-(title|path|time)$/u.test(node.props?.className ?? "")).map(textOf);
+  assert.deepEqual(lines, ["a.md", "/work/docs/a.md", "编辑于 2026-12-15 16:04"], "文件名、绝对路径、编辑时间分三行");
 
-  // 鼠标移动后按最后一次位置弹提示（不是进入点）。
-  row = walk(tree).find((node) => node.type === "button" && node.props.className === "hud-output-row");
+  // 换到视口下半屏的行：信息卡改为底边对齐该行、向上展开；位置只由行矩形决定。
   row.props.onMouseLeave();
-  tree = runtime.render({ files, limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} });
+  tree = runtime.render(props);
   row = walk(tree).find((node) => node.type === "button" && node.props.className === "hud-output-row");
-  row.props.onMouseEnter({ clientX: 100, clientY: 100 });
-  row.props.onMouseMove({ clientX: 420, clientY: 320 });
-  runtime.fireTimers(500);
-  tree = runtime.render({ files, limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} });
-  const moved = walk(tree).find((node) => node.props?.className === "hud-file-tip");
-  assert.deepEqual([moved.props.style.left, moved.props.style.top], [432, 338], "按最后一次 mousemove 定位");
+  row.props.onMouseEnter({ currentTarget: tipAnchor({ left: 1040, right: 1200, top: 600, bottom: 624 }) });
+  runtime.fireTimers(200);
+  tree = runtime.render(props);
+  const lower = walk(tree).find((node) => node.props?.className === "hud-info-tip");
+  assert.deepEqual(JSON.parse(JSON.stringify(lower.props.style)), { right: 290, bottom: 176, maxWidth: 340, maxHeight: 616 });
 });
 
-test("v0.20.0：离开 / 按下 / 点击都会收起提示", () => {
+test("v0.25.1：离开 / 按下 / 点击都会收起产物悬停信息卡", () => {
   const { zh } = hudClient().dictionaries[0];
   const runtime = loadOutputsModule(zh);
   const files = [{ path: "out.png", display: "out.png", name: "out.png", dir: "" }];
   const opened = [];
   const props = { files, limit: 10, truncated: false, fold: false, onOpen: (file) => opened.push(file.path), onFoldChange: () => {} };
   const rowOf = (tree) => walk(tree).filter((node) => node.type === "button" && node.props.className === "hud-output-row")[0];
+  const anchor = tipAnchor({ left: 1040, right: 1200, top: 200, bottom: 224 });
 
-  // 500ms 内离开：计时器被取消，不再弹提示。
+  // 200ms 内离开：计时器被取消，不再弹提示。
   let tree = runtime.render(props);
-  rowOf(tree).props.onMouseEnter({ clientX: 200, clientY: 200 });
+  rowOf(tree).props.onMouseEnter({ currentTarget: anchor });
   rowOf(tree).props.onMouseLeave();
-  runtime.fireTimers(500);
+  runtime.fireTimers(200);
   tree = runtime.render(props);
-  assert.equal(walk(tree).find((node) => node.props?.className === "hud-file-tip"), undefined, "离开后不再弹出");
+  assert.equal(walk(tree).find((node) => node.props?.className === "hud-info-tip"), undefined, "离开后不再弹出");
 
-  // 弹出后离开：立即收起。
-  rowOf(tree).props.onMouseEnter({ clientX: 200, clientY: 200 });
-  runtime.fireTimers(500);
+  // 弹出后离开热区：不立即消失，延迟 200ms 收起。
+  rowOf(tree).props.onMouseEnter({ currentTarget: anchor });
+  runtime.fireTimers(200);
   tree = runtime.render(props);
-  assert.ok(walk(tree).find((node) => node.props?.className === "hud-file-tip"));
+  assert.ok(walk(tree).find((node) => node.props?.className === "hud-info-tip"));
   rowOf(tree).props.onMouseLeave();
   tree = runtime.render(props);
-  assert.equal(walk(tree).find((node) => node.props?.className === "hud-file-tip"), undefined, "离开即收起");
+  assert.ok(walk(tree).find((node) => node.props?.className === "hud-info-tip"), "离开热区后先保留，留出移入提示框的时间");
+  runtime.fireTimers(200);
+  tree = runtime.render(props);
+  assert.equal(walk(tree).find((node) => node.props?.className === "hud-info-tip"), undefined, "离开热区满 200ms 后收起");
 
   // 弹出后按下（拖拽 / 右键）也会收起。
-  rowOf(tree).props.onMouseEnter({ clientX: 200, clientY: 200 });
-  runtime.fireTimers(500);
+  rowOf(tree).props.onMouseEnter({ currentTarget: anchor });
+  runtime.fireTimers(200);
   tree = runtime.render(props);
   rowOf(tree).props.onPointerDown();
   tree = runtime.render(props);
-  assert.equal(walk(tree).find((node) => node.props?.className === "hud-file-tip"), undefined, "按下即收起");
+  assert.equal(walk(tree).find((node) => node.props?.className === "hud-info-tip"), undefined, "按下即收起");
 
   // 弹出后点击：先收起提示，再打开文件。
-  rowOf(tree).props.onMouseEnter({ clientX: 200, clientY: 200 });
-  runtime.fireTimers(500);
+  rowOf(tree).props.onMouseEnter({ currentTarget: anchor });
+  runtime.fireTimers(200);
   tree = runtime.render(props);
   rowOf(tree).props.onClick();
   tree = runtime.render(props);
-  assert.equal(walk(tree).find((node) => node.props?.className === "hud-file-tip"), undefined, "点击即收起");
+  assert.equal(walk(tree).find((node) => node.props?.className === "hud-info-tip"), undefined, "点击即收起");
   assert.deepEqual(opened, ["out.png"], "点击仍然打开文件");
 });
 
-test("v0.20.0：fileHoverTipPlacement 靠近底部翻到上方、靠右收进视口、窄视口收敛宽度", () => {
+test("v0.25.1：悬停框延迟收起，移入提示框或回到热区会保持展示", () => {
   const runtime = loadOutputsModule(hudClient().dictionaries[0].zh);
-  const placement = runtime.placement;
-  const plainPlacement = (x, y, width, height) => JSON.parse(JSON.stringify(placement(x, y, width, height)));
-  // 与 git 文件行同一套算法：右下 12 / 18px，最左保留 8px，宽度按剩余空间收敛。
-  assert.deepEqual(plainPlacement(300, 200, 1280, 800), { left: 312, top: 218, below: true, maxWidth: 960 });
-  // 底部空间不足（800 - 24 = 776 < 798）：翻到鼠标上方并上移 8px。
-  assert.deepEqual(plainPlacement(300, 780, 1280, 800), { left: 312, top: 772, below: false, maxWidth: 960 });
-  // 靠右：向左收到视口内，宽度收敛到剩余空间（1280 - 1072 - 8 = 200）。
-  assert.deepEqual(plainPlacement(1270, 100, 1280, 800), { left: 1072, top: 118, below: true, maxWidth: 200 });
-  // 窄视口：左侧留 8px，宽度至少 120。
-  assert.deepEqual(plainPlacement(10, 10, 200, 800), { left: 8, top: 28, below: true, maxWidth: 184 });
+  const files = [{ path: "out.png", display: "out.png", name: "out.png", dir: "", absolutePath: "/work/out.png", mtime: 1 }];
+  const props = { files, limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} };
+  const rowOf = (tree) => walk(tree).filter((node) => node.type === "button" && node.props.className === "hud-output-row")[0];
+  const tipOf = (tree) => walk(tree).find((node) => node.props?.className === "hud-info-tip");
+  const anchor = tipAnchor({ left: 1040, right: 1200, top: 200, bottom: 224 });
+  let tree = runtime.render(props);
+  rowOf(tree).props.onMouseEnter({ currentTarget: anchor });
+  runtime.fireTimers(200);
+  tree = runtime.render(props);
+  let tip = tipOf(tree);
+  assert.ok(tip);
+  assert.match(String(tip.props.onMouseEnter), /cancelTipClose|cancelHoverTipClose/);
+  assert.match(String(tip.props.onMouseLeave), /scheduleTipClose|armHoverTipClose/);
+
+  // 离开热区后移入提示框：200ms 内取消收起，可以停在框内选取文字。
+  rowOf(tree).props.onMouseLeave();
+  tree = runtime.render(props);
+  assert.ok(tipOf(tree), "离开热区后先保持展示");
+  tip = tipOf(tree);
+  tip.props.onMouseEnter();
+  runtime.fireTimers(200);
+  tree = runtime.render(props);
+  assert.ok(tipOf(tree), "移入提示框后保持展示，不因原热区计时器到点而消失");
+
+  // 离开提示框：仍延迟 200ms 收起。
+  tip = tipOf(tree);
+  tip.props.onMouseLeave();
+  tree = runtime.render(props);
+  assert.ok(tipOf(tree), "移出提示框后先保持展示");
+  runtime.fireTimers(200);
+  tree = runtime.render(props);
+  assert.equal(tipOf(tree), undefined, "移出提示框满 200ms 后收起");
+
+  // 延迟收起期间回到原热区：保持原卡片，不重新等待打开。
+  rowOf(tree).props.onMouseEnter({ currentTarget: anchor });
+  runtime.fireTimers(200);
+  tree = runtime.render(props);
+  assert.ok(tipOf(tree));
+  rowOf(tree).props.onMouseLeave();
+  tree = runtime.render(props);
+  rowOf(tree).props.onMouseEnter({ currentTarget: anchor });
+  runtime.fireTimers(200);
+  tree = runtime.render(props);
+  assert.ok(tipOf(tree), "从延迟收起窗口回到原热区，卡片保持展示");
 });
 
-test("v0.20.0：文件行向右缩进、悬停提示复用 git 的路径提示样式", () => {
+test("v0.25.1：hudOutsideTipPlacement 左右面板都贴外侧，并收敛宽度与视口边界", () => {
+  const runtime = loadOutputsModule(hudClient().dictionaries[0].zh);
+  const placement = runtime.placement;
+  const plainPlacement = (...args) => JSON.parse(JSON.stringify(placement(...args)));
+  const anchor = { top: 200, bottom: 224 };
+  // 面板停右：框在面板左外侧，右缘 = 视口宽 - 面板左缘 + 10。
+  assert.deepEqual(plainPlacement("right", { left: 900, right: 1270 }, anchor, 1280, 800, 520), { right: 390, top: 200, maxWidth: 520, maxHeight: 592 });
+  // 面板停左：框在面板右外侧，左缘 = 面板右缘 + 10。
+  assert.deepEqual(plainPlacement("left", { left: 20, right: 500 }, anchor, 1280, 800, 520), { left: 510, top: 200, maxWidth: 520, maxHeight: 592 });
+  // 外侧可用宽度不足期望宽度时按外侧空间收敛，绝不跨回面板。
+  assert.deepEqual(plainPlacement("right", { left: 400, right: 900 }, anchor, 1280, 800, 520), { right: 890, top: 200, maxWidth: 382, maxHeight: 592 });
+  // 视口下半屏：底边对齐行底部、框向上展开。
+  assert.deepEqual(plainPlacement("right", { left: 900, right: 1270 }, { top: 600, bottom: 624 }, 1280, 800, 520), { right: 390, bottom: 176, maxWidth: 520, maxHeight: 616 });
+  // 面板外侧连 80px 都没有：返回 null，宁可不显示也不压住面板。
+  assert.equal(placement("right", { left: 40, right: 300 }, anchor, 1280, 800, 520), null);
+  assert.equal(placement("left", { left: 20, right: 1190 }, anchor, 1280, 800, 520), null);
+});
+
+test("v0.25.1：产物悬停信息卡使用共享外侧定位与三行主题内容", () => {
   // 文件行与「展开其余 / 收起」按模块标题文字对齐（14px 模块内边距 + 24px 缩进）。
   assert.match(source, /\.hud-output-section \.hud-output-row,\.hud-output-section \.hud-list-more\{padding-left:24px\}/);
-  // 悬停提示：复用 git 变更文件行的 .hud-file-tip（等宽、可换行、跟随鼠标），只显示完整相对路径。
-  assert.match(source, /className: "hud-file-tip",\s*\n\s*role: "tooltip",/);
-  assert.match(source, /}, tip\.text\),/);
-  assert.match(source, /setTip\(\{ text: file\.path, \.\.\.fileHoverTipPlacement\(x, y, window\.innerWidth, window\.innerHeight\) \}\);/);
-  // git 文件行与产物共用同一套定位。
-  assert.match(source, /setFileTip\(\{ text, \.\.\.fileHoverTipPlacement\(x, y, window\.innerWidth, window\.innerHeight\) \}\);/);
-  // 旧的两行标签气泡已移除。
-  assert.doesNotMatch(source, /\.hud-output-tip/);
-  assert.doesNotMatch(source, /outputsTipDir|outputsTipRoot|outputsTipName|outputsTipPath/);
-  // 说明页要点：显示完整相对路径。
+  assert.match(source, /className: "hud-info-tip"/);
+  assert.match(source, /setTip\(\{ file, style \}\);/);
+  assert.match(source, /hudOutsideTipStyle\(anchorEl, 340\)/);
+  assert.match(source, /hudHoverCardContent\(tipInfo\)/);
+  assert.match(source, /hoverEditedAt/);
+  assert.match(source, /\.hud-info-tip\{[^}]*pointer-events:auto;-webkit-user-select:text;user-select:text;cursor:text/);
+  assert.match(source, /const scheduleTipClose = \(\) => \{[\s\S]*?armHoverTipClose\(tipCloseTimerRef, window, \(\) => setTip\(null\)\);/);
+  assert.doesNotMatch(source, /fileHoverTipPlacement|tipPosRef|fileTipPosRef/);
+  // 说明页要点：悬停 0.2 秒、贴在 HUD 面板外侧、显示完整信息。
   const { zh, en } = hudClient().dictionaries[0];
-  assert.match(zh.guideOutputsHover, /完整相对路径/);
-  assert.match(en.guideOutputsHover, /full relative path/);
+  assert.match(zh.guideOutputsHover, /0\.2 秒/);
+  assert.match(zh.guideOutputsHover, /外侧/);
+  assert.match(en.guideOutputsHover, /0\.2-second/);
+  assert.match(en.guideOutputsHover, /outside/);
 });
 
 test("点击打开：调用 sidebarRight.openResource；服务缺失或抛错时 toast", () => {

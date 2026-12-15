@@ -135,6 +135,7 @@ test("官方 HoverCard：工作区悬停框 200ms，内容为名称 / 路径 / �
   const card = cardOf(workspace.type(workspace.props));
   assert.equal(card.props.openDelayMs, 200, "悬停 200ms 后出现");
   assert.equal(card.props.disabled, false, "菜单未打开时悬停框可用");
+  assert.equal(card.props.surface, "theme", "悬停框使用主题表面");
   const classes = classNames(card.props.content);
   assert.ok(classes.includes("hud-hovercard-title"), "标题行");
   assert.ok(classes.includes("hud-hovercard-path"), "路径行");
@@ -150,6 +151,7 @@ test("官方 HoverCard：会话悬停框带相对时间与状态点", () => {
   const row = titleRowElement(sessionModule(client));
   const card = cardOf(row.type(row.props));
   assert.equal(card.props.openDelayMs, 200);
+  assert.equal(card.props.surface, "theme", "会话悬停框同样使用主题表面");
   const classes = classNames(card.props.content);
   assert.ok(classes.includes("hud-hovercard-title"));
   assert.ok(classes.includes("hud-hovercard-path"));
@@ -234,8 +236,11 @@ test("四处「···」入口与样式类都在源码里，且各自打开对�
   for (const rule of [".hud-name-row{", ".hud-name-hover{", ".hud-more-btn{", ".hud-hovercard{", ".hud-hovercard-title{"]) {
     assert.ok(clientSource.includes(rule), `样式表必须包含 ${rule}`);
   }
-  assert.ok(clientSource.includes("--dsw-alias-hovercard-label-primary"), "悬停框标题沿用官方 hovercard 色阶");
-  assert.ok(clientSource.includes("--dsw-alias-hovercard-label-secondary"), "悬停框次要文字沿用官方 hovercard 色阶");
+  assert.ok(clientSource.includes(".hud-hovercard-title{font-size:14px;line-height:20px;color:var(--dsw-alias-label-primary)"), "悬停框标题使用主题主文字色");
+  assert.ok(clientSource.includes(".hud-hovercard-path{font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary)"), "悬停框路径使用主题次要文字色");
+  assert.ok(clientSource.includes(".hud-hovercard-time{font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary)}"), "悬停框时间使用主题次要文字色");
+  assert.ok(clientSource.includes(".hud-hovercard-status{display:flex;align-items:center;gap:8px;font-size:12px;line-height:20px;color:var(--dsw-alias-label-tertiary)}"), "悬停框状态使用主题三级文字色");
+  assert.equal(clientSource.includes("--dsw-alias-hovercard-label-"), false, "不再使用仅适配深色表面的文字色");
   // 「···」在名称行里默认隐藏、悬浮时才出现（避免常驻遮挡名称）。
   assert.ok(clientSource.includes(".hud-name-row .hud-more-btn{opacity:0;visibility:hidden"), "名称行内默认隐藏");
   assert.ok(clientSource.includes(".hud-name-row:hover .hud-more-btn"), "悬浮时出现");
@@ -247,6 +252,7 @@ test("文案：新增键中英成对；版本与更新日志按五类分组", ()
   const keys = [
     "moreActions", "hudShowPanel", "hudHidePanel",
     "hoverCreatedAt", "hoverTimeAgo", "timeNow", "timeMinutes", "timeHours", "timeDays", "timeMonths", "timeYears", "dateYmd",
+    "changelog0251HoverSurface",
   ];
   for (const key of keys) {
     assert.equal(typeof zh[key], "string", `中文缺 ${key}`);
@@ -254,11 +260,11 @@ test("文案：新增键中英成对；版本与更新日志按五类分组", ()
   }
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
   const latest = entries[0];
-  assert.equal(latest.version, "v0.25.0", "更新日志首条是本版");
+  assert.equal(latest.version, "v0.25.1", "更新日志首条是本版");
   const order = ["changelogGroupFeature", "changelogGroupExperience", "changelogGroupChange", "changelogGroupFix", "changelogGroupOther"];
   const positions = latest.groups.map((group) => order.indexOf(group.title));
   assert.ok(positions.every((index) => index >= 0), "分组只能取自固定五类");
   assert.equal(JSON.stringify([...positions].sort((a, b) => a - b)), JSON.stringify([...positions]), "分组顺序固定");
-  assert.ok(latest.groups.some((group) => group.title === "changelogGroupFeature"), "本版有「新增功能」分类");
-  assert.ok(latest.groups.some((group) => group.title === "changelogGroupExperience"), "本版有「体验优化」分类");
+  assert.ok(latest.groups.length >= 1, "本版至少有一个非空分类");
+  assert.ok(latest.groups.every((group) => group.items.length >= 1), "分类不能为空");
 });

@@ -1,0 +1,297 @@
+// dsh-awesome-hud — v0.25.1：悬停信息卡内容与宿主 Git 编辑时间。
+import assert from "node:assert/strict";
+import test from "node:test";
+import vm from "node:vm";
+import { mkdtempSync, statSync, utimesSync, writeFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { collectGitSnapshot } from "../lib/index.js";
+import { hudClient, extractFunction, extractConst, clientSource } from "./helpers/client-harness.mjs";
+
+const zh = hudClient().dictionaries[0].zh;
+const walk = (node) => {
+	if (node === null || node === undefined) return [];
+	if (Array.isArray(node)) return node.flatMap(walk);
+	if (typeof node !== "object") return [node];
+	return [node, ...(node.children ?? []).flatMap(walk)];
+};
+const textOf = (node) => walk(node).filter((child) => typeof child === "string" || typeof child === "number").join("");
+const linesOfCard = (node) => walk(node)
+	.filter((child) => /^hud-hovercard-(title|path|time|status)$/u.test(child.props?.className ?? ""))
+	.map(textOf);
+const fakeAnchor = { isConnected: true, getBoundingClientRect: () => ({ left: 1000, top: 200, right: 1200, bottom: 224 }) };
+const translateZh = (key) => zh[key] ?? key;
+
+function gitHoverContext() {
+	const context = vm.createContext({
+		react: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) },
+		interpolate: (template, values) => String(template).replace(/\{(\w+)\}/gu, (_, key) => values[key] ?? ""),
+		splitRelativePath: (path) => {
+			const slash = path.lastIndexOf("/");
+			return slash < 0 ? { name: path, dir: "" } : { name: path.slice(slash + 1), dir: path.slice(0, slash) };
+		},
+		formatHoverDateTime: (time) => (time === 0 ? "" : "2026-12-15 16:04"),
+		t: translateZh,
+	});
+	vm.runInContext(`${extractFunction("gitChangeHoverInfo")}\n${extractFunction("hudHoverCardContent")}`, context);
+	return context;
+}
+
+test("Git 悬停信息：文件三行或四行，文件夹三行，暂存状态随分组与文件标记给出", () => {
+	const context = gitHoverContext();
+	const root = "/work/repo";
+	const both = context.gitChangeHoverInfo({
+		kind: "file", group: "changes", target: { path: "dsh/lib/client.js", staged: true, unstaged: true, mtime: 1 },
+	}, root, translateZh);
+	assert.deepEqual(JSON.parse(JSON.stringify(both)), {
+		title: "client.js",
+		path: "/work/repo/dsh/lib/client.js",
+		timeText: "编辑于 2026-12-15 16:04",
+		statuses: [{ label: "已暂存", kind: "done" }, { label: "未暂存", kind: "pending" }],
+	});
+	assert.deepEqual(linesOfCard(context.hudHoverCardContent(both)), [
+		"client.js", "/work/repo/dsh/lib/client.js", "编辑于 2026-12-15 16:04", "已暂存未暂存",
+	], "文件信息分为四行");
+	assert.deepEqual(Array.from(context.hudHoverCardContent(both).children).map((node) => node.props.className), [
+		"hud-hovercard-title", "hud-hovercard-path", "hud-hovercard-time", "hud-hovercard-status",
+	]);
+
+	const deleted = context.gitChangeHoverInfo({
+		kind: "file", group: "changes", target: { path: "gone.txt", staged: false, unstaged: true, mtime: 0 },
+	}, root, translateZh);
+	assert.equal(deleted.timeText, "编辑时间未知", "删除文件没有 mtime 时仍保留编辑时间行");
+	assert.equal(deleted.path, "/work/repo/gone.txt");
+	assert.deepEqual(JSON.parse(JSON.stringify(deleted.statuses)), [{ label: "未暂存", kind: "pending" }]);
+
+	const folderStaged = context.gitChangeHoverInfo({ kind: "folder", group: "staged", target: { name: "lib", path: "dsh/lib" } }, root, translateZh);
+	assert.deepEqual(JSON.parse(JSON.stringify(folderStaged)), {
+		title: "lib",
+		path: "/work/repo/dsh/lib",
+		statuses: [{ label: "已暂存", kind: "done" }],
+	});
+	assert.deepEqual(linesOfCard(context.hudHoverCardContent(folderStaged)), ["lib", "/work/repo/dsh/lib", "已暂存"], "文件夹信息分为三行");
+	const folderChanges = context.gitChangeHoverInfo({ kind: "folder", group: "changes", target: { name: "lib", path: "dsh/lib" } }, "", translateZh);
+	assert.equal(folderChanges.path, "dsh/lib", "仓库根不可用时仍用相对路径占位");
+	assert.deepEqual(JSON.parse(JSON.stringify(folderChanges.statuses)), [{ label: "未暂存", kind: "pending" }]);
+});
+
+test("宿主 git 快照为现有变更文件带 mtime，删除文件为 0，轻量快照不额外 stat", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "hud-git-mtime-"));
+	try {
+		const existing = join(dir, "existing.txt");
+		const added = join(dir, "added.txt");
+		writeFileSync(existing, "changed\n");
+		writeFileSync(added, "new\n");
+		const fixed = new Date(2026, 11, 15, 16, 4, 0);
+		utimesSync(existing, fixed, fixed);
+		utimesSync(added, fixed, fixed);
+		const root = realpathSync(dir);
+		const spawn = ({ argv }) => {
+			const command = argv.slice(1).join(" ");
+			let stdout = "";
+			let exitCode = 0;
+			if (command === "rev-parse --is-inside-work-tree --git-dir") stdout = "true\n.git\n";
+			else if (command === "symbolic-ref --short -q HEAD") stdout = "main\n";
+			else if (command === "rev-parse --show-prefix --show-toplevel") stdout = `\n${root}\n`;
+			else if (command === "status --porcelain=v1 -z -uall") stdout = " M existing.txt\0 D deleted.txt\0?? added.txt\0";
+			else if (command.startsWith("diff ")) stdout = "";
+			else exitCode = 1;
+			return {
+				done: Promise.resolve({ exitCode }),
+				collected: {
+					stdout: { readFrom: () => ({ text: stdout }) },
+					stderr: { readFrom: () => ({ text: exitCode === 0 ? "" : "unsupported test command" }) },
+				},
+			};
+		};
+		const snapshot = await collectGitSnapshot({ spawn }, root, () => 123456);
+		const byPath = Object.fromEntries(snapshot.files.map((file) => [file.path, file]));
+		assert.ok(snapshot.isRepo);
+		assert.equal(byPath["existing.txt"].mtime, Math.trunc(statSync(existing).mtimeMs), "现有文件带真实编辑时间");
+		assert.ok(byPath["added.txt"].mtime > 0, "未跟踪新文件也有编辑时间");
+		assert.equal(byPath["deleted.txt"].mtime, 0, "已删除文件拿不到 mtime 时返回 0");
+		const light = await collectGitSnapshot({ spawn }, root, () => 123456, { light: true });
+		assert.equal(light.files.every((file) => file.mtime === 0), true, "写前轻量快照不增加 stat 成本");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("计划清单悬停：0.2 秒后生成三行信息卡（名称 / 创建时间 / 状态）", () => {
+	const states = [];
+	const refs = [];
+	const timers = new Map();
+	let cursor = 0;
+	let nextTimer = 1;
+	const react = {
+		Fragment: "fragment",
+		useState: (init) => {
+			const index = cursor++;
+			if (!(index in states)) states[index] = typeof init === "function" ? init() : init;
+			return [states[index], (next) => { states[index] = typeof next === "function" ? next(states[index]) : next; }];
+		},
+		useRef: (init) => {
+			const index = cursor++;
+			if (!(index in refs)) refs[index] = { current: init };
+			return refs[index];
+		},
+		useEffect: () => undefined,
+		createElement: (type, props, ...children) => ({ type: typeof type === "string" ? type : type?.name ?? "Component", props: props ?? {}, children }),
+	};
+	const context = vm.createContext({
+		Set, Number, Math, JSON, Date, String, Promise,
+		react,
+		react_dom: { createPortal: (node) => node },
+		Icon: (props) => ({ type: "Icon", props, children: [] }),
+		ModuleHead: (props) => ({ type: "ModuleHead", props, children: [] }),
+		window: {
+			setTimeout: (fn, delay) => { const id = nextTimer++; timers.set(id, { fn, delay, cleared: false }); return id; },
+			clearTimeout: (id) => { const timer = timers.get(id); if (timer !== undefined) timer.cleared = true; },
+			addEventListener() {}, removeEventListener() {},
+		},
+		document: { body: {} },
+		t: (key) => zh[key] ?? key,
+		interpolate: (template, values) => String(template).replace(/\{(\w+)\}/gu, (_, key) => values[key] ?? ""),
+		planStatusMeta: (status) => status === "approved" ? { kind: "done", label: zh.plansApproved } : status === "discarded" ? { kind: "warn", label: zh.plansDiscarded } : { kind: "pending", label: zh.plansPending },
+		formatPlanTime: (time) => String(time),
+		formatHoverDateTime: (time) => (time === null ? "" : "2026-12-15 16:04"),
+		hudOutsideTipStyle: () => ({ right: 290, top: 200, maxWidth: 340, maxHeight: 592 }),
+		previewListRows: (rows, expanded) => ({ rows: expanded ? rows : rows.slice(0, 3), remaining: Math.max(0, rows.length - 3), expanded: expanded === true }),
+		listMoreButton: () => null,
+		subscribePanelPrefs: () => () => {},
+		subscribeHud: () => () => {},
+		subscribeSidebar: () => () => {},
+		appendNoteQuoteToComposer: async () => ({ ok: true }),
+		toast: () => {},
+		renderMarkdown: (text) => ({ type: "Markdown", props: {}, children: [String(text)] }),
+	});
+	vm.runInContext(`${extractConst("FILE_TIP_DELAY_MS")}\n${extractConst("HOVER_TIP_CLOSE_DELAY_MS")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("PlansModule")}`, context);
+	const plans = [
+		{ id: "p1", title: "HUD 悬停信息框统一外置贴边", status: "pending", time: 123, plan: "body" },
+		{ id: "p2", title: "旧计划", status: "approved", time: null, plan: "body" },
+	];
+	const render = () => {
+		cursor = 0;
+		return context.PlansModule({ sessionId: "s1", plans, fold: false, onOpen: () => {}, onFoldChange: () => {} });
+	};
+	const firePending = () => {
+		for (const [, timer] of timers) {
+			if (timer.delay !== 200 || timer.cleared) continue;
+			timer.cleared = true;
+			timer.fn();
+		}
+	};
+	let tree = render();
+	const item = walk(tree).find((node) => node.props?.className === "hud-plan-item");
+	assert.ok(item);
+	item.props.onMouseEnter({ currentTarget: fakeAnchor });
+	assert.equal(walk(render()).some((node) => node.props?.className === "hud-info-tip"), false, "200ms 前不显示");
+	firePending();
+	tree = render();
+	const tip = walk(tree).find((node) => node.props?.className === "hud-info-tip");
+	assert.ok(tip, "200ms 后显示计划信息卡");
+	assert.deepEqual(linesOfCard(tip), [
+		"HUD 悬停信息框统一外置贴边",
+		"创建于 2026-12-15 16:04",
+		"待审批",
+	], "计划名称、创建时间、状态标签分三行");
+	assert.equal(walk(tip).some((node) => node.props?.className === "hud-chip" && node.props?.["data-kind"] === "pending"), true);
+	// 离开计划行先延迟收起；移入提示框取消收起，离开提示框后再次延迟收起。
+	walk(tree).find((node) => node.props?.className === "hud-plan-item").props.onMouseLeave();
+	tree = render();
+	assert.ok(walk(tree).find((node) => node.props?.className === "hud-info-tip"), "离开计划行后仍短暂展示");
+	firePending();
+	tree = render();
+	assert.equal(walk(tree).find((node) => node.props?.className === "hud-info-tip"), undefined, "离开满 200ms 后收起");
+	walk(tree).find((node) => node.props?.className === "hud-plan-item").props.onMouseEnter({ currentTarget: fakeAnchor });
+	firePending();
+	tree = render();
+	let visibleTip = walk(tree).find((node) => node.props?.className === "hud-info-tip");
+	assert.ok(visibleTip);
+	walk(tree).find((node) => node.props?.className === "hud-plan-item").props.onMouseLeave();
+	tree = render();
+	visibleTip = walk(tree).find((node) => node.props?.className === "hud-info-tip");
+	visibleTip.props.onMouseEnter();
+	firePending();
+	tree = render();
+	assert.ok(walk(tree).find((node) => node.props?.className === "hud-info-tip"), "移入计划悬停框后保持展示");
+	visibleTip = walk(tree).find((node) => node.props?.className === "hud-info-tip");
+	visibleTip.props.onMouseLeave();
+	firePending();
+	tree = render();
+	assert.equal(walk(tree).find((node) => node.props?.className === "hud-info-tip"), undefined, "移出悬停框满 200ms 后收起");
+});
+
+test("状态标签换行判定：严格超过面板宽度一半才换行", () => {
+	const context = vm.createContext({ Number });
+	const shouldWrap = vm.runInContext(`${extractFunction("sessionStatusShouldWrap")}\nsessionStatusShouldWrap;`, context);
+	const onNextLine = vm.runInContext(`${extractFunction("sessionStatusOnNextLine")}\nsessionStatusOnNextLine;`, context);
+	assert.equal(shouldWrap(151, 300), true);
+	assert.equal(shouldWrap(150, 300), false, "恰好一半不换行");
+	assert.equal(shouldWrap(149, 300), false);
+	assert.equal(shouldWrap(10, 0), false, "无效面板宽度不换行");
+	assert.equal(shouldWrap(Number.NaN, 300), false);
+	// 同一行时状态标签顶部落在名称行底部以上；换行后落到名称行底部以下。
+	assert.equal(onNextLine({ top: 157 }, { bottom: 175 }), false, "同一行不启用左对齐覆盖");
+	assert.equal(onNextLine({ top: 189 }, { bottom: 185 }), true, "自然换行或阈值换行都要左对齐");
+	assert.equal(onNextLine({ top: 184 }, { bottom: 185 }), true, "允许 1px 子像素误差");
+	assert.equal(onNextLine(null, { bottom: 185 }), false, "缺少矩形时不影响原排布");
+});
+
+test("状态标签换行接线：实测状态标签与面板宽度，换行时独占名称下一行", () => {
+	assert.match(clientSource, /const statusLabelText = useSessionStatusLabel\(props\.statusKey, props\.statusText/);
+	assert.match(clientSource, /const statusChipRef = react\.useRef\(null\);/);
+	assert.match(clientSource, /const next = sessionStatusShouldWrap\(chipWidth, panelWidth\);/);
+	assert.match(clientSource, /const wrapped = sessionStatusOnNextLine\(chipRect, nameRect\);/);
+	assert.match(clientSource, /"data-wrap": statusWrap \? "true" : "false",/);
+	assert.match(clientSource, /"data-align-left": statusWrap \|\| statusNextLine \? "true" : "false",/);
+	assert.match(clientSource, /flex-wrap:wrap;row-gap:4px/);
+	assert.match(clientSource, /\.hud-status-slot\{display:flex;flex:none;margin-left:auto;min-width:0\}/);
+	assert.match(clientSource, /\.hud-status-slot\[data-wrap=true\]\{flex:0 0 100%;margin-left:0\}/);
+	assert.match(clientSource, /\.hud-status-slot\[data-align-left=true\]\{margin-left:0\}/);
+});
+
+test("共享延迟收起：默认 200ms，重新计时会取消旧计时器，取消后不再关闭", () => {
+	const timers = new Map();
+	let next = 1;
+	let closed = 0;
+	const host = {
+		setTimeout: (fn, delay) => { const id = next++; timers.set(id, { fn, delay, cleared: false }); return id; },
+		clearTimeout: (id) => { const timer = timers.get(id); if (timer !== undefined) timer.cleared = true; },
+	};
+	const context = vm.createContext({ Number });
+	const api = vm.runInContext(`${extractConst("HOVER_TIP_CLOSE_DELAY_MS")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n({ cancel: cancelHoverTipClose, arm: armHoverTipClose, delay: HOVER_TIP_CLOSE_DELAY_MS });`, context);
+	assert.equal(api.delay, 200);
+	const ref = { current: null };
+	api.arm(ref, host, () => { closed += 1; });
+	const first = ref.current;
+	assert.equal(timers.get(first).delay, 200);
+	api.arm(ref, host, () => { closed += 1; });
+	const second = ref.current;
+	assert.notEqual(second, first);
+	assert.equal(timers.get(first).cleared, true, "重新计时必须取消旧计时器");
+	assert.equal(closed, 0);
+	api.cancel(ref, host);
+	assert.equal(timers.get(second).cleared, true);
+	assert.equal(ref.current, null);
+	for (const timer of timers.values()) if (!timer.cleared) timer.fn();
+	assert.equal(closed, 0, "取消后到点不关闭");
+	api.arm(ref, host, () => { closed += 1; });
+	const third = ref.current;
+	timers.get(third).cleared = true;
+	timers.get(third).fn();
+	assert.equal(closed, 1);
+	assert.equal(ref.current, null, "触发后清空计时器引用");
+});
+
+test("上下文与 Git graph 悬停框接入延迟收起和可交互指针规则", () => {
+	assert.match(clientSource, /const scheduleHideTip = \(\) => \{[\s\S]*?armHoverTipClose\(tipCloseTimerRef, globalThis, \(\) => setTip\(null\)\);/);
+	assert.match(clientSource, /const scheduleTipClose = \(\) => \{[\s\S]*?armHoverTipClose\(tipCloseTimer, globalThis, \(\) => setTip\(null\)\);/);
+	assert.match(clientSource, /const scheduleFileTipClose = \(\) => \{[\s\S]*?armHoverTipClose\(fileTipCloseTimer, globalThis, \(\) => setFileTip\(null\)\);/);
+	assert.match(clientSource, /className: "hud-context-tip",[\s\S]*?onMouseEnter: cancelTipClose,[\s\S]*?onMouseLeave: scheduleHideTip,/);
+	assert.match(clientSource, /className: "hud-git-tip",[\s\S]*?onMouseEnter: cancelTipClose,[\s\S]*?onMouseLeave: scheduleTipClose,/);
+	assert.match(clientSource, /className: "hud-file-tip",[\s\S]*?onMouseEnter: cancelFileTipClose,[\s\S]*?onMouseLeave: scheduleFileTipClose,/);
+	for (const className of ["hud-context-tip", "hud-git-tip", "hud-info-tip", "hud-file-tip"]) {
+		assert.match(clientSource, new RegExp(`\\.${className}\\{[^}]*pointer-events:auto;-webkit-user-select:text;user-select:text;cursor:text`), `${className} 必须可接收指针并允许选取文字`);
+	}
+});

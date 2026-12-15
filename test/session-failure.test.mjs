@@ -48,7 +48,7 @@ test("STATUS_KEYS 含失败键；会话状态优先级测试见 status-settings.
 test("宿主路由白名单放行 session/failure，并注册对应的 RPC 方法", () => {
 	assert.match(hostSource, /method === "session\/failure"/);
 	assert.match(hostSource, /async "session\/failure"\(payload\)/);
-	assert.match(hostSource, /sessionFailureOf\(ownSessionEvents\(/);
+	assert.match(hostSource, /sessionFailureOf\(ownEvents\)/);
 });
 
 test("客户端：失败状态使用红色标签，并在会话轮询里刷新", () => {
@@ -59,7 +59,7 @@ test("客户端：失败状态使用红色标签，并在会话轮询里刷新",
 	assert.equal(dicts.zh.statusFailed, "失败");
 	assert.equal(dicts.en.statusFailed, "Failed");
 	// 轮询：失败查询加入了会话级 polls，并在状态推导中生效。
-	assert.match(clientSource, /const refreshSessionFailure = async \(\) =>/);
-	assert.match(clientSource, /refreshSessionFailure\]\.map\(singleFlight\)/);
+	assert.match(clientSource, /const refreshSessionFailure = singleFlight\(async \(\) =>/);
+	assert.match(clientSource, /const polls = \[refreshGit, refreshSubagents, refreshPlans, refreshSessionFailure\];/);
 	assert.match(clientSource, /failed: sessionFailure\?\.failed === true/);
 });
