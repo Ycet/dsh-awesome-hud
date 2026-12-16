@@ -6,9 +6,9 @@
 //    1) 每条要点一句话：英文 ≤20 词、中文 ≤24 字（汉字按字计，连续拉丁字母/数字词元按 1 计）
 //    2) 分组标题为名词短语（不带句号）：英文 ≤8 词、中文 ≤16 字
 //
-// B. 新口径（version ≥ v0.24.2）——按固定五类分组，条目写清「改了什么、影响谁」：
-//    1) 固定五类分组、顺序固定、只写非空分类：
-//       新增功能 → 体验优化 → 功能变更 → 问题修复 → 其他调整
+// B. 新口径（version ≥ v0.24.2）——按固定分组，条目写清「改了什么、影响谁」：
+//    1) 固定分组、顺序固定、只写非空分类：
+//       新增功能 → 体验优化 → UI调整 → 功能变更 → 问题修复 → 其他调整
 //    2) 每条要点不过度精简也不冗长：中文每句 ≤40 字、英文每句 ≤30 词，单条最多 2 句
 //
 // 两套口径共用的硬约束：
@@ -30,12 +30,13 @@ const FORBIDDEN_ZH = /建议/;
 const FORBIDDEN_PUNCT = /[;；()（）]/;
 const INTERNALS = ["profile", "热重载", "HMR", "IndexedDB", "localStorage", "测试基线", "test/"];
 
-/** v0.24.2 起改用固定五类分组的新撰写规范。 */
+/** v0.24.2 起改用固定分组；v0.25.3 在体验优化后加入 UI调整。 */
 const NEW_STYLE_FLOOR = "v0.24.2";
 /** 新规范的固定分类与展示顺序（只展示非空分类，但相对顺序不变）。 */
 const CATEGORY_ORDER = [
   "changelogGroupFeature",
   "changelogGroupExperience",
+  "changelogGroupUi",
   "changelogGroupChange",
   "changelogGroupFix",
   "changelogGroupOther",
@@ -129,13 +130,13 @@ test("更新日志分组标题：名词短语、无句号、句长克制", () =>
   assert.deepEqual(problems, [], `共 ${problems.length} 处不符合标题口径`);
 });
 
-test("v0.24.2 起：按固定五类分组、顺序固定、只出现非空分类", () => {
+test("v0.24.2 起：按固定分组、顺序固定、只出现非空分类", () => {
   const modern = entries.filter((entry) => versionAtLeast(entry.version, NEW_STYLE_FLOOR));
   assert.ok(modern.length >= 1, "至少应有一个版本采用新规范");
   for (const entry of modern) {
     const titles = entry.groups.map((group) => group.title);
     for (const title of titles) {
-      assert.ok(CATEGORY_ORDER.includes(title), `${entry.version} 的分组「${title}」不在固定五类内`);
+      assert.ok(CATEGORY_ORDER.includes(title), `${entry.version} 的分组「${title}」不在固定分类内`);
     }
     assert.equal(new Set(titles).size, titles.length, `${entry.version} 的分组不能重复`);
     const positions = titles.map((title) => CATEGORY_ORDER.indexOf(title));

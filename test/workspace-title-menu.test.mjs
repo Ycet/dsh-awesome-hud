@@ -189,6 +189,42 @@ test('工作区标题样式：hover 灰底、编辑输入框与置顶图钉都�
   assert.equal(css.includes('.hud-session-name-row .hud-ic-btn'), false);
 });
 
+test('v0.25.3 工作区名称左侧：渲染官方文件夹图标，不拦截名称行的点击或悬停', () => {
+  const client = workspaceClient();
+  const session = moduleOf(client.panel(), 'SessionModule');
+  const title = moduleOf(session.type(session.props), 'WorkspaceTitle');
+  const tree = nodes(title.type(title.props));
+  const nameRow = tree.find((node) => node.props?.className === 'hud-name-row');
+  assert.ok(nameRow, '名称行存在');
+  const folder = nameRow.children.find((node) => node.props?.className === 'hud-workspace-folder');
+  assert.ok(folder, '工作区名称左侧渲染文件夹图标容器');
+  assert.equal(nameRow.children.indexOf(folder), 0, '文件夹图标排在名称行第一位');
+  const nameIndex = nameRow.children.findIndex((node) => node.props?.className === 'hud-module-title hud-workspace-name');
+  assert.ok(nameIndex > nameRow.children.indexOf(folder), '文件夹图标必须在工作区名称左侧');
+  assert.equal(folder.props['aria-hidden'], 'true');
+  assert.equal(typeof folder.props.onClick, 'undefined');
+  assert.ok(nodes(folder).some((node) => node.props?.name === 'folder' && node.props?.size === 16), '复用内置 folder.svg 官方图标（16px）');
+  // 整行仍在名称悬停框容器内，测距与点击委托不变。
+  assert.ok(tree.some((node) => node.props?.className === 'hud-name-hover'));
+  assert.equal(typeof nameRow.props.onClick, 'function');
+
+  // 编辑态同样保留在输入框左侧。
+  const start = source.indexOf('function WorkspaceTitle(props)');
+  const end = source.indexOf('function SessionTitleRow(props)', start);
+  const body = source.slice(start, end);
+  assert.match(body, /const folderIcon = react\.createElement\("span", \{\s*\n\s*className: "hud-workspace-folder",\s*\n\s*"aria-hidden": "true",\s*\n\s*\}, react\.createElement\(Icon, \{ name: "folder", size: 16 \}\)\);/);
+  assert.match(body, /if \(editing\) \{[\s\S]{0,760}className: "hud-workspace-edit-row" \},\s*\n\s*folderIcon,\s*\n\s*react\.createElement\("input"/);
+  assert.match(body, /onContextMenu: \(event\) => \{ if \(event\.target !== event\.currentTarget\) return; openMenu\(event\); \},\s*\n\s*\},\s*\n\s*folderIcon,/);
+
+  // 样式：16px 固定不收缩、三级文字色、纯装饰不接收指针。
+  const css = client.styles.join('');
+  assert.match(css, /\.hud-workspace-folder\{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;color:var\(--dsw-alias-label-tertiary\);pointer-events:none\}/);
+  assert.match(css, /\.hud-workspace-folder \.hud-icon\{color:inherit\}/);
+  assert.match(css, /\.hud-workspace-edit-row\{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0\}/);
+  assert.match(css, /\.hud-workspace-edit-row>\.hud-workspace-edit\{margin:-2px 0\}/, '编辑输入框在图标行内不再用横向负边距压住图标');
+  assert.match(css, /\.hud-name-row>\.hud-workspace-folder\{margin-right:2px\}/);
+});
+
 /** 在最小 react 桩里执行真实的 HudMenu：验证菜单结构、置灰原因与点击顺序。 */
 function renderMenu(items, options = {}) {
   const closed = [];

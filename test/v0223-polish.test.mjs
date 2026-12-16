@@ -33,24 +33,23 @@ function openPanel(extra = {}) {
   return client;
 }
 
-test("上下文折叠保留进度条：设置默认开启、白名单/重置链路一致", () => {
-  assert.equal(CONTEXT_SETTING_KEYS.includes("keepBarFolded"), true, "host 白名单包含 keepBarFolded");
-  assert.equal(defaultContextSettings().keepBarFolded, true, "默认开启");
-  assert.equal(normalizeContextSettings({ keepBarFolded: false }).keepBarFolded, false, "显式关闭保留");
-  assert.equal(normalizeContextSettings({ keepBarFolded: "yes" }).keepBarFolded, true, "坏值回退默认开启");
-  assert.deepEqual(sanitizeContextPatch({ keepBarFolded: false }), { patch: { keepBarFolded: false }, changed: false });
-  assert.equal(isDefaultSettings({ context: { ...defaultContextSettings() } }), true);
-  assert.equal(isDefaultSettings({ context: { ...defaultContextSettings(), keepBarFolded: false } }), false, "关闭后不再是默认设置");
-  // 设置页与中英文案接线。
-  expectMatch(/t\("settingsContextKeepBar"\)/, "设置页渲染「折叠时保留进度条」");
+test("上下文折叠始终保留进度条：v0.25.3 移除 keepBarFolded 设置并忽略旧值", () => {
+  assert.equal(CONTEXT_SETTING_KEYS.includes("keepBarFolded"), false, "host 白名单不再包含 keepBarFolded");
+  assert.equal(Object.hasOwn(defaultContextSettings(), "keepBarFolded"), false, "默认设置不再包含折叠保留开关");
+  assert.deepEqual(normalizeContextSettings({ keepBarFolded: false }), defaultContextSettings(), "旧配置里的关闭值被忽略");
+  assert.deepEqual(normalizeContextSettings({ keepBarFolded: true }), defaultContextSettings(), "旧配置里的开启值也被忽略");
+  assert.equal(sanitizeContextPatch({ keepBarFolded: false }), null, "写入侧不再接受已移除字段");
+  assert.equal(isDefaultSettings({ context: { ...defaultContextSettings(), keepBarFolded: false } }), true, "残留旧字段不影响默认判定");
+  // 设置页与中英文案均已移除开关。
+  expectMatch(/label: t\("settingsContextBreakdown"\)/, "上下文卡片保留「始终显示占用明细」");
   const { zh, en } = hudClient().dictionaries[0];
-  assert.equal(typeof zh.settingsContextKeepBar, "string");
-  assert.equal(typeof zh.settingsContextKeepBarHint, "string");
-  assert.equal(typeof en.settingsContextKeepBar, "string");
-  assert.equal(typeof en.settingsContextKeepBarHint, "string");
+  assert.equal(zh.settingsContextKeepBar, undefined);
+  assert.equal(zh.settingsContextKeepBarHint, undefined);
+  assert.equal(en.settingsContextKeepBar, undefined);
+  assert.equal(en.settingsContextKeepBarHint, undefined);
 });
 
-test("上下文折叠保留进度条：开启时折叠态只留进度条，关闭时折叠回纯标题行", () => {
+test("上下文折叠始终保留进度条：旧设置关闭时折叠态也保留进度条并隐藏压缩/交接", () => {
   const client = openPanel();
   const context = moduleOf(client.panel(), "ContextModule");
   assert.ok(context, "会话页必须渲染上下文模块");
@@ -58,19 +57,21 @@ test("上下文折叠保留进度条：开启时折叠态只留进度条，关�
   const settingsOn = { ...baseProps.settings, keepBarFolded: true };
   const settingsOff = { ...baseProps.settings, keepBarFolded: false };
 
-  // 默认开启：折叠后仍渲染进度条行，压缩/交接（.hud-split）隐藏。
+  // 无论旧设置值如何，折叠后都渲染进度条行，压缩/交接（.hud-split）隐藏。
   const foldedOn = nodes(context.type({ ...baseProps, fold: true, settings: settingsOn }));
   const foldedRow = foldedOn.find((node) => node.props?.className === "hud-context-row hud-context-row-folded");
   assert.ok(foldedRow, "折叠态渲染保留进度条的行");
   assert.ok(nodes(foldedRow).some((node) => node.props?.className === "hud-bar"), "进度条仍在");
   assert.equal(nodes(foldedOn).some((node) => node.props?.className === "hud-split"), false, "折叠时隐藏压缩/交接按钮");
 
-  // 关闭开关：折叠后只剩标题行。
+  // 旧版本保存的关闭值不再隐藏进度条。
   const foldedOff = nodes(context.type({ ...baseProps, fold: true, settings: settingsOff }));
-  assert.equal(foldedOff.some((node) => node.props?.className === "hud-context-row hud-context-row-folded"), false);
-  assert.equal(foldedOff.some((node) => node.props?.className === "hud-bar"), false);
+  const foldedRowOff = foldedOff.find((node) => node.props?.className === "hud-context-row hud-context-row-folded");
+  assert.ok(foldedRowOff, "旧设置关闭时折叠态仍渲染进度条行");
+  assert.ok(nodes(foldedRowOff).some((node) => node.props?.className === "hud-bar"), "旧设置关闭时进度条仍在");
+  assert.equal(nodes(foldedOff).some((node) => node.props?.className === "hud-split"), false);
 
-  // 展开态不受开关影响：进度条 + 压缩按钮都在。
+  // 展开态：进度条 + 压缩按钮都在。
   const open = nodes(context.type({ ...baseProps, fold: false, settings: settingsOff }));
   const openRow = open.find((node) => node.props?.className === "hud-context-row");
   assert.ok(openRow, "展开态渲染进度条行");

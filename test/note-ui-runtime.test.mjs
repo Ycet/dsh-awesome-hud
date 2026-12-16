@@ -13,6 +13,7 @@ function loadNoteUi(options = {}) {
   const states = [];
   const refs = [];
   const effects = [];
+  const listeners = new Map();
   let stateCursor = 0;
   let refCursor = 0;
   const toasts = [];
@@ -25,14 +26,22 @@ function loadNoteUi(options = {}) {
     noteDeleteConfirm: '删除', noteDelete: '删除便笺', noteCopy: '复制便笺', noteCopySuffix: '_副本', noteEdit: '编辑便笺', noteBack: '返回便笺列表',
     noteAddToInput: '添加至输入框',
     noteDrag: '拖动排序', noteTitlePlaceholder: '便笺标题', noteStorageUnavailable: '保存失败：无法写入本地存储',
-    noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片',
+    noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片', noteImageReference: '引用',
     noteImageLimit: '便笺最多保存 {count} 张图片', noteImageStorageUnavailable: '当前环境无法持久化图片',
     noteClear: '清空', noteClearConfirm: '确认清空', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
     noteImportEmpty: '输入框里没有内容', noteSendToChat: '添加至聊天', noteConfirmOverwrite: '清空并写入',
     noteModule: '便笺', noteImportSkippedFiles: '跳过 {count} 个附件',
   };
   const context = vm.createContext({
-    globalThis: { localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: (key) => storage.delete(key) }, addEventListener() {}, removeEventListener() {} },
+    globalThis: {
+      localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: (key) => storage.delete(key) },
+      addEventListener(type, fn) {
+        const bucket = listeners.get(type) ?? new Set();
+        bucket.add(fn);
+        listeners.set(type, bucket);
+      },
+      removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+    },
     localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: (key) => storage.delete(key) },
     Date, JSON, Object, Array, String, Number, Boolean, Set, Map, Math, Promise, console, setTimeout, clearTimeout,
     URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
@@ -85,6 +94,7 @@ function loadNoteUi(options = {}) {
     const NOTE_IMAGE_DB = 'dsh-awesome-hud';
     const NOTE_IMAGE_STORE = 'noteImages';
     const NOTE_CLEAR_CONFIRM_MS = 2000;
+    const NOTE_DIALOG_AREA_HEIGHT = 240;
     const NOTE_COUNT_MIN = 5;
     const NOTE_COUNT_MAX = 20;
     const NOTE_COUNT_DEFAULT = 5;
@@ -117,16 +127,30 @@ function loadNoteUi(options = {}) {
     ${extractFunction('releaseNoteImage')}
     ${extractFunction('sameOrder')}
     ${extractFunction('dropIndexAt')}
+    ${extractFunction('noteImageDragReached')}
+    ${extractFunction('noteImageDropIndex')}
     ${extractFunction('previewModuleOrder')}
     ${extractFunction('previewOffsets')}
     ${extractFunction('suppressNativeDragImage')}
     ${extractFunction('ModuleHead')}
+    ${extractFunction('noteCountBadge')}
     ${extractFunction('NoteConfirmDialog')}
+    ${extractFunction('useOverlayDismiss')}
+    ${extractFunction('NoteEditorDialog')}
     ${extractFunction('NoteImageLightbox')}
     ${extractFunction('noteRelativeAge')}
     ${extractConst('NOTE_MENU_ICON_SHAPES')}
     ${extractFunction('noteMenuIcon')}
     ${extractFunction('noteTokenSegments')}
+    ${extractFunction('noteImageRefLabel')}
+    ${extractFunction('normalizeNoteImageRefs')}
+    ${extractFunction('noteReplaceImageRefRange')}
+    ${extractFunction('reconcileNoteImageRefs')}
+    ${extractFunction('renumberNoteImageRefs')}
+    ${extractFunction('noteMirrorSegments')}
+    const composerNoteRequests = [];
+    const composerNoteRequestListeners = new Set();
+    this.composerNoteRequests = composerNoteRequests;
     ${extractFunction('NoteModule')}
     this.NoteModule = NoteModule;
   `, context);
@@ -143,7 +167,10 @@ function loadNoteUi(options = {}) {
     });
   };
   const flush = () => { for (const effect of effects.splice(0)) { const cleanup = effect(); if (typeof cleanup === 'function') cleanup(); } };
-  return { render, flush, toasts, states, storage };
+  const emit = (type, event) => {
+    for (const fn of [...(listeners.get(type) ?? [])]) fn(event);
+  };
+  return { render, flush, toasts, states, storage, emit, listeners, requests: context.composerNoteRequests };
 }
 
 test('列表视图：空态文案 + 两个半宽按钮 + 删除全部（空时置灰）', () => {
@@ -231,11 +258,16 @@ test('列表视图：删除单条改为行内二次确认（取消 / 确认）�
   // 行内确认：取消（close）+ 确认（check，红色），没有弹窗。
   const confirmButtons = nodes(actionsOf()).filter((child) => child.type === 'button');
   assert.equal(confirmButtons.length, 2, '删除按钮换成取消 + 确认');
+  assert.deepEqual(confirmButtons.map((child) => child.props.key), ['cancel', 'confirm'], '确认态按钮使用独立 key');
   assert.ok(nodes(confirmButtons[0]).some((node) => node?.props?.name === 'close'), '取消按钮用叉号图标');
   assert.ok(nodes(confirmButtons[1]).some((node) => node?.props?.name === 'check'), '确认按钮用对勾图标');
-  confirmButtons[0].props.onClick();
+  let blurred = 0;
+  confirmButtons[0].props.onClick({ currentTarget: { blur() { blurred += 1; } } });
   tree = ui.render();
+  assert.equal(blurred, 1, '点击取消必须释放操作区焦点');
   assert.equal(nodes(actionsOf()).filter((child) => child.type === 'button').length, 3, '取消后回到 @ + 复制 + 删除');
+  assert.deepEqual(buttonsOf().map((child) => child.props.key), ['at', 'copy', 'delete'], '常规与确认态 key 不同，取消按钮不会被复用为 @');
+  assert.equal(byClass(tree, 'hud-note-bar')[0].props['data-confirming'], undefined, '取消后退出确认态');
   assert.equal(JSON.parse(ui.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes.length, 1, '取消后便笺仍在');
 
   // 再次删除并确认 → 真正删除。
@@ -261,20 +293,165 @@ test('编辑视图：标题清空后失焦自动补「便笺n」，编号取现�
   assert.equal(stored['/tmp/w'].notes[0].title, '便笺5', '应取现有最大值 4 再加 1');
 });
 
-test('便笺模块标题：显示「当前条数/上限」，空列表不显示，增删后实时更新', () => {
+test('v0.25.3 图片拖动阈值与槽位纯函数：水平 8px 激活、按中心距离找最近槽位', () => {
+  const context = vm.createContext({});
+  vm.runInContext(`${extractFunction('noteImageDragReached')}\n${extractFunction('noteImageDropIndex')}\nthis.api = { noteImageDragReached, noteImageDropIndex };`, context);
+  const { noteImageDragReached: reached, noteImageDropIndex: drop } = context.api;
+  assert.equal(reached(100, 100, 107, 100), false, '7px 尚未激活');
+  assert.equal(reached(100, 100, 92, 100), true, '反向水平 8px 同样激活');
+  assert.equal(reached(100, 100, 108, 100), true, '水平 8px 激活');
+  assert.equal(reached(100, 100, 109, 100), true);
+  assert.equal(reached(100, 100, 108, 108), false, '垂直分量不小时不激活');
+  assert.equal(reached(100, 100, 100, 130), false, '纯垂直拖动不激活');
+  assert.equal(reached(NaN, 100, 120, 100), false);
+  // 三个 64px 槽位：中心 32 / 102 / 172，分界 67 / 137。
+  assert.equal(drop([0, 70, 140], [64, 64, 64], 50), 0);
+  assert.equal(drop([0, 70, 140], [64, 64, 64], 67), 0, '正中间等距时保持前一个槽位，避免边界抖动');
+  assert.equal(drop([0, 70, 140], [64, 64, 64], 68), 1);
+  assert.equal(drop([0, 70, 140], [64, 64, 64], 136), 1);
+  assert.equal(drop([0, 70, 140], [64, 64, 64], 138), 2);
+  assert.equal(drop([], [], 30), -1);
+  assert.equal(drop([0], [64], NaN), -1);
+});
+
+test('v0.25.3 图片拖动：轻微拖动不进入拖动、不换位，普通点击仍可打开大图；越过阈值与槽位中点才换位', () => {
+  const note = { id: 'n1', title: '便笺1', text: 'x', updatedAt: 1 };
+  const storage = { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [note] } }) };
+  const doc = { notes: [note], height: 180, legacy: false };
+  const images = [
+    { id: 'a', url: 'blob:a', type: 'image/png', name: 'a.png', blob: {} },
+    { id: 'b', url: 'blob:b', type: 'image/png', name: 'b.png', blob: {} },
+    { id: 'c', url: 'blob:c', type: 'image/png', name: 'c.png', blob: {} },
+  ];
+  const rects = [100, 170, 240].map((left) => ({ left, top: 0, width: 64, height: 64, right: left + 64, bottom: 64 }));
+  const fakeStrip = () => {
+    const strip = { scrollLeft: 0, children: rects.map((rect) => ({ getBoundingClientRect: () => rect })), getBoundingClientRect: () => ({ left: 100, top: 0, width: 204, height: 64, right: 304, bottom: 64 }) };
+    return strip;
+  };
+  const presets = [doc, { noteId: 'n1' }, null, images];
+  const pointerDown = (ui, tree, index, clientX) => {
+    const strip = byClass(tree, 'hud-note-images')[0];
+    assert.ok(strip, '编辑视图应渲染缩略图栏');
+    strip.props.ref.current = fakeStrip();
+    let prevented = 0;
+    byClass(tree, 'hud-note-thumb')[index].props.onPointerDown({
+      button: 0, pointerId: 1, clientX, clientY: 32,
+      target: { closest: () => null },
+      preventDefault() { prevented += 1; },
+    });
+    return { strip, prevented: () => prevented };
+  };
+  const move = (ui, clientX, pointerId = 1) => ui.emit('pointermove', { pointerId, clientX, clientY: 32, preventDefault() {} });
+  const up = (ui, pointerId = 1) => ui.emit('pointerup', { pointerId });
+
+  // 1) 阈值内：不产生拖动标记，不换位；松手后的普通 click 仍打开大图预览。
+  const ui = loadNoteUi({ storage });
+  let tree = ui.render({}, presets);
+  const down = pointerDown(ui, tree, 1, 230);
+  assert.equal(down.prevented(), 0, '按下时不抢先拦截点击');
+  assert.equal(ui.listeners.get('pointermove')?.size ?? 0, 1, '按下时注册全局 pointermove 监听');
+  move(ui, 237);
+  tree = ui.render();
+  assert.deepEqual(byClass(tree, 'hud-note-thumb').map((node) => node.props.key), ['a', 'b', 'c'], '7px 不换位');
+  assert.equal(byClass(tree, 'hud-note-thumb').some((node) => node.props['data-dragging'] === true), false, '阈值内不显示拖动态');
+  up(ui);
+  tree = ui.render();
+  byClass(tree, 'hud-note-thumb')[1].props.onClick();
+  tree = ui.render();
+  const lightbox = nodes(tree).find((node) => typeof node.type === 'function' && node.type.name === 'NoteImageLightbox');
+  assert.ok(lightbox, '未激活拖动时点击仍打开大图预览');
+  assert.equal(lightbox.props.images[lightbox.props.index].id, 'b', '打开的是被点击的图片');
+
+  // 2) 激活后：按在右缘、移动 9px 仍锚定原槽位；中心跨过相邻槽位中点才换位。
+  const ui2 = loadNoteUi({ storage });
+  let tree2 = ui2.render({}, presets);
+  pointerDown(ui2, tree2, 1, 230);
+  move(ui2, 239, 2);
+  tree2 = ui2.render();
+  assert.deepEqual(byClass(tree2, 'hud-note-thumb').map((node) => node.props.key), ['a', 'b', 'c'], '错误 pointerId 不参与拖动');
+  assert.equal(byClass(tree2, 'hud-note-thumb').some((node) => node.props['data-dragging'] === true), false, '其它指针移动不激活拖动');
+  move(ui2, 239, 1);
+  tree2 = ui2.render();
+  assert.deepEqual(byClass(tree2, 'hud-note-thumb').map((node) => node.props.key), ['a', 'b', 'c'], '越过阈值但未跨槽位中点不换位');
+  assert.equal(byClass(tree2, 'hud-note-thumb')[1].props['data-dragging'], true, '越过阈值后进入拖动态');
+  move(ui2, 270, 1);
+  tree2 = ui2.render();
+  // 拖动期间 DOM 顺序保持原始顺序，靠 translateX 预览落位：b 让到第三槽（+70），c 让到第二槽（-70）。
+  let thumbs2 = byClass(tree2, 'hud-note-thumb');
+  assert.deepEqual(thumbs2.map((node) => node.props.key), ['a', 'b', 'c'], '拖动中仅做原位位移预览');
+  assert.equal(thumbs2[1].props.style?.transform, 'translateX(70px)', '图片中心越过槽位中点后预览换位');
+  assert.equal(thumbs2[2].props.style?.transform, 'translateX(-70px)', '相邻图片让位');
+  up(ui2, 1);
+  tree2 = ui2.render();
+  assert.deepEqual(byClass(tree2, 'hud-note-thumb').map((node) => node.props.key), ['a', 'c', 'b'], '松手提交新顺序');
+  assert.equal(byClass(tree2, 'hud-note-thumb').some((node) => node.props['data-dragging'] === true), false, '松手后清除拖动态');
+
+  // 3) pointercancel：放弃预览并恢复原位，不写回新顺序。
+  const ui3 = loadNoteUi({ storage });
+  let tree3 = ui3.render({}, presets);
+  pointerDown(ui3, tree3, 1, 200);
+  move(ui3, 240, 1);
+  tree3 = ui3.render();
+  let thumbs3 = byClass(tree3, 'hud-note-thumb');
+  assert.equal(thumbs3[1].props.style?.transform, 'translateX(70px)', '取消前已产生预览位移');
+  ui3.emit('pointercancel', { pointerId: 1 });
+  tree3 = ui3.render();
+  thumbs3 = byClass(tree3, 'hud-note-thumb');
+  assert.deepEqual(thumbs3.map((node) => node.props.key), ['a', 'b', 'c'], '取消后恢复原位');
+  assert.equal(thumbs3.some((node) => node.props.style?.transform !== undefined), false, '取消后清空预览位移');
+  assert.equal(byClass(tree3, 'hud-note-thumb').some((node) => node.props['data-dragging'] === true), false);
+  assert.equal(JSON.parse(ui3.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes.length, 1, '取消不改写便笺文档');
+
+  // 4) 编辑弹窗复用同一图片区：弹窗打开时同样渲染图片缩略图，拖动阈值逻辑共用。
+  const popup = loadNoteUi({ storage });
+  let popupTree = popup.render({ notePopupEdit: true }, [doc, null, 'n1', images]);
+  assert.ok(byClass(popupTree, 'hud-note-thumb').length === 3, '弹窗编辑路径也使用同一图片区');
+  const popupStrip = byClass(popupTree, 'hud-note-images')[0];
+  popupStrip.props.ref.current = fakeStrip();
+  byClass(popupTree, 'hud-note-thumb')[1].props.onPointerDown({ button: 0, pointerId: 1, clientX: 230, clientY: 32, target: { closest: () => null }, preventDefault() {} });
+  move(popup, 230 + 7);
+  popupTree = popup.render();
+  assert.deepEqual(byClass(popupTree, 'hud-note-thumb').map((node) => node.props.key), ['a', 'b', 'c'], '弹窗内轻微抖动不换位');
+  assert.equal(byClass(popupTree, 'hud-note-thumb').some((node) => node.props['data-dragging'] === true), false);
+  up(popup);
+});
+
+test('便笺模块标题：只显示当前条数，不再显示上限；达到上限标黄，空列表不显示', () => {
   const noteA = { id: 'n1', title: '便笺1', text: 'a', updatedAt: 1 };
   const noteB = { id: 'n2', title: '便笺2', text: 'b', updatedAt: 2 };
-  const countOf = (tree) => {
+  const headOf = (tree) => {
     const head = nodes(tree).find((node) => node?.type?.name === 'ModuleHead');
     assert.ok(head, '应有模块标题');
+    return head;
+  };
+  const countOf = (tree) => {
+    const head = headOf(tree);
     const headTree = head.type(head.props);
     return nodes(headTree).find((node) => typeof cls(node) === 'string' && cls(node).includes('hud-module-count'));
   };
   const ui = loadNoteUi({ storage: { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [noteA, noteB] } }) } });
-  assert.equal(textOf(countOf(ui.render({ noteMaxCount: 8 }))), '2/8', '计数为 当前条数/上限');
-  // 删除一条后（同一存储重载）计数变为 1/8。
+  let tree = ui.render({ noteMaxCount: 8 });
+  assert.equal(textOf(countOf(tree)), '2', '只显示当前便笺条数，不显示上限');
+  assert.equal(countOf(tree).props['data-tone'], undefined, '未达上限时保持默认灰色');
+  assert.equal(headOf(tree).props.countTone, undefined);
+  // 删除一条后（同一存储重载）计数变为 1。
   const one = loadNoteUi({ storage: { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [noteA] } }) } });
-  assert.equal(textOf(countOf(one.render({ noteMaxCount: 8 }))), '1/8');
+  tree = one.render({ noteMaxCount: 8 });
+  assert.equal(textOf(countOf(tree)), '1');
+  assert.equal(countOf(tree).props['data-tone'], undefined);
+  // 当前条数等于上限：数字标签变为黄色。
+  const five = [1, 2, 3, 4, 5].map((index) => ({ id: `n${index}`, title: `便笺${index}`, text: 'x', updatedAt: index }));
+  const full = loadNoteUi({ storage: { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: five } }) } });
+  tree = full.render({ noteMaxCount: 5 });
+  assert.equal(textOf(countOf(tree)), '5', '达到上限时仍只显示当前数量');
+  assert.equal(headOf(tree).props.countTone, 'warn');
+  assert.equal(countOf(tree).props['data-tone'], 'warn', '达到上限的标签标黄');
+  // 调低上限造成已有便笺超出：同样视为已满，继续标黄（保留已有便笺）。
+  const six = [...five, { id: 'n6', title: '便笺6', text: 'y', updatedAt: 6 }];
+  const over = loadNoteUi({ storage: { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: six } }) } });
+  tree = over.render({ noteMaxCount: 5 });
+  assert.equal(textOf(countOf(tree)), '6');
+  assert.equal(countOf(tree).props['data-tone'], 'warn', '超过上限也标黄');
   // 空列表不渲染计数。
   const empty = loadNoteUi({ storage: { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [] } }) } });
   assert.equal(countOf(empty.render({ noteMaxCount: 5 })), undefined);
@@ -311,4 +488,134 @@ test('新建便笺标题：按当前列表最大编号 + 1（删除最大编号�
   ui2.flush();
   stored = JSON.parse(ui2.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes;
   assert.equal(stored.at(-1).title, '便笺3', '当前最大编号 2 → 新建 3');
+});
+
+const REF_IMAGES = [
+  { id: 'a', url: 'blob:a', type: 'image/png', name: 'a.png', blob: {} },
+  { id: 'b', url: 'blob:b', type: 'image/png', name: 'b.png', blob: {} },
+  { id: 'c', url: 'blob:c', type: 'image/png', name: 'c.png', blob: {} },
+];
+
+test('便笺图片引用：序号、橙色镜像与按当前光标插入；内联与弹窗渲染一致', () => {
+  const note = {
+    id: 'n1', title: '便笺1', text: '先看图1再看图2', updatedAt: 1,
+    imageRefs: [
+      { imageId: 'a', start: 2, length: 2 },
+      { imageId: 'b', start: 6, length: 2 },
+    ],
+  };
+  const doc = { notes: [note], height: 180, legacy: false, nextNumber: 2 };
+  const storage = { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [note], nextNumber: 2 } }) };
+  const ui = loadNoteUi({ storage });
+  let tree = ui.render({}, [doc, { noteId: 'n1' }, null, REF_IMAGES]);
+  assert.deepEqual(byClass(tree, 'hud-note-thumb-index').map(textOf), ['1', '2', '3'], '缩略图左上角按实际顺序显示序号');
+  assert.equal(byClass(tree, 'hud-note-thumb-index')[0].props['aria-hidden'], 'true');
+  const refButtons = byClass(tree, 'hud-note-thumb-ref');
+  assert.equal(refButtons.length, 3, '每张图都有引用按钮');
+  assert.equal(refButtons[0].props.title, '引用');
+  assert.equal(refButtons[0].props['aria-label'], '引用');
+  assert.equal(byClass(tree, 'hud-note-ref').map(textOf).join('|'), '图1|图2', '引用以独立镜像 span 着色');
+
+  // 光标在正文开头之后：新引用插入该处，原来的两个引用范围整体后移。
+  byClass(tree, 'hud-note-area')[0].props.onSelect({ target: { selectionStart: 1, selectionEnd: 1 } });
+  refButtons[0].props.onClick({ stopPropagation() {} });
+  tree = ui.render();
+  const stored = JSON.parse(ui.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes[0];
+  assert.equal(stored.text, '先图1看图1再看图2');
+  assert.deepEqual(JSON.parse(JSON.stringify(stored.imageRefs)), [
+    { imageId: 'a', start: 1, length: 2 },
+    { imageId: 'a', start: 4, length: 2 },
+    { imageId: 'b', start: 8, length: 2 },
+  ]);
+  assert.equal(byClass(tree, 'hud-note-ref').map(textOf).join('|'), '图1|图1|图2');
+
+  // 弹窗模式走同一份序号与引用渲染。
+  const popup = loadNoteUi({ storage });
+  const popupTree = popup.render({ notePopupEdit: true }, [doc, null, 'n1', REF_IMAGES]);
+  assert.deepEqual(byClass(popupTree, 'hud-note-thumb-index').map(textOf), ['1', '2', '3']);
+  assert.equal(byClass(popupTree, 'hud-note-thumb-ref').length, 3);
+  assert.match(source, /\.hud-note-thumb:hover \.hud-note-thumb-index,[\s\S]{0,180}?opacity:0;visibility:hidden/);
+  assert.match(source, /\.hud-note-thumb:hover \.hud-note-thumb-ref,[\s\S]{0,180}?opacity:1;visibility:visible/);
+  assert.match(source, /\.hud-note-thumb-ref\{[^}]*top:22px;right:2px/);
+  assert.match(source, /\.hud-note-ref\{color:var\(--dsw-alias-state-warn-primary/);
+});
+
+test('便笺图片重排：落位后所有引用的正文编号同步变化，元数据仍绑定原图片', () => {
+  const note = {
+    id: 'n1', title: '便笺1', text: '先看图1再看图2', updatedAt: 1,
+    imageRefs: [
+      { imageId: 'a', start: 2, length: 2 },
+      { imageId: 'b', start: 6, length: 2 },
+    ],
+  };
+  const doc = { notes: [note], height: 180, legacy: false, nextNumber: 2 };
+  const storage = { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [note] } }) };
+  const ui = loadNoteUi({ storage });
+  let tree = ui.render({}, [doc, { noteId: 'n1' }, null, REF_IMAGES]);
+  const rects = [100, 170, 240].map((left) => ({ left, top: 0, width: 64, height: 64, right: left + 64, bottom: 64 }));
+  byClass(tree, 'hud-note-images')[0].props.ref.current = {
+    scrollLeft: 0,
+    children: rects.map((rect) => ({ getBoundingClientRect: () => rect })),
+    getBoundingClientRect: () => ({ left: 100, top: 0, width: 204, height: 64, right: 304, bottom: 64 }),
+  };
+  byClass(tree, 'hud-note-thumb')[1].props.onPointerDown({
+    button: 0, pointerId: 1, clientX: 230, clientY: 32,
+    target: { closest: () => null }, preventDefault() {},
+  });
+  ui.emit('pointermove', { pointerId: 1, clientX: 160, clientY: 32, preventDefault() {} });
+  ui.emit('pointerup', { pointerId: 1 });
+  tree = ui.render();
+  const stored = JSON.parse(ui.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes[0];
+  assert.equal(stored.text, '先看图2再看图1', '第二张移到第一位后，对原第一张的引用图1→图2、原第二张图2→图1');
+  assert.deepEqual(JSON.parse(JSON.stringify(stored.imageRefs)), [
+    { imageId: 'a', start: 2, length: 2 },
+    { imageId: 'b', start: 6, length: 2 },
+  ], '元数据继续跟踪被引用的原图片，只改可见编号');
+  assert.equal(byClass(tree, 'hud-note-ref').map(textOf).join('|'), '图2|图1');
+});
+
+test('便笺删除图片：剩余引用按新顺序改号，被删图片的引用退为普通文字', () => {
+  const note = {
+    id: 'n1', title: '便笺1', text: '图1图2', updatedAt: 1,
+    imageRefs: [
+      { imageId: 'a', start: 0, length: 2 },
+      { imageId: 'b', start: 2, length: 2 },
+    ],
+  };
+  const doc = { notes: [note], height: 180, legacy: false, nextNumber: 2 };
+  const storage = { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [note] } }) };
+  const ui = loadNoteUi({ storage });
+  let tree = ui.render({}, [doc, { noteId: 'n1' }, null, REF_IMAGES]);
+  byClass(tree, 'hud-note-thumb-remove')[0].props.onClick({ stopPropagation() {} });
+  tree = ui.render();
+  const stored = JSON.parse(ui.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes[0];
+  assert.equal(stored.text, '图1图1', '被删引用的文字保留为普通正文，第二张由 图2 改为 图1');
+  assert.deepEqual(JSON.parse(JSON.stringify(stored.imageRefs)), [{ imageId: 'b', start: 2, length: 2 }]);
+  assert.equal(byClass(tree, 'hud-note-ref').length, 1, '只有仍关联现存图片的引用保持橙色');
+  assert.equal(textOf(byClass(tree, 'hud-note-ref')[0]), '图1');
+});
+
+test('输入框快捷按钮请求桥：匹配当前便笺后展开模块、消费一次并复用从聊天创建流程', async () => {
+  const ui = loadNoteUi({ composerContent: { text: '来自输入框', files: [], skippedFiles: 0 } });
+  const folds = [];
+  ui.requests.push({ id: 1, sessionId: 's1', workspaceKey: '/tmp/w' });
+  ui.render({ fold: true, onFoldChange: (value) => folds.push(value) });
+  ui.flush();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(folds, [false], '创建前先要求展开便笺模块');
+  assert.equal(ui.requests.length, 0, '请求只消费一次');
+  const stored = JSON.parse(ui.storage.get('dsh-awesome-hud:notes'))['/tmp/w'];
+  assert.equal(stored.notes.length, 1);
+  assert.equal(stored.notes[0].text, '来自输入框');
+  assert.deepEqual(stored.notes[0].imageRefs, []);
+
+  // 不匹配的会话/工作区请求不消费，留给对应的便笺模块。
+  const other = loadNoteUi({ composerContent: { text: '别的会话', files: [], skippedFiles: 0 } });
+  other.requests.push({ id: 2, sessionId: 's2', workspaceKey: '/tmp/other' });
+  other.render();
+  other.flush();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(other.requests.length, 1);
+  assert.equal(other.storage.has('dsh-awesome-hud:notes'), false);
 });

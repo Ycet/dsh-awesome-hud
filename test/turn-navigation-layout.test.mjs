@@ -17,7 +17,8 @@ test("A 方案：轮次导航不再单独覆盖样式，正文预留由宿主统
 });
 
 test("预留值与过渡同源：卡片 348、边栏 340、动画 160ms", () => {
-  assert.match(source, /const reservePx = panelStyle === "sidebar" \? PANEL_WIDTH \+ 40 : PANEL_WIDTH \+ HUD_PANEL_GAP \+ 40;/);
+  assert.match(source, /function hudPanelReserveWidth\(style = "card"\) \{\s*return PANEL_WIDTH \+ \(style === "sidebar" \? 40 : HUD_PANEL_GAP \+ 40\);/);
+  assert.match(source, /const reservePx = hudPanelReserveWidth\(panelStyle\);/);
   assert.match(source, /const HUD_PANEL_ANIM_MS = 160;/);
   assert.match(source, /scroll\.style\.setProperty\("transition", "padding-inline-end 160ms cubic-bezier\(0\.4, 0, 0\.2, 1\)"\)/);
 });

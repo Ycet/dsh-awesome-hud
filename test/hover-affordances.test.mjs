@@ -246,7 +246,7 @@ test("四处「···」入口与样式类都在源码里，且各自打开对�
   assert.ok(clientSource.includes(".hud-name-row:hover .hud-more-btn"), "悬浮时出现");
 });
 
-test("文案：新增键中英成对；版本与更新日志按五类分组", () => {
+test("文案：新增键中英成对；版本与更新日志按固定分类分组", () => {
   const client = hudClient({ primitives: fakePrimitives(), state, workspaces, current: "sess" });
   const { zh, en } = client.dictionaries[0];
   const keys = [
@@ -260,10 +260,10 @@ test("文案：新增键中英成对；版本与更新日志按五类分组", ()
   }
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
   const latest = entries[0];
-  assert.equal(latest.version, "v0.25.2", "更新日志首条是本版");
-  const order = ["changelogGroupFeature", "changelogGroupExperience", "changelogGroupChange", "changelogGroupFix", "changelogGroupOther"];
+  assert.equal(latest.version, "v0.25.3", "更新日志首条是本版");
+  const order = ["changelogGroupFeature", "changelogGroupExperience", "changelogGroupUi", "changelogGroupChange", "changelogGroupFix", "changelogGroupOther"];
   const positions = latest.groups.map((group) => order.indexOf(group.title));
-  assert.ok(positions.every((index) => index >= 0), "分组只能取自固定五类");
+  assert.ok(positions.every((index) => index >= 0), "分组只能取自固定分类");
   assert.equal(JSON.stringify([...positions].sort((a, b) => a - b)), JSON.stringify([...positions]), "分组顺序固定");
   assert.ok(latest.groups.length >= 1, "本版至少有一个非空分类");
   assert.ok(latest.groups.every((group) => group.items.length >= 1), "分类不能为空");

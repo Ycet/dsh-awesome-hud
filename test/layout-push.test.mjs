@@ -16,7 +16,8 @@ test("A 方案：让位只向宿主声明 --dsh-chat-end-reserve，不再改写�
   const source = await clientSource();
 
   // 官方契约：ConversationRoot 的 scrollBody 读这个变量并自行 pad，正文与输入框一起移动。
-  assert.match(source, /const reservePx = panelStyle === "sidebar" \? PANEL_WIDTH \+ 40 : PANEL_WIDTH \+ HUD_PANEL_GAP \+ 40;/);
+  assert.match(source, /function hudPanelReserveWidth\(style = "card"\) \{\s*return PANEL_WIDTH \+ \(style === "sidebar" \? 40 : HUD_PANEL_GAP \+ 40\);/);
+  assert.match(source, /const reservePx = hudPanelReserveWidth\(panelStyle\);/);
   assert.match(source, /body\.style\.setProperty\("--dsh-chat-end-reserve", reserveValue\);/);
   assert.match(source, /rememberInlineOriginal\(body, "--dsh-chat-end-reserve"\);/);
 
@@ -81,7 +82,7 @@ test("宿主重建正文节点后补写预留", async () => {
 
   assert.match(source, /const reconcile = \(\) => \{/);
   assert.match(source, /conversationBody = resolveConversationBody\(scrollEl\);/);
-  assert.match(source, /if \(useReserve\) applyReserve\(conversationBody, scrollEl\);/);
+  assert.match(source, /if \(useReserve\) \{\s*applyReserve\(conversationBody, scrollEl\);\s*applyWidthGuard\(\);\s*\}/);
   // 切会话/整页重渲染后，body 节点会重建，观察器必须触发补写。
   assert.match(source, /domObserver\?\.observe\(document\.body, \{ childList: true, subtree: true, attributes: true, attributeFilter: \["hidden"\] \}\);/);
 });

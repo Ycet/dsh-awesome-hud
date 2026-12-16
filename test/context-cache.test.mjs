@@ -36,7 +36,7 @@ function loadContextHelpers() {
 		interpolate: (text, values) => String(text).replace(/\{(\w+)\}/g, (_, key) => values?.[key] ?? ""),
 	});
 	vm.runInContext(
-		`${source.slice(start, end)}\nthis.helpers = { formatCompactTokens, formatExactTokens, contextBreakdownParts, scaleContextMessageTokens, contextStatsSpeed, contextStatsRows, contextUsageRows, contextUsageLine, formatDurationMs };`,
+		`${source.slice(start, end)}\nthis.helpers = { formatCompactTokens, formatExactTokens, contextBreakdownParts, contextBarShowsSegments, scaleContextMessageTokens, contextStatsSpeed, contextStatsRows, contextUsageRows, contextUsageLine, formatDurationMs };`,
 		context,
 	);
 	return context.helpers;
@@ -149,6 +149,47 @@ test("上下文模块接线：标题、占用格式、分段进度条、统计�
 	assert.doesNotMatch(source, /contextCacheHit:/);
 });
 
+test("v0.25.3 上下文整区悬停：关闭始终分段时悬停整个模块即分段，开启时始终分段", () => {
+	const { contextBarShowsSegments } = loadContextHelpers();
+	// 「始终显示分段进度条」关闭（default）：未悬停单色，悬停整个模块即分段，移出恢复单色。
+	assert.equal(contextBarShowsSegments("default", false, 7), false);
+	assert.equal(contextBarShowsSegments("default", true, 7), true);
+	// 开关开启（segmented）：无论是否悬停都分段，移出也不回落。
+	assert.equal(contextBarShowsSegments("segmented", false, 7), true);
+	assert.equal(contextBarShowsSegments("segmented", true, 7), true);
+	// 没有有效分段（总量为 0）时不渲染分段条。
+	assert.equal(contextBarShowsSegments("segmented", true, 0), false);
+	assert.equal(contextBarShowsSegments("default", true, 0), false);
+
+	const projectionValues = {
+		contextPressure: { projectedTokens: 199000, contextWindow: 1000000 },
+		contextBreakdown: { systemTokens: 2500, toolsTokens: 27600, messageTokens: 397000 },
+	};
+	const client = hudClient({
+		state: { current: "sess", byId: { sess: { cwd: "/work/session", updatedAt: 2, projectionValues } } },
+		current: "sess",
+		workspaces: [{ path: "/work/session", title: "session", updatedAt: 2, sessionIds: ["sess"] }],
+	});
+	const context = moduleOf(client.panel(), "ContextModule");
+	const treeNodes = nodes(context.type(context.props));
+	const section = treeNodes.find((node) => node?.props?.className === "hud-section");
+	const bar = treeNodes.find((node) => node?.props?.className === "hud-bar");
+	assert.ok(section && bar, "上下文模块与进度条已渲染");
+	// 整区热区挂在模块根节点（标题/进度条/按钮/明细/统计行共同祖先）。
+	assert.match(String(section.props.onMouseEnter), /setContextHovered\(true\)/);
+	assert.match(String(section.props.onMouseLeave), /setContextHovered\(false\)/);
+	// 进度条只负责分段明细提示，不再单独切换样式，避免移入标题或统计行后回落单色。
+	assert.doesNotMatch(String(bar.props.onMouseEnter), /setContextHovered/);
+	assert.doesNotMatch(String(bar.props.onMouseLeave), /setContextHovered/);
+	assert.match(String(bar.props.onMouseEnter), /showTip\(event, "breakdown"\)/);
+	assert.equal(typeof bar.props.onMouseLeave, "function", "离开进度条热区直接调用立即隐藏处理器");
+	assert.doesNotMatch(String(bar.props.onMouseLeave), /scheduleHideTip|setTimeout|armHoverTipClose/);
+	assert.match(source, /const segmented = contextBarShowsSegments\(settings\.barStyle, contextHovered, parts\.length\);/);
+	assert.doesNotMatch(source, /\bbarHover\b/);
+	// 折叠时同一 section 仍在外层，保留进度条的情况下悬停标题区域也能分段。
+	assert.match(source, /className: "hud-section",\s*\n\s*\/\/ v0\.25\.3：进度条分段样式的悬停热区扩大到上下文模块整体区域。\s*\n\s*onMouseEnter: \(\) => setContextHovered\(true\),\s*\n\s*onMouseLeave: \(\) => setContextHovered\(false\)/);
+});
+
 test("HudPanel 将完整投影传给上下文模块，并渲染会话统计/Token 用量两行", () => {
 	const projectionValues = {
 		contextPressure: { projectedTokens: 199000, contextWindow: 1000000 },
@@ -179,7 +220,7 @@ test("上下文模块三行垂直节奏：进度条行与统计/用量两行视�
 	assert.match(source, /\.hud-context-stat\{display:flex;align-items:center;gap:6px;min-width:0;padding:2px 6px;/);
 });
 
-test("v0.19.2：上下文模块支持折叠，折叠后只保留标题行（占用率仍在）", () => {
+test("上下文模块折叠：保留标题行与进度条（占用率仍在），压缩按钮与统计行隐藏", () => {
 	const projectionValues = {
 		contextPressure: { projectedTokens: 199000, contextWindow: 1000000 },
 		contextBreakdown: { systemTokens: 2500, toolsTokens: 27600, messageTokens: 397000 },
@@ -206,9 +247,11 @@ test("v0.19.2：上下文模块支持折叠，折叠后只保留标题行（占�
 	assert.equal(foldButton.props["data-fold"], false);
 	assert.equal(foldButton.props["aria-label"], "collapseModule");
 
-	// 折叠态：只保留标题行（含占用率），进度条与统计行都不渲染。
+	// v0.25.3：折叠态固定保留进度条，压缩/交接按钮与两行常驻统计隐藏。
 	const foldedNodes = nodes(context.type({ ...context.props, fold: true }));
-	assert.equal(foldedNodes.some((node) => node.props.className === "hud-context-row"), false);
+	assert.equal(foldedNodes.some((node) => node.props.className === "hud-context-row hud-context-row-folded"), true);
+	assert.equal(foldedNodes.some((node) => node.props.className === "hud-bar"), true);
+	assert.equal(foldedNodes.some((node) => node.props.className === "hud-split"), false);
 	assert.equal(foldedNodes.some((node) => node.props.className === "hud-context-stats"), false);
 	assert.equal(foldedNodes.some((node) => node.props.className === "hud-module-head"), true);
 	assert.equal(foldedNodes.some((node) => node.props.className === "hud-module-count hud-context-count"), true);

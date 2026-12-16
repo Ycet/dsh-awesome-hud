@@ -19,6 +19,9 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
   const slotEntries = [];
   // v0.18.5：捕获 register 传入的中英字典，供「文案键齐全」类断言使用。
   const dictionaries = [];
+  // v0.25.3：根节点属性与内联样式需要可读写，供右侧宽度守卫和既有的布局测试观察。
+  const rootAttributes = new Map();
+  const rootStyleValues = new Map();
   let sidebarEffect;
   const persisted = new Map(Object.entries(storage));
   const store = value => ({ getSnapshot: () => value, subscribe: () => () => {} });
@@ -58,8 +61,16 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
     addEventListener() {}, removeEventListener() {},
     // 让位 effect 会往 documentElement 写自有 CSS 变量；这里给出最小 style 桩。
     documentElement: {
-      style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
-      hasAttribute: name => name === 'data-windows-titlebar' ? windows : name === 'data-fullscreen' && fullscreen,
+      style: {
+        setProperty: (name, value) => { rootStyleValues.set(name, String(value)); },
+        removeProperty: name => { rootStyleValues.delete(name); },
+        getPropertyValue: name => rootStyleValues.get(name) ?? '',
+      },
+      getAttribute: name => rootAttributes.get(name) ?? null,
+      setAttribute: (name, value) => { rootAttributes.set(name, String(value)); },
+      removeAttribute: name => { rootAttributes.delete(name); },
+      hasAttribute: name => rootAttributes.has(name)
+        || (name === 'data-windows-titlebar' ? windows : name === 'data-fullscreen' && fullscreen),
     },
   };
   const window = {
@@ -101,7 +112,7 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
     effects.length = 0;
     return element.type(element.props);
   };
-  return { styles, calls, effects, intervals, services, persisted, dictionaries, root, button, panel, slotEntries,
+  return { styles, calls, effects, intervals, services, persisted, dictionaries, rootAttributes, rootStyleValues, root, button, panel, slotEntries,
     // 模拟「发送首条消息后进入真实会话」：同时更新列表 current 与主视图绑定。
     setSession: (id) => { state.current = id; binding.key = id; },
     runPolls: () => effects.filter(fn => /call\("(?:git|mcp)"/.test(String(fn))).map(fn => fn()),

@@ -309,17 +309,13 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
     ['changelog0216GroupMenu', 'changelog0216GroupIconPath', 'changelog0216GroupContext'],
     'v0.21.6 的三个分组',
   );
-  assert.deepEqual(
-    groupTitles('v0.21.5'),
-    ['changelog0215GroupOutputs'],
-    'v0.21.5 的一个分组',
-  );
-  // v0.25.2 新增条目后，v0.21.4 被 20 条窗口淘汰；v0.21.5 保留为当前最旧条目。
+  // v0.25.3 新增条目后，v0.21.4 与 v0.21.5 均被 20 条窗口淘汰；v0.21.6 保留为当前最旧条目。
+  assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
   assert.equal(entries.some((entry) => entry.version === 'v0.21.3'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.2'), false, '超出 20 条的旧版本不再保留');
-  // v0.25.0：合并原 v0.24.3 的条目与本次 MCP 连接器改动，固定五类分组按顺序只列非空分类。
+  // v0.25.0：合并原 v0.24.3 的条目与本次 MCP 连接器改动，固定分组按顺序只列非空分类。
   assert.deepEqual(
     groupTitles('v0.25.0'),
     ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupChange', 'changelogGroupFix'],
@@ -349,7 +345,19 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   const itemsOf0252 = (groupTitle) => v0252.groups.find((group) => group.title === groupTitle)?.items ?? [];
   assert.ok(itemsOf0252('changelogGroupFix').includes('changelog0252NotePick'), '便笺 @ 文件选择修复应归入问题修复');
   assert.equal(itemsOf0252('changelogGroupExperience').includes('changelog0252NotePick'), false, '体验优化不应包含问题修复条目');
-  // v0.24.2 起改用固定五类分组（只写非空分类，顺序固定）：体验优化 / 功能变更 / 问题修复。
+  // v0.25.3：新增「UI调整」分类；红框 UI 条目、蓝框功能变更与绿框问题修复分别归类。
+  assert.deepEqual(groupTitles('v0.25.3'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupUi', 'changelogGroupChange', 'changelogGroupFix'], 'v0.25.3 的分类顺序');
+  const v0253 = entries.find((entry) => entry.version === 'v0.25.3');
+  const itemsOf0253 = (groupTitle) => v0253.groups.find((group) => group.title === groupTitle)?.items ?? [];
+  assert.deepEqual(Array.from(itemsOf0253('changelogGroupFeature')), ['changelog0253CompactingStatus', 'changelog0253ComposerNote', 'changelog0253NoteImageRefs']);
+  assert.deepEqual(Array.from(itemsOf0253('changelogGroupExperience')), ['changelog0253ContextHover', 'changelog0253NoteDragGuard', 'changelog0253HoverImmediate', 'changelog0253OutputsPreview']);
+  // 红框：文件夹图标、折叠提示附加两行、便笺/Git 标题计数归 UI调整。
+  assert.deepEqual(Array.from(itemsOf0253('changelogGroupUi')), ['changelog0253WorkspaceIcon', 'changelog0253FoldedTip', 'changelog0253NoteCount', 'changelog0253GitCount', 'changelog0253GraphTip']);
+  // 蓝框：移除折叠时保留进度条设置归功能变更。
+  assert.deepEqual(Array.from(itemsOf0253('changelogGroupChange')), ['changelog0253AlwaysKeepBar']);
+  // 绿框：关闭 HUD 设置后悬停态残留归问题修复。
+  assert.deepEqual(Array.from(itemsOf0253('changelogGroupFix')), ['changelog0253WidthGuard', 'changelog0253NoteCancelFocus', 'changelog0253McpGear', 'changelog0253CompactionClear', 'changelog0253HoverReset']);
+  // v0.24.2 起改用固定分组（只写非空分类，顺序固定）：体验优化 / 功能变更 / 问题修复。
   assert.deepEqual(
     groupTitles('v0.24.2'),
     ['changelogGroupExperience', 'changelogGroupChange', 'changelogGroupFix'],
@@ -377,7 +385,7 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   // 因此只要求要点键与旧版的版本专属分组键唯一。
   const SHARED_GROUP_TITLES = new Set([
     'changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupChange',
-    'changelogGroupFix', 'changelogGroupOther',
+    'changelogGroupFix', 'changelogGroupOther', 'changelogGroupUi',
   ]);
   const seen = new Set();
   for (const key of allKeys) {

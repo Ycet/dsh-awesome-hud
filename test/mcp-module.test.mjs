@@ -12,13 +12,21 @@ const clientSource = readFileSync(new URL("../lib/client.js", import.meta.url), 
 function makeWorld(options = {}) {
   let cursor = 0;
   const slots = [];
-  const calls = { rpc: [], state: [], toast: [], layout: [], tabs: [], views: [], openList: 0, domClicks: [] };
+  const calls = { rpc: [], state: [], toast: [], layout: [], tabs: [], views: [], bundles: [], openList: 0, domClicks: [] };
   const services = {
     layout: {
       selectPanel: options.layoutThrows ? () => { throw new Error("layout down"); } : (panel) => calls.layout.push(panel),
       ...(options.layout === null ? { selectPanel: undefined } : {}),
     },
-    pluginNavigation: { openList: () => { calls.openList += 1; } },
+    pluginNavigation: {
+      openList: () => { calls.openList += 1; },
+      ...(options.noOpenBundle === true ? {} : {
+        openBundle: (name) => {
+          if (options.openBundleThrows === true) throw new Error("openBundle boom");
+          calls.bundles.push(name);
+        },
+      }),
+    },
   };
   if (options.store !== null) {
     services.slots = {
@@ -77,6 +85,7 @@ function makeWorld(options = {}) {
       extractConst("MCP_PAGE_SIZE_MAX"),
       extractConst("MCP_PAGE_SIZE_DEFAULT"),
       extractConst("MCP_CONNECTOR_TAB_ID"),
+      extractConst("MCP_INSTALLED_TAB_ID"),
       extractConst("MCP_CONNECTOR_TAB_LABELS"),
       extractFunction("normalizeMcpPageSize"),
       extractFunction("pluginPageNavigationStore"),
@@ -229,20 +238,47 @@ test("启停分派：连接器成功且无需重启保持静默；自定义 MCP 
   assert.equal(withMessage.calls.toast.at(-1).message, "已全局启用");
 });
 
-test("齿轮 L1：拿到官方插件页导航 store 时直接定位子页（自定义 MCP → server:<行id>，连接器 → connector:<id>）", () => {
+test("齿轮 L1：官方连接器调用官方 openBundle 打开插件详情；自定义 MCP 仍定位 server:<行id>", () => {
   const world = makeWorld();
   let tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  const connectorGear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
+  connectorGear.props.onClick();
+  assert.deepEqual(plain(world.calls.bundles), ["@deepseek-ai/dsh-notion"]);
+  assert.equal(world.calls.toast.length, 0, "openBundle 成功时不提示");
+  assert.deepEqual(world.calls.views, [], "官方连接器不再走连接器配置子页");
+  assert.deepEqual(world.calls.tabs, [], "官方 openBundle 自带已安装标签切换");
+
+  tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
   let gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.deepEqual(world.calls.layout, ["plugins"]);
   assert.deepEqual(world.calls.tabs, ["connectors"]);
   assert.deepEqual(plain(world.calls.views), [{ kind: "tabPage", tab: "connectors", page: "server:mcp-gpt-image" }]);
-  assert.equal(world.calls.toast.length, 0, "成功时不提示");
+});
 
-  tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
-  gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
+test("齿轮降级：openBundle 缺失或抛错时，官方连接器走已安装标签的 package 详情页", () => {
+  for (const options of [{ noOpenBundle: true }, { openBundleThrows: true }]) {
+    const world = makeWorld(options);
+    const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+    const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
+    gear.props.onClick();
+    assert.deepEqual(world.calls.layout, ["plugins"]);
+    assert.deepEqual(world.calls.tabs, ["installed"]);
+    assert.deepEqual(plain(world.calls.views), [{ kind: "package", name: "@deepseek-ai/dsh-notion" }]);
+    assert.equal(world.calls.toast.length, 0);
+  }
+});
+
+test("齿轮降级：官方连接器缺少 package 导航能力时打开插件列表并提示，不进入连接器配置页", () => {
+  const world = makeWorld({ noOpenBundle: true, store: null });
+  const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
-  assert.deepEqual(plain(world.calls.views.at(-1)), { kind: "tabPage", tab: "connectors", page: "connector:notion" });
+  assert.equal(world.calls.openList, 1);
+  assert.equal(world.calls.toast.at(-1).message, zh.mcpOpenSettingsManual);
+  assert.equal(world.calls.toast.at(-1).tone, "info");
+  assert.deepEqual(world.calls.tabs, []);
+  assert.deepEqual(world.calls.views, []);
 });
 
 test("齿轮 L2：store 只有切标签能力时只切到连接器标签页并归位列表", () => {

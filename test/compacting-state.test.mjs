@@ -44,10 +44,12 @@ function loadHostTracker(initialEvents) {
   vm.runInContext(
     [
       // 订阅块引用 ctx：这里给出最小桩（on 返回解绑函数、effect 立即执行）。
-      "const ctx = { on: () => () => {}, effect: (fn) => fn() };",
+      "const sessionListeners = [];",
+      "const ctx = { on: (name, fn, options) => { sessionListeners.push({ name, fn, options }); return () => {}; }, effect: (fn) => fn() };",
       `const sessionEvents = ${JSON.stringify(initialEvents ?? [])};`,
       slice,
       "this.tracker = { noteCompactionEvent, compactingOfSession, compactionOpen, compactionScanned };",
+      "this.sessionListeners = sessionListeners;",
     ].join("\n"),
     context,
   );
@@ -93,10 +95,22 @@ test("宿主跟踪：宿主重启漏事件时按会话日志兜底补扫，过�
 });
 
 test("宿主接线：订阅会话事件并在明细响应里下发 compacting", () => {
-  assert.match(hostSource, /ctx\.on\("session\/event", \(session, event\) => noteCompactionEvent\(session, event\)\)/, "订阅 session/event");
+  assert.match(hostSource, /ctx\.on\("session\/event", \(session, event\) => noteCompactionEvent\(session, event\), \{ global: true \}\)/, "以 global 订阅 session/event，才能收到各会话作用域的结束事件");
   assert.match(hostSource, /ctx\.effect\(\(\) => \{\s*\n\s*const off = ctx\.on\("session\/event"/, "订阅走 ctx.effect 以便卸载解绑");
   assert.ok(hostSource.includes("compacting: compactingOfSession(session, sessionId)"), "活会话的两处返回都带 compacting");
   assert.ok(hostSource.includes("return { ...cold, compacting: false };"), "冷读路径一律视为未压缩");
+});
+
+test("宿主会话事件监听使用 global，并能在轮询前收到其它作用域会话的结束事件", () => {
+  const context = loadHostTracker([]);
+  const listener = context.sessionListeners.find((item) => item.name === "session/event");
+  assert.ok(listener, "已订阅 session/event");
+  assert.equal(listener.options?.global, true, "必须穿透会话作用域订阅全局事件");
+  const session = { id: "scoped-session", snapshotEvents: () => [startEvent(Date.now())] };
+  // 首次查询通过日志兜底看见 start（模拟宿主刚恢复，内存中尚无记录）。
+  assert.equal(context.tracker.compactingOfSession(session, "scoped-session"), true);
+  listener.fn(session, endEvent(Date.now(), "c1"));
+  assert.equal(context.tracker.compactingOfSession(session, "scoped-session"), false, "全局监听到达结束事件后立即清除，不能等 10 分钟兜底");
 });
 
 test("客户端接线：远端压缩态与本地点击态合并后置灰两半并改文案", () => {

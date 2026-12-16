@@ -1,5 +1,5 @@
-// dsh-awesome-hud — v0.19.2：产物 / 计划清单 / 子代理任务三个列表模块共用的折叠交互。
-//  1) 默认只显示前 3 条；超过 3 条时在第 3 条下方给出「展开其余 n 个…」，展开后最后一条下方给出「收起」。
+// dsh-awesome-hud — 计划清单 / 子代理任务默认显示 3 条；产物单独放宽为 5 条。
+//  1) 超过阈值时给出「展开其余 n 个…」，展开后最后一条下方给出「收起」。
 //  2) 三个模块共用 previewListRows / listMoreButton，文案按模块区分（文件 / 计划 / 子代理）。
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -77,9 +77,10 @@ function makeSandbox(controls, extra = {}) {
   });
 }
 
-test("三个列表模块共用同一套折叠交互（默认 3 条 + 展开其余 / 收起）", () => {
-  // 结构断言：三个模块都走 previewListRows / listMoreButton，且共用同一个预览数量。
+test("三个列表模块共用同一套折叠交互（产物阈值 5，计划与子代理仍为 3）", () => {
+  // 结构断言：三个模块都走 previewListRows / listMoreButton；产物显式传 5，其余沿用 3。
   assert.match(source, /const LIST_PREVIEW_COUNT = 3;/);
+  assert.match(source, /const OUTPUTS_PREVIEW_COUNT = 5;/);
   for (const name of ["OutputsModule", "PlansModule", "SubagentsModule"]) {
     const start = source.indexOf(`function ${name}(props) {`);
     assert.ok(start > 0, `找不到 ${name}`);
@@ -90,6 +91,9 @@ test("三个列表模块共用同一套折叠交互（默认 3 条 + 展开其�
     assert.match(slice, /listMoreButton\(/, `${name} 应使用 listMoreButton`);
     assert.match(slice, /react\.useState\(false\)/, `${name} 应维护折叠状态`);
   }
+  const outputsStart = source.indexOf("function OutputsModule(props) {");
+  const outputsSlice = source.slice(outputsStart, source.indexOf("\n\t\t\tfunction ", outputsStart + 1));
+  assert.match(outputsSlice, /previewListRows\(files, expanded, OUTPUTS_PREVIEW_COUNT\)/);
   // 文案：三个模块各自的展开文案 + 共用的收起文案。
   for (const [key, zhText, enText] of [
     ["outputsExpandRest", "展开其余 {count} 个文件", "Show {count} more files"],

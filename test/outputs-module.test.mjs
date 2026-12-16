@@ -2,7 +2,7 @@
 //  0) 只认**本会话及其子会话**证据：write/edit 的 file_path 与 present 的 files[].path；
 //     不再扫描工作区、不读每轮摘要，避免其它会话的产物与用户自己的编辑混进来。
 //  1) 汇总本会话**所有轮次**里指定格式、位于工作区内、仍存在的改动文件；
-//     按最后改动轮次倒序，最多展示 OUTPUT_LIMIT（10）个；界面默认先显示前 3 个、可展开全部。
+//     按最后改动轮次倒序，最多展示 OUTPUT_LIMIT（10）个；界面默认先显示前 5 个、可展开全部。
 //  2) 点击行在官方右侧栏打开文件内容：地址按 DSH 的 file 资源语法逐段编码。
 //  3) 客户端：默认位于 git 之上、无产物时整模块隐藏、新建会话页不展示。
 import assert from "node:assert/strict";
@@ -312,7 +312,7 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
     ...extra,
   });
   vm.runInContext(
-    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractConst("FILE_TIP_DELAY_MS")}\n${extractConst("HOVER_TIP_CLOSE_DELAY_MS")}\n${extractConst("HUD_HOVERCARD_GAP")}\n${extractConst("HUD_HOVERCARD_MARGIN")}\n`
+    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractConst("OUTPUTS_PREVIEW_COUNT")}\n${extractConst("FILE_TIP_DELAY_MS")}\n${extractConst("HOVER_TIP_CLOSE_DELAY_MS")}\n${extractConst("HUD_HOVERCARD_GAP")}\n${extractConst("HUD_HOVERCARD_MARGIN")}\n`
     + `${extractConst("OUTPUT_MANUAL_KEY")}\n${extractConst("OUTPUT_HIDDEN_KEY")}\n${extractConst("OUTPUT_MANUAL_MAX")}\n${extractConst("OUTPUT_HIDDEN_MAX")}\n`
     + `${extractFunction("loadJsonStorage")}\n${extractFunction("persistSessionField")}\n${extractFunction("isStorageRecord")}\n${extractFunction("outputScopeRecord")}\n${extractFunction("writeOutputScopeRecord")}\n${extractFunction("commitStorage")}\n`
     + `${extractFunction("optimisticOutputEntry")}\n`
@@ -320,7 +320,7 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
     + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("outputExtensionOf")}\n${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
     + `async ${extractFunction("addPathToChat")}\n`
     + `${extractFunction("OutputsModule")}\n`
-    + `this.OutputsModule = OutputsModule; this.outputExtensionOf = outputExtensionOf; this.outputFileMention = outputFileMention; this.previewListRows = previewListRows; this.hudOutsideTipPlacement = hudOutsideTipPlacement; this.FILE_TIP_DELAY_MS = FILE_TIP_DELAY_MS;`,
+    + `this.OutputsModule = OutputsModule; this.outputExtensionOf = outputExtensionOf; this.outputFileMention = outputFileMention; this.previewListRows = previewListRows; this.hudOutsideTipPlacement = hudOutsideTipPlacement; this.FILE_TIP_DELAY_MS = FILE_TIP_DELAY_MS; this.OUTPUTS_PREVIEW_COUNT = OUTPUTS_PREVIEW_COUNT;`,
     context,
   );
   // 预置「已展开」的初始 state（组件内是 useState(false)，槽位 0 即展开态）。
@@ -518,7 +518,7 @@ test("v0.22.3：产物行悬浮操作栏——@ 与默认应用打开按钮（�
   buttons[0].props.onClick({ stopPropagation: () => {} });
 });
 
-test("v0.19.2：列表默认只给前 3 个，超过时提供「展开其余 n 个文件 / 收起」", () => {
+test("产物列表默认给前 5 个，超过 5 个才提供「展开其余 n 个文件 / 收起」", () => {
   const { zh } = hudClient().dictionaries[0];
   const files = Array.from({ length: 8 }, (_, index) => ({
     path: `docs/f${index + 1}.md`,
@@ -527,29 +527,30 @@ test("v0.19.2：列表默认只给前 3 个，超过时提供「展开其余 n �
     dir: "docs",
   }));
 
-  // 纯函数：折叠只取前 3 个，展开给全部；remaining 与是否可展开无关，始终是「超出 3 个的数量」。
+  // 产物模块显式用 5 条预览：超过 5 个才折叠，展开给全部。
   const collapsed = loadOutputsModule(zh);
-  assert.equal(collapsed.rowsView(files, false).rows.length, 3);
-  assert.equal(collapsed.rowsView(files, false).remaining, 5);
-  assert.equal(collapsed.rowsView(files, false).expanded, false);
-  assert.equal(collapsed.rowsView(files, true).rows.length, 8);
-  assert.equal(collapsed.rowsView(files, true).remaining, 5);
-  assert.equal(collapsed.rowsView(files, true).expanded, true);
-  // 不超过 3 个时无需展开：直接全量展示，不出现入口。
-  assert.equal(collapsed.rowsView(files.slice(0, 2), false).rows.length, 2);
-  assert.equal(collapsed.rowsView(files.slice(0, 2), false).remaining, 0);
-  assert.equal(collapsed.rowsView(files.slice(0, 3), false).expanded, true, "恰好 3 个时不折叠");
+  assert.equal(collapsed.context.OUTPUTS_PREVIEW_COUNT, 5);
+  assert.equal(collapsed.rowsView(files, false, 5).rows.length, 5);
+  assert.equal(collapsed.rowsView(files, false, 5).remaining, 3);
+  assert.equal(collapsed.rowsView(files, false, 5).expanded, false);
+  assert.equal(collapsed.rowsView(files, true, 5).rows.length, 8);
+  assert.equal(collapsed.rowsView(files, true, 5).remaining, 3);
+  assert.equal(collapsed.rowsView(files, true, 5).expanded, true);
+  // 不超过 5 个时无需展开：直接全量展示，不出现入口。
+  assert.equal(collapsed.rowsView(files.slice(0, 4), false, 5).rows.length, 4);
+  assert.equal(collapsed.rowsView(files.slice(0, 4), false, 5).remaining, 0);
+  assert.equal(collapsed.rowsView(files.slice(0, 5), false, 5).expanded, true, "恰好 5 个时不折叠");
 
-  // 折叠态：3 行 + 第 3 行下方的「展开其余 5 个文件」。
+  // 折叠态：5 行 + 第 5 行下方的「展开其余 3 个文件」。
   const foldControls = {};
   const collapsedModule = loadOutputsModule(zh, foldControls);
   const foldedTree = collapsedModule.render({ files, limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} });
   const rows = walk(foldedTree).filter((node) => node.type === "button" && node.props.className === "hud-output-row");
-  assert.equal(rows.length, 3, "折叠时只渲染 3 行");
-  assert.equal(rows[2].props["aria-label"], "docs/f3.md", "第 3 行就是切分点");
+  assert.equal(rows.length, 5, "折叠时只渲染 5 行");
+  assert.equal(rows[4].props["aria-label"], "docs/f5.md", "第 5 行就是切分点");
   const more = walk(foldedTree).find((node) => node.type === "button" && node.props.className === "hud-list-more");
-  assert.ok(more, "超过 3 个时出现展开入口");
-  assert.match(textOf(more), /展开其余 5 个文件/);
+  assert.ok(more, "超过 5 个时出现展开入口");
+  assert.match(textOf(more), /展开其余 3 个文件/);
   more.props.onClick();
   assert.equal(foldControls.next, true, "点击展开");
 
@@ -566,9 +567,12 @@ test("v0.19.2：列表默认只给前 3 个，超过时提供「展开其余 n �
   // v0.21.9：截断提示已移除，展开态同样没有该行。
   assert.doesNotMatch(textOf(expandedTree), /仅展示最近改动的/);
 
-  // 3 个及以内不出现任何展开 / 收起入口。
-  const smallTree = expandedModule.render({ files: files.slice(0, 3), limit: 10, truncated: false, fold: false });
-  assert.equal(walk(smallTree).find((node) => node.props?.className === "hud-list-more"), undefined, "不超过 3 个时没有入口");
+  // 5 个及以内不出现任何展开 / 收起入口；恰好 6 个时只隐藏第 6 个。
+  const smallTree = expandedModule.render({ files: files.slice(0, 5), limit: 10, truncated: false, fold: false });
+  assert.equal(walk(smallTree).find((node) => node.props?.className === "hud-list-more"), undefined, "不超过 5 个时没有入口");
+  const sixTree = loadOutputsModule(zh).render({ files: files.slice(0, 6), limit: 10, truncated: false, fold: false });
+  assert.equal(walk(sixTree).filter((node) => node.type === "button" && node.props.className === "hud-output-row").length, 5);
+  assert.match(textOf(walk(sixTree).find((node) => node.props?.className === "hud-list-more")), /展开其余 1 个文件/);
 });
 
 test("v0.25.1：悬停 0.2 秒在 HUD 面板外侧展示三行产物信息卡", () => {

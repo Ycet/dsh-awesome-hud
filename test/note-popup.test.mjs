@@ -47,7 +47,7 @@ function loadNoteUi(options = {}) {
     noteDeleteAllTitle: '删除全部便笺', noteDeleteAllNote: '将删除全部 {count} 条便笺及其图片，此操作不可撤销。',
     noteDeleteAllConfirm: '删除全部', noteDelete: '删除便笺', noteBack: '返回便笺列表',
     noteDrag: '拖动排序', noteTitlePlaceholder: '便笺标题', noteStorageUnavailable: '保存失败：无法写入本地存储',
-    noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片',
+    noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片', noteImageReference: '引用',
     noteImageLimit: '便笺最多保存 {count} 张图片', noteImageStorageUnavailable: '当前环境无法持久化图片',
     noteClear: '清空', noteClearConfirm: '确认清空', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
     noteImportEmpty: '输入框里没有内容', noteSendToChat: '添加至聊天', noteConfirmOverwrite: '清空并写入',
@@ -149,15 +149,26 @@ function loadNoteUi(options = {}) {
     ${extractFunction('releaseNoteImage')}
     ${extractFunction('sameOrder')}
     ${extractFunction('dropIndexAt')}
+    ${extractFunction('noteImageDragReached')}
+    ${extractFunction('noteImageDropIndex')}
     ${extractFunction('previewModuleOrder')}
     ${extractFunction('previewOffsets')}
     ${extractFunction('suppressNativeDragImage')}
     ${extractFunction('ModuleHead')}
+    ${extractFunction('noteCountBadge')}
     ${extractFunction('useOverlayDismiss')}
     ${extractFunction('NoteConfirmDialog')}
     ${extractFunction('NoteImageLightbox')}
     ${extractFunction('NoteEditorDialog')}
     ${extractFunction('noteTokenSegments')}
+    ${extractFunction('noteImageRefLabel')}
+    ${extractFunction('normalizeNoteImageRefs')}
+    ${extractFunction('noteReplaceImageRefRange')}
+    ${extractFunction('reconcileNoteImageRefs')}
+    ${extractFunction('renumberNoteImageRefs')}
+    ${extractFunction('noteMirrorSegments')}
+    const composerNoteRequests = [];
+    const composerNoteRequestListeners = new Set();
     ${extractFunction('NoteModule')}
     this.NoteModule = NoteModule;
   `, context);

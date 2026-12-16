@@ -115,7 +115,7 @@ test("客户端接线：设置卡片、数字步进器、确认前校验与恢�
   // 说明页与 README 用同一套 5–20 文案依据。
   // v0.21.2：说明页改为「名称：说明」一行一条，仍要写清范围与超限表现。
   // v0.21.2：说明页只讲用户能看到的功能与设置，超限现状这类边界不再写进说明页。
-  assert.match(source, /guideNoteLimit: "条数上限：在设置里调整，范围 5 到 20，默认 5。"/);
+  assert.match(source, /guideNoteLimit: "条数上限：在设置里调整，范围 5 到 20，默认 5。标题右侧只显示当前条数，达到上限时标黄。"/);
   // v0.20.1：保存时不再因工作区超限而拒绝（只保留新建时的上限检查）。
   const confirmStart = source.indexOf("const confirmSettings = () => {");
   const confirmBody = source.slice(confirmStart, source.indexOf("};", confirmStart));

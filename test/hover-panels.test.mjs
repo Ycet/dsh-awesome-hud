@@ -278,11 +278,16 @@ test("共享延迟收起：默认 200ms，重新计时会取消旧计时器，�
 	assert.equal(ref.current, null, "触发后清空计时器引用");
 });
 
-test("上下文与 Git graph 悬停框接入延迟收起和可交互指针规则", () => {
-	assert.match(clientSource, /const scheduleHideTip = \(\) => \{[\s\S]*?armHoverTipClose\(tipCloseTimerRef, globalThis, \(\) => setTip\(null\)\);/);
+test("上下文悬停框离开热区立即收起；Git graph 与文件提示保留延迟收起和可交互指针", () => {
+	assert.doesNotMatch(clientSource, /const scheduleHideTip = /);
+	assert.match(clientSource, /const hideTip = \(\) => \{\s*[\s\S]*?setTip\(null\);\s*\};/);
 	assert.match(clientSource, /const scheduleTipClose = \(\) => \{[\s\S]*?armHoverTipClose\(tipCloseTimer, globalThis, \(\) => setTip\(null\)\);/);
 	assert.match(clientSource, /const scheduleFileTipClose = \(\) => \{[\s\S]*?armHoverTipClose\(fileTipCloseTimer, globalThis, \(\) => setFileTip\(null\)\);/);
-	assert.match(clientSource, /className: "hud-context-tip",[\s\S]*?onMouseEnter: cancelTipClose,[\s\S]*?onMouseLeave: scheduleHideTip,/);
+	assert.match(clientSource, /className: "hud-context-tip",\s*\n\s*role: "tooltip",\s*\n\s*style: tip\.style,/);
+	assert.doesNotMatch(clientSource, /className: "hud-context-tip",[\s\S]{0,180}onMouseEnter/);
+	assert.match(clientSource, /const statsLineNode = statsLine === null \? null : react\.createElement\("div", \{\s*\n\s*className: "hud-context-stat",\s*\n\s*onMouseEnter:[\s\S]{0,160}?onMouseLeave: hideTip,/);
+	assert.match(clientSource, /const usageLineNode = usageLine === null \? null : react\.createElement\("div", \{\s*\n\s*className: "hud-context-stat",\s*\n\s*onMouseEnter:[\s\S]{0,160}?onMouseLeave: hideTip,/);
+	assert.match(clientSource, /onMouseLeave: hideTip,\s*\n\s*\},\s*\n\s*react\.createElement\("div", \{ className: "hud-bar-track"/);
 	assert.match(clientSource, /className: "hud-git-tip",[\s\S]*?onMouseEnter: cancelTipClose,[\s\S]*?onMouseLeave: scheduleTipClose,/);
 	assert.match(clientSource, /className: "hud-file-tip",[\s\S]*?onMouseEnter: cancelFileTipClose,[\s\S]*?onMouseLeave: scheduleFileTipClose,/);
 	for (const className of ["hud-context-tip", "hud-git-tip", "hud-info-tip", "hud-file-tip"]) {

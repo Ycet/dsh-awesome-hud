@@ -52,7 +52,7 @@ test("宿主 session/failure 同时返回最近回合起点与宿主当前时间
 test("状态分类：只有四种活动状态参与用时，失败、空闲、交接与未知状态不参与", () => {
 	const h = helpersFor(zh);
 	for (const key of ["running", "approval", "answer", "subagents"]) assert.equal(h.sessionStatusHasElapsed(key), true, key);
-	for (const key of ["failed", "idle", "handoff", undefined, "", "other"]) assert.equal(h.sessionStatusHasElapsed(key), false, String(key));
+	for (const key of ["failed", "idle", "handoff", "compacting", undefined, "", "other"]) assert.equal(h.sessionStatusHasElapsed(key), false, String(key));
 });
 
 test("悬停用时文案：只显示用时，中文/英文单位与分层口径保持", () => {
@@ -87,6 +87,12 @@ test("展示状态优先级：主会话四种活动状态高于交接，交接�
 	assert.equal(h.sessionDisplayStatus("failed", true), "handoff", "交接中覆盖失败，结束后再恢复失败");
 	assert.equal(h.sessionDisplayStatus("idle", false), "idle");
 	assert.equal(h.sessionDisplayStatus("failed", false), "failed");
+	// v0.25.3：压缩中覆盖所有基础状态与交接，结束后恢复原优先级。
+	for (const key of ["running", "approval", "answer", "subagents", "failed", "idle"]) {
+		assert.equal(h.sessionDisplayStatus(key, true, true), "compacting", `压缩中覆盖 ${key} + 交接`);
+		assert.equal(h.sessionDisplayStatus(key, false, true), "compacting", `压缩中覆盖 ${key}`);
+		assert.equal(h.sessionDisplayStatus(key, true, false) === "compacting", false, "未压缩时不误显示");
+	}
 });
 
 test("交接子代理树排除：交接本身与其后代不算普通子代理，其它普通子代理仍会触发等待", () => {
@@ -225,6 +231,12 @@ test("标题行 hook：未悬停或非活动状态返回原状态名，悬停活
 	resetHooks();
 	assert.equal(render("handoff", "生成交接文档中", { elapsedAtFetch: 34000, fetchedAt: 1_050_000 }, true), "生成交接文档中");
 	assert.equal(runLatestEffect(), undefined, "交接状态不启动计时器");
+	// v0.25.3：压缩中标签同样永不切换用时，也不启动计时器。
+	resetHooks();
+	interval = null;
+	assert.equal(render("compacting", "压缩中", { elapsedAtFetch: 34000, fetchedAt: 1_050_000 }, true), "压缩中");
+	assert.equal(runLatestEffect(), undefined, "压缩中状态不启动计时器");
+	assert.equal(interval, null, "压缩中状态不设置每秒定时器");
 });
 
 test("标题行 hook：已在活动状态后悬停立即显示用时；悬停时变活动立即显示", () => {
@@ -299,7 +311,7 @@ test("客户端接线：默认静态、悬停传入会话模块状态，活动�
 	assert.match(clientSource, /props\.moduleHovered === true && !editing/);
 	assert.match(clientSource, /return formatSessionHoverElapsed\(current, translate\);/);
 	assert.match(clientSource, /className: "hud-chip hud-session-status-chip"/);
-	assert.match(clientSource, /const statusKey = sessionDisplayStatus\(baseStatusKey, handoffActive\);/);
+	assert.match(clientSource, /const statusKey = sessionDisplayStatus\(baseStatusKey, handoffActive, compactingActive\);/);
 	assert.match(clientSource, /const subagentActive = ordinarySubagentActive\(subagents, trackedHandoffIds\);/);
 	assert.match(clientSource, /const sessionStatusActive = sessionStatusHasElapsed\(baseStatusKey\);/);
 	// 悬停框仍显示原始状态名，不跟随每秒刷新；交接标签由上层状态同步传入。

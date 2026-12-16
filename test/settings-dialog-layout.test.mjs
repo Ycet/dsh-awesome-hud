@@ -368,11 +368,11 @@ test('primitives 可用时右栏直接使用官方 Switch / SegmentedControl', (
   const dialog = runtime.render(baseProps());
 
   const official = nodes(dialog).filter(node => node.type === OfficialSwitch);
-  // 面板 2 + 上下文 5（v0.22.1「始终显示占用明细」、v0.22.3「折叠时保留进度条」）
+  // 面板 2 + 上下文 4（v0.22.1「始终显示占用明细」；v0.25.3 移除「折叠时保留进度条」）
   // + 用量 3（折叠展示用下拉）+ 便笺 1（v0.21.0 弹窗编辑）
   // + 产物 1（v0.23.0「允许手动添加文件」）+ MCP 1（「分页展示」）+ 插件 1（「分页展示」；
-  //   本轮删除了「通过弹窗展示插件列表」，每页数量改用数字步进器，不再是开关）= 14
-  assert.equal(official.length, 14, '所有启停项都应走官方 Switch');
+  //   本轮删除了「通过弹窗展示插件列表」，每页数量改用数字步进器，不再是开关）= 13
+  assert.equal(official.length, 13, '所有启停项都应走官方 Switch');
   // v0.21.0：分段控件 3 个（面板样式 + 侧位 + git 变更查看方式）。
   assert.equal(nodes(dialog).filter(node => node.type === OfficialSegmented).length, 3);
   // 官方组件必须收到受控 props。
@@ -412,16 +412,16 @@ test('置灰设置项：原因文字走红字样式，未置灰行保持次要�
   }));
   const cards = byClass(dialog, 'hud-settings-section hud-settings-section-card');
   const contextRows = byClass(cards[1], 'hud-setting-row');
-  // v0.20 起的既有三行 + v0.22.1「始终显示占用明细」+ v0.22.3「折叠时保留进度条」。
-  assert.equal(contextRows.length, 5, '上下文卡片五项设置');
+  // v0.20 起的既有三行 + v0.22.1「始终显示占用明细」；v0.25.3 移除折叠保留进度条开关。
+  assert.equal(contextRows.length, 4, '上下文卡片四项设置');
   assert.equal(contextRows[0].props['data-disabled'], false);
   // 上下文卡片顺序：会话统计 → Token 用量 → 分段进度条（v0.19.2）。
   assert.equal(textOf(byClass(contextRows[0], 'hud-setting-hint')[0]), 'settingsContextStatsHint');
   assert.equal(textOf(byClass(contextRows[2], 'hud-setting-hint')[0]), 'settingsContextBarStyleHint');
   // v0.22.1：第四行为「始终显示占用明细」开关，默认关闭。
   assert.equal(textOf(byClass(contextRows[3], 'hud-setting-hint')[0]), 'settingsContextBreakdownHint');
-  // v0.22.3：第五行为「折叠时保留进度条」开关，默认开启。
-  assert.equal(textOf(byClass(contextRows[4], 'hud-setting-hint')[0]), 'settingsContextKeepBarHint');
+  // v0.25.3：已移除「折叠时保留进度条」设置行。
+  assert.equal(contextRows.some(row => String(textOf(row)).includes('settingsContextKeepBar')), false, '不应再出现折叠保留进度条设置');
 
   // 用量两行：原因同样落在说明小字里，codex 区分「插件不可用」与「已启用但未登录」。
   const usageRows = byClass(cards[2], 'hud-setting-row');

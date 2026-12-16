@@ -1,0 +1,123 @@
+// dsh-awesome-hud — v0.25.3：便笺图片引用范围、动态改号与镜像着色纯函数。
+import assert from "node:assert/strict";
+import test from "node:test";
+import vm from "node:vm";
+import { extractFunction } from "./helpers/client-harness.mjs";
+
+function loadHelpers() {
+  const context = vm.createContext({ Set, Array, Number, Math, String, Object, JSON });
+  vm.runInContext([
+    extractFunction("noteImageRefLabel"),
+    extractFunction("normalizeNoteImageRefs"),
+    extractFunction("noteReplaceImageRefRange"),
+    extractFunction("reconcileNoteImageRefs"),
+    extractFunction("renumberNoteImageRefs"),
+    extractFunction("noteTokenSegments"),
+    extractFunction("noteMirrorSegments"),
+    "this.api = { noteImageRefLabel, normalizeNoteImageRefs, noteReplaceImageRefRange, reconcileNoteImageRefs, renumberNoteImageRefs, noteTokenSegments, noteMirrorSegments };",
+  ].join("\n"), context);
+  return context.api;
+}
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+test("引用范围归一化：保留有效项，丢弃坏类型、越界、非图N 与重叠项", () => {
+  const { normalizeNoteImageRefs } = loadHelpers();
+  const text = "甲乙图1丙图12";
+  assert.deepEqual(plain(normalizeNoteImageRefs([
+    { imageId: "b", start: 5, length: 3 },
+    { imageId: "a", start: 2, length: 2 },
+    { imageId: "bad", start: 2, length: 2 }, // 重叠
+    { imageId: "", start: 2, length: 2 },
+    { imageId: "x", start: 0, length: 2 }, // 不是 图N
+    { imageId: "y", start: 99, length: 2 }, // 越界
+    { imageId: "z", start: "4", length: 0 },
+    null,
+  ], text)), [
+    { imageId: "a", start: 2, length: 2 },
+    { imageId: "b", start: 5, length: 3 },
+  ]);
+  assert.deepEqual(plain(normalizeNoteImageRefs("not-array", text)), []);
+});
+
+test("在光标处插入引用：支持开头、中间、末尾与选区替换，并平移/裁剪旧引用", () => {
+  const { noteReplaceImageRefRange } = loadHelpers();
+  const base = noteReplaceImageRefRange("AB", [], 1, 1, "图1", "a");
+  assert.equal(base.text, "A图1B");
+  assert.equal(base.caret, 3);
+  assert.deepEqual(plain(base.refs), [{ imageId: "a", start: 1, length: 2 }]);
+
+  const atEnd = noteReplaceImageRefRange("A图1", base.refs, 4, 4, "图2", "b");
+  assert.equal(atEnd.text, "A图1图2");
+  assert.deepEqual(plain(atEnd.refs), [
+    { imageId: "a", start: 1, length: 2 },
+    { imageId: "b", start: 3, length: 2 },
+  ]);
+
+  const beforeRef = noteReplaceImageRefRange("前图1", base.refs.map((ref) => ({ ...ref, start: 1 })), 0, 0, "图2", "b");
+  assert.equal(beforeRef.text, "图2前图1");
+  assert.deepEqual(plain(beforeRef.refs), [
+    { imageId: "b", start: 0, length: 2 },
+    { imageId: "a", start: 3, length: 2 },
+  ]);
+
+  const replaced = noteReplaceImageRefRange("前图1后", [{ imageId: "a", start: 1, length: 2 }], 1, 3, "图2", "b");
+  assert.equal(replaced.text, "前图2后");
+  assert.deepEqual(plain(replaced.refs), [{ imageId: "b", start: 1, length: 2 }], "旧引用被替换时移除，新引用接管该范围");
+});
+
+test("普通编辑同步范围：改动在前后会平移，碰坏引用则退为普通文字；手输图1不自动着色", () => {
+  const { reconcileNoteImageRefs, noteMirrorSegments } = loadHelpers();
+  const text = "前图1后";
+  const refs = [{ imageId: "a", start: 1, length: 2 }];
+  const typedBefore = reconcileNoteImageRefs(text, refs, "新增前图1后");
+  assert.deepEqual(plain(typedBefore), [{ imageId: "a", start: 3, length: 2 }]);
+  const typedAfter = reconcileNoteImageRefs(text, refs, "前图1后新增");
+  assert.deepEqual(plain(typedAfter), [{ imageId: "a", start: 1, length: 2 }]);
+  assert.deepEqual(plain(reconcileNoteImageRefs(text, refs, "前图X后")), [], "改坏图1文字即去掉关联");
+  assert.deepEqual(plain(reconcileNoteImageRefs(text, refs, "前图1X后")), [{ imageId: "a", start: 1, length: 2 }]);
+  assert.deepEqual(plain(reconcileNoteImageRefs(text, refs, "前图1后")), [{ imageId: "a", start: 1, length: 2 }]);
+  assert.deepEqual(plain(reconcileNoteImageRefs("图1", [], "图1")), []);
+  const mirror = noteMirrorSegments("普通图1 @docs/a.md /skill", [], ["a"]);
+  assert.deepEqual(plain(mirror.filter((part) => part.ref === true)), []);
+  assert.ok(mirror.some((part) => part.token === true && part.text === "@docs/a.md"));
+  const colored = noteMirrorSegments("前图1 @docs/a.md 后", refs, ["a"]);
+  assert.equal(colored.map((part) => part.text).join(""), "前图1 @docs/a.md 后", "镜像文字必须与 textarea 值逐字一致");
+  assert.deepEqual(plain(colored.filter((part) => part.ref).map((part) => part.text)), ["图1"]);
+});
+
+test("图片重排：按新顺序改号并保持图片 id；两位数变化时正确调整后续范围与光标", () => {
+  const { renumberNoteImageRefs } = loadHelpers();
+  // 10 张图时的引用：第 10 张由 图10 改为第 1 个 图1，原第 1 张变第 2 个 图2。
+  const ids = Array.from({ length: 9 }, (_, index) => `i${index + 1}`);
+  ids.push("i10");
+  const text = "A图10B图1C";
+  const refs = [
+    { imageId: "i10", start: 1, length: 3 },
+    { imageId: "i1", start: 5, length: 2 },
+  ];
+  const reordered = renumberNoteImageRefs(text, refs, ["i10", ...ids.slice(0, 9)], 7);
+  assert.equal(reordered.text, "A图1B图2C", "长度缩短后后续范围与光标同步前移");
+  assert.deepEqual(plain(reordered.refs), [
+    { imageId: "i10", start: 1, length: 2 },
+    { imageId: "i1", start: 4, length: 2 },
+  ]);
+  assert.equal(reordered.caret, 6);
+  const enlarged = renumberNoteImageRefs("A图1B图2C", reordered.refs, ["i2", "i1", "i10", ...ids.slice(2, 9)], 7);
+  assert.equal(enlarged.text, "A图3B图2C", "原第 10 张回到第 3 位变 图3，原第 1 张仍在第 2 位图2");
+  assert.equal(enlarged.caret, 7);
+});
+
+test("删除图片：其他引用按新顺序改号，被删图片的引用保留文字但移除元数据", () => {
+  const { renumberNoteImageRefs } = loadHelpers();
+  const text = "甲图1乙图2丙";
+  const refs = [
+    { imageId: "a", start: 1, length: 2 },
+    { imageId: "b", start: 4, length: 2 },
+  ];
+  const result = renumberNoteImageRefs(text, refs, ["b", "c"]);
+  assert.equal(result.text, "甲图1乙图1丙");
+  assert.deepEqual(plain(result.refs), [{ imageId: "b", start: 4, length: 2 }]);
+  const noIds = renumberNoteImageRefs(text, refs, []);
+  assert.equal(noIds.text, text);
+  assert.deepEqual(plain(noIds.refs), []);
+});

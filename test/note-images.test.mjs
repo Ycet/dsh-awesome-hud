@@ -259,7 +259,7 @@ test("清空：连文字与图片一起清，并清掉该便笺的图片桶", ()
   assert.match(clearBody, /const action = noteClearAction\(note\.text, clearConfirming, images\.length > 0\);/);
   // 文字与图片必须一起清，且失败时不能假装成功
   assert.match(clearBody, /releaseImages\(imagesRef\.current\);/);
-  assert.match(clearBody, /const result = persistDoc\(withNotePatch\(note\.id, \{ text: "" \}\)\);/);
+  assert.match(clearBody, /const result = persistDoc\(withNotePatch\(note\.id, \{ text: "", imageRefs: \[\] \}\)\);/);
   assert.match(clearBody, /if \(!result\.persisted\) toast\(t\("noteClearFailed"\)\);/);
   assert.match(clearBody, /setImages\(\[\]\);/);
   assert.match(clearBody, /queueImageWrite\(note\.id, \[\]\);/);
@@ -282,10 +282,10 @@ test("缩略图栏与灯箱：结构、交互与悬停保持标记", () => {
   assert.match(source, /className: "hud-note-thumb"/);
   assert.match(source, /className: "hud-note-thumb-remove"/);
   assert.match(source, /t\("noteImageRemove"\)/);
-  // 点击缩略图打开灯箱；拖动排序结束后补发的 click 必须被吃掉，不能自动放大。
-  assert.match(source, /if \(imageDragSuppressClickRef\.current\) \{ imageDragSuppressClickRef\.current = false; return; \}/);
-  assert.match(source, /imageDragSuppressClickRef\.current = imageDragMovedRef\.current;/);
-  assert.match(source, /Math\.abs\(moveEvent\.clientX - startX\) > 3\) imageDragMovedRef\.current = true;/);
+	// 点击缩略图打开灯箱；拖动排序结束后补发的 click 必须被吃掉，不能自动放大。
+	assert.match(source, /if \(imageDragSuppressClickRef\.current\) \{ imageDragSuppressClickRef\.current = false; return; \}/);
+	assert.match(source, /imageDragSuppressClickRef\.current = activeDrag && !cancelled;/);
+	assert.match(source, /if \(!noteImageDragReached\(startX, startY, currentX, currentY\)\) return;/);
   // 灯箱：portal 到 body、role=dialog + aria-modal、Esc / 遮罩关闭
   const lightboxStart = source.indexOf("function NoteImageLightbox(");
   const lightbox = source.slice(lightboxStart, lightboxStart + 9000);

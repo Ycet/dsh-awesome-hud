@@ -229,7 +229,7 @@ test("HUD 设置弹窗：模块卡片列表、拖动排序、恢复默认均已�
   assert.match(source, /"aria-haspopup": "dialog",/);
   assert.match(source, /"aria-expanded": settingsOpen,/);
   // v0.20.1 修复：齿轮先刷新用量可用性（等 60s 轮询会让停用的插件短暂显示为可用），再打开弹窗。
-  assert.match(source, /onClick: \(\) => \{ props\.onUsageRefresh\?\.\(\); setSettingsOpen\(true\); \},/);
+  assert.match(source, /onClick: \(\) => \{ props\.onUsageRefresh\?\.\(\); openSettings\(\); \},/);
   assert.match(source, /className: "hud-modal hud-settings-modal",/);
   assert.match(source, /role: "dialog",/);
   assert.match(source, /"aria-modal": "true",/);
@@ -413,6 +413,8 @@ test("设置弹窗的关闭与焦点：Esc / 遮罩点击 / 取消确认，Tab �
   assert.match(source, /previous\?\.focus\?\.\(\);/);
 
   // 关闭（含确认）只需收起弹窗，草稿保存仍走 onConfirm。
-  assert.match(source, /const closeSettings = react\.useCallback\(\(\) => \{ setSettingsOpen\(false\); \}, \[\]\);/);
+  assert.match(source, /const closeSettings = react\.useCallback\(\(\) => \{ setModuleHovered\(false\); setSettingsOpen\(false\); \}, \[\]\);/);
+  assert.match(source, /const openSettings = react\.useCallback\(\(\) => \{ setModuleHovered\(false\); setSettingsOpen\(true\); \}, \[\]\);/);
+  assert.match(source, /react\.useEffect\(\(\) => \{ setModuleHovered\(false\); \}, \[settingsOpen\]\);/);
   assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, pluginsDraft, mcpDraft\);\n\t\t\t\t\t\tcloseSettings\(\);/);
 });

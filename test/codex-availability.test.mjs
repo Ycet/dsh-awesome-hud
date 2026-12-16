@@ -167,7 +167,7 @@ test("打开 HUD 设置即刷新：poller 注册、回调与齿轮接线", () =>
   // 抽取式测试里没有 usageRefreshRef，必须用 typeof 守卫（否则旧测试直接 ReferenceError）。
   assert.match(source, /typeof usageRefreshRef !== "undefined"/);
   // 弹窗由「会话」模块的齿轮打开：先刷新、再开弹窗。
-  assert.match(source, /onClick: \(\) => \{ props\.onUsageRefresh\?\.\(\); setSettingsOpen\(true\); \},/);
+  assert.match(source, /onClick: \(\) => \{ props\.onUsageRefresh\?\.\(\); openSettings\(\); \},/);
   assert.match(source, /onUsageRefresh: refreshUsageNow,/);
   // 设置项仍只看数据可用性（不因 degraded 而放开）。
   assert.match(source, /codex: codex !== null && codex\.available === true,/);

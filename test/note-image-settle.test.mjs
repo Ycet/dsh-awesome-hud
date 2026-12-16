@@ -7,11 +7,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { clientSource as source } from "./helpers/client-harness.mjs";
 
-/** startImageDrag 整段（含 onUp 收尾），直接在源码里按已知锚点切片。 */
+/** startImageDrag 中的落位收尾函数，直接在源码里按已知锚点切片。 */
 const DRAG_START = source.indexOf("const startImageDrag = (event, imageId) => {");
-const DRAG_END = source.indexOf('globalThis.addEventListener?.("pointercancel", onUp);', DRAG_START);
-assert.ok(DRAG_START > 0 && DRAG_END > DRAG_START, "必须能定位图片拖动实现");
-const onUpBody = source.slice(DRAG_START, DRAG_END);
+const FINISH_START = source.indexOf("const finishDrag = (cancelled) => {", DRAG_START);
+const FINISH_END = source.indexOf("const onUp = (upEvent) => {", FINISH_START);
+assert.ok(DRAG_START > 0 && FINISH_START > DRAG_START && FINISH_END > FINISH_START, "必须能定位图片拖动实现");
+const onUpBody = source.slice(FINISH_START, FINISH_END);
 
 test("缩略图栏带 data-settling，且该状态下禁用 transform 过渡（CSS 已就位）", () => {
   assert.match(
@@ -25,15 +26,16 @@ test("缩略图栏带 data-settling，且该状态下禁用 transform 过渡（C
 
 test("松手顺序：先置 settling，再清拖动并提交顺序（同一批更新）", () => {
   const settle = onUpBody.indexOf("setImageSettling(true)");
-  const clearDrag = onUpBody.indexOf("setImageDrag(null)");
+  const clearDrag = onUpBody.indexOf("setImageDrag(null)", settle);
   const commit = onUpBody.indexOf("replaceImages(next)");
   assert.ok(settle > 0, "落位时必须置 settling");
   assert.ok(clearDrag > settle, "settling 必须在清拖动状态之前置位");
   assert.ok(commit > clearDrag, "清拖动状态后再提交新顺序");
   // 只在顺序真的变了时进入 settling，且此时才写库
-  assert.match(onUpBody, /const changed = state !== null && !sameOrder\(state\.baseOrder, state\.order\);/);
+  assert.match(onUpBody, /const changed = !sameOrder\(state\.baseOrder, state\.order\);/);
   assert.match(onUpBody, /if \(changed\) \{[\s\S]{0,260}setImageSettling\(true\);/);
   assert.match(onUpBody, /if \(!changed\) return;/);
+  assert.match(onUpBody, /if \(cancelled\) \{\s*\n\s*if \(state !== null\) setImageDrag\(null\);\s*\n\s*return;\s*\n\s*\}/);
   // 下一拍恢复过渡：定时器句柄存 ref，重复落位时先清旧定时器
   assert.match(onUpBody, /imageSettleTimerRef\.current = globalThis\.setTimeout\?\.\(\(\) => \{/);
   assert.match(onUpBody, /setImageSettling\(false\)/);
