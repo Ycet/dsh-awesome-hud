@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.25.6）](#️-升级说明v011x--v0256)
+- [⬆️ 升级说明（v0.11.x → v0.25.7）](#️-升级说明v011x--v0257)
 - [📄 许可证](#-许可证)
 
 ---
@@ -223,7 +223,7 @@
 
 ### 插件模块
 
-列出已安装的第三方插件（官方插件不在此列）：标题右侧显示「已启用 / 总数」，每行最左侧为插件图标，其后是插件名称、灰色版本标签与右侧启停开关，本插件恒在第一位且开关置灰。点插件名称可在插件管理页打开该插件；有兼容的正式更新时显示黄色「待更新」，有兼容的预发布更新时显示「有预发布更新」。已安装版本达到对应更新版本后，该标签消失。DSH 报告不兼容、文件缺失或启动失败等问题时，追加红色「异常」标签。模块位于所有模块最下方，会话页与新建会话页都默认展示且默认折叠。每次启动 DSH 时，HUD 在后台检查一次从包注册表安装的第三方插件。在「HUD 设置 → 插件」中可开启「分页展示」（默认关闭），并用「每页最大展示插件数」设定每页数量（2–20，默认 5，未开启分页时不可改）；开启后底部显示上一页 / 下一页按钮与「当前页 / 总页数」，翻页按钮上方出现「在弹窗中查看」，点击打开「已安装插件」弹窗。有正式版或预发布版更新时，标题右侧的计数标签显示黄色；列表和弹窗都将带「待更新」「有预发布更新」或「异常」标签的插件排在本插件之后。同组保持插件管理页顺序，状态标签全部消失后回到原位。点击启停开关左侧的更新图标，可在当前页面选择目标版本并确认更新。
+列出已安装的第三方插件（官方插件不在此列）：标题右侧显示「已启用 / 总数」，每行最左侧为插件图标，其后是插件名称、灰色版本标签与右侧启停开关，本插件恒在第一位且开关置灰。点插件名称可在插件管理页打开该插件；有兼容的正式更新时显示黄色「待更新」，有兼容的预发布更新时显示「有预发布更新」。已安装版本达到对应更新版本后，该标签消失。DSH 报告不兼容、文件缺失或启动失败等问题时，追加红色「异常」标签。模块位于所有模块最下方，会话页与新建会话页都默认展示且默认折叠。每次启动 DSH 时，HUD 在后台检查一次从包注册表安装的第三方插件。在「HUD 设置 → 插件」中可开启「分页展示」（默认关闭），并用「每页最大展示插件数」设定每页数量（2–20，默认 5，未开启分页时不可改）；开启后底部显示上一页 / 下一页按钮与「当前页 / 总页数」，翻页按钮上方出现「在弹窗中查看」，点击打开「已安装插件」弹窗。有正式版或预发布版更新时，标题右侧的计数标签显示黄色；列表和弹窗都将带「待更新」「有预发布更新」或「异常」标签的插件排在本插件之后。同组保持插件管理页顺序，状态标签全部消失后回到原位。点击启停开关左侧的更新图标可在当前页面打开 DSH 官方更新弹窗。同时有正式版和预发布版时，按钮优先打开正式版的更新弹窗。
 
 ![插件模块](docs/module-plugins.png)
 
@@ -270,7 +270,7 @@ hud设置页面：
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.25.6
+dsh plugin --profile web add dsh-awesome-hud@0.25.7
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -282,7 +282,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.6
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.6"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.7"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -300,7 +300,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.6/dsh-awesome-hud-0.25.6.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.7/dsh-awesome-hud-0.25.7.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -313,7 +313,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.6
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.7
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -395,10 +395,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.25.6）
+## ⬆️ 升级说明（v0.11.x → v0.25.7）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.25.7** 从 HUD 的插件模块打开 DSH 官方更新弹窗，可直接在当前页面确认更新并查看进度。
 
 **v0.25.6** 在 HUD 内支持更新插件。便笺输入时保留引用和指令高亮，图片重排时保留正文滚动位置。上下文数据暂缺时，进度条保留上次显示状态。便笺支持按范围清空和撤回，弹窗无图时由正文填满图片区，插入图片引用后滚到引用位置。
 

@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.25.6)](#️-upgrade-notes-v011x--v0256)
+- [⬆️ Upgrade Notes (v0.11.x → v0.25.7)](#️-upgrade-notes-v011x--v0257)
 - [📄 License](#-license)
 
 ---
@@ -223,7 +223,7 @@ Shares its rows with the official Plugins - Connectors page: installed official 
 
 ### Plugins module
 
-Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. Compatible stable updates add a yellow **Update** tag. Compatible prereleases add a **Prerelease update** tag. Each tag clears when the installed version reaches the version it refers to. A red **Issue** tag appears when DSH reports an incompatibility, missing files, or a startup failure. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded. At each DSH startup, HUD checks registry-installed third-party plugins once in the background. HUD settings - Plugins offers **Paged display** (off by default) plus **Plugins per page** (2-20, 5 by default, locked while paging is off); with paging on, the bottom shows previous / next buttons and a current / total page label, and **View in dialog** above them opens the installed plugins dialog. The header count turns yellow when a stable or prerelease update is available. In both the list and dialog, plugins with Update, Prerelease update, or Issue tags follow dsh-awesome-hud. Plugins keep their plugin manager order within each group and return to their original place when all status tags clear. Click the update icon next to the switch to choose a version and confirm the update on the current page.
+Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. Compatible stable updates add a yellow **Update** tag. Compatible prereleases add a **Prerelease update** tag. Each tag clears when the installed version reaches the version it refers to. A red **Issue** tag appears when DSH reports an incompatibility, missing files, or a startup failure. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded. At each DSH startup, HUD checks registry-installed third-party plugins once in the background. HUD settings - Plugins offers **Paged display** (off by default) plus **Plugins per page** (2-20, 5 by default, locked while paging is off); with paging on, the bottom shows previous / next buttons and a current / total page label, and **View in dialog** above them opens the installed plugins dialog. The header count turns yellow when a stable or prerelease update is available. In both the list and dialog, plugins with Update, Prerelease update, or Issue tags follow dsh-awesome-hud. Plugins keep their plugin manager order within each group and return to their original place when all status tags clear. Click the update icon next to the switch to open the DSH update dialog on the current page. When both a stable and a prerelease update are available, the button opens the stable update.
 
 ![Plugins module](docs/module-plugins.png)
 
@@ -270,7 +270,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.25.6
+dsh plugin --profile web add dsh-awesome-hud@0.25.7
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -282,7 +282,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.6
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.6"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.7"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -300,7 +300,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.6/dsh-awesome-hud-0.25.6.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.7/dsh-awesome-hud-0.25.7.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -313,7 +313,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.6
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.7
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -395,10 +395,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.25.6)
+## ⬆️ Upgrade Notes (v0.11.x → v0.25.7)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.25.7** opens the DSH update dialog from the HUD Plugins module. Confirm the update and follow its progress on the current page.
 
 **v0.25.6** adds plugin updates directly in HUD. Note references and commands stay highlighted during input, and editors keep their scroll position when you reorder images. The Context bar keeps its last display while usage data is temporarily unavailable. Notes can clear and undo text or images separately. The dialog gives its image space to the editor when there are no images and scrolls to newly inserted image references.
 

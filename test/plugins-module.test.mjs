@@ -35,8 +35,11 @@ function makeWorld(options = {}) {
     Array,
     Object,
     String,
+    setTimeout,
+    clearTimeout,
     react: {
       Fragment: "fragment",
+      Component: class {},
       useState: (initial) => {
         const index = cursor;
         cursor += 1;
@@ -62,12 +65,10 @@ function makeWorld(options = {}) {
     Icon: (props) => ({ type: "Icon", props, children: [] }),
     HudSwitch: (props) => ({ type: "HudSwitch", props, children: [] }),
     toast: (message, tone) => calls.toast.push({ message, tone }),
-    useOverlayDismiss: () => ({}),
-    remoteApi: () => options.manager,
     interpolate: (template, values) => String(template).replace(/\{(\w+)\}/gu, (_, key) => values[key] ?? ""),
     t: (key) => zh[key] ?? key,
     ctx: {
-      get: (name) => name === "pluginNavigation" ? { openBundle: (pkg) => calls.nav.push(pkg) } : undefined,
+      get: (name) => name === "pluginNavigation" ? { openBundle: (pkg) => calls.nav.push(pkg) } : name === "slots" ? options.registry : undefined,
       locale: { getSnapshot: () => ({ active: "zh-CN" }) },
     },
     call: async (method, payload) => {
@@ -87,7 +88,9 @@ function makeWorld(options = {}) {
       extractFunction("normalizeMcpPageSize"),
       extractFunction("PluginDefaultArtwork"),
       "this.PluginDefaultArtwork = PluginDefaultArtwork;",
-      extractFunction("PluginUpdateDialog"),
+      "let officialPluginUpdatePending = false;",
+      extractFunction("checkOfficialPluginVersions"),
+      "async " + extractFunction("openOfficialPluginUpdate"),
       extractFunction("PluginsModule"),
       "this.PluginsModule = PluginsModule;",
     ].join("\n"),
@@ -98,11 +101,7 @@ function makeWorld(options = {}) {
     cursor = 0;
     return context.PluginsModule(props);
   };
-  const renderDialog = (props) => {
-    cursor = 0;
-    return context.PluginUpdateDialog(props);
-  };
-  return { context, calls, slots, render, renderDialog };
+  return { context, calls, slots, render };
 }
 
 const selfRow = { name: "dsh-awesome-hud", title: "DSH Awesome HUD", version: "0.23.0", enabled: true, self: true, pendingVersion: null };
@@ -374,44 +373,93 @@ test("插件模块：有待更新插件时标题计数标签恒高亮，无待�
   assert.equal(nodes(prereleaseOnly).find((node) => node.type === "ModuleHead").props.countPending, true);
 });
 
-test("插件模块：更新图标从当前列表打开确认窗，可选预发布版并调用官方更新接口", async () => {
-  const updated = [];
-  const world = makeWorld({
-    manager: {
-      async listVersions(name) {
-        assert.equal(name, otherRow.name);
-        return { ok: true, value: {
-          status: "listed", installed: otherRow.version, registry: "official",
-          versions: [{ version: "1.4.0-beta.1", bundle: true }],
-        } };
-      },
-      async updateBundle(name, version, options) {
-        updated.push([name, version, options.registry]);
-        return { ok: true, value: { result: { application: "applied" } } };
-      },
+function nativePluginManager() {
+  const listeners = new Set();
+  let snapshot = { versions: {}, update: null };
+  const publish = (patch) => {
+    snapshot = { ...snapshot, ...patch };
+    for (const listener of listeners) listener();
+  };
+  const nativeCalls = [];
+  let overlay;
+  const open = (name, to) => publish({ update: { packageName: name, to, phase: "confirm" } });
+  const store = {
+    getSnapshot: () => snapshot,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+  };
+  const face = {
+    hooks: { pluginManager: store },
+    checkVersions(name) {
+      queueMicrotask(() => publish({ versions: { [name]: { phase: "done", list: {
+        status: "listed", installed: otherRow.version,
+        versions: [{ version: "1.3.0", bundle: true }, { version: "1.4.0-beta.1", bundle: true }],
+      } } } }));
     },
-  });
+    openUpdate(name, version) { nativeCalls.push([name, version]); open(name, version); },
+    closeUpdate() { publish({ update: null }); },
+  };
+  const entry = {
+    options: { key: "plugins" }, locale: "pluginManager", store: { create() {} }, inject: () => face,
+    component: function PluginManagerPage() {},
+  };
+  const registry = {
+    entries: () => [entry],
+    register(options, component) {
+      overlay = { options, component };
+      return () => { overlay = undefined; };
+    },
+  };
+  return { face, entry, registry, nativeCalls, store, overlay: () => overlay, publish };
+}
+
+test("插件更新使用官方页面、更新状态和弹窗，在关闭时移除临时挂载", async () => {
+  const manager = nativePluginManager();
+  const world = makeWorld({ registry: manager.registry });
   const refreshes = [];
-  const props = { ...baseProps(world, [selfRow, { ...otherRow, prereleaseVersion: "1.4.0-beta.1" }]),
-    onRefresh: (language) => refreshes.push(language) };
+  const prerelease = { ...otherRow, pendingVersion: null, prereleaseVersion: "1.4.0-beta.1" };
+  const props = { ...baseProps(world, [selfRow, prerelease]), onRefresh: (language) => refreshes.push(language) };
   const tree = world.render(props);
   const row = byClass(tree, "hud-plugin-row")[1];
   const button = byClass(row, "hud-ic-btn hud-plugin-update")[0];
   assert.equal(row.children.at(-2), button);
   assert.equal(button.children[0].props.name, "plugin-update");
   button.props.onClick();
-  const dialog = nodes(world.render(props)).find((node) => node.type === "PluginUpdateDialog");
-  assert.ok(dialog);
+  await new Promise(setImmediate);
+  assert.deepEqual(manager.nativeCalls, [[otherRow.name, "1.4.0-beta.1"]]);
   assert.deepEqual(world.calls.nav, []);
-  assert.deepEqual(updated, []);
-
-  // 用独立槽位模拟确认弹窗挂载，先切换版本再点击更新。
-  world.slots.length = 0;
-  nodes(world.renderDialog(dialog.props)).find((node) => node.type === "select").props.onChange({ currentTarget: { value: "1.4.0-beta.1" } });
-  // 切换版本不发更新请求。
-  assert.deepEqual(updated, []);
-  const renderAgain = world.renderDialog(dialog.props);
-  await nodes(renderAgain).find((node) => node.props["data-kind"] === "confirm").props.onClick();
-  assert.deepEqual(updated, [[otherRow.name, "1.4.0-beta.1", "official"]]);
+  assert.deepEqual(world.calls.rpc, []);
+  const { options, component } = manager.overlay();
+  assert.equal(options.name, "shell.overlay");
+  assert.equal(options.inject, manager.entry.inject);
+  assert.equal(options.store, manager.entry.store);
+  assert.equal(options.locale, manager.entry.locale);
+  const nativeProps = {
+    usePanelInfo: (select) => select({ activePanelId: null }),
+    usePluginManager: (select) => select(manager.store.getSnapshot()),
+  };
+  assert.ok(nodes(component(nativeProps)).some((node) => node.type === "PluginManagerPage"));
+  assert.equal(component({ ...nativeProps, usePanelInfo: (select) => select({ activePanelId: "plugins" }) }), null);
+  assert.deepEqual(refreshes, []);
+  const update = manager.store.getSnapshot().update;
+  manager.publish({ update: { ...update, phase: "done", result: { result: { application: "applied" } } } });
   assert.deepEqual(refreshes, ["zh-CN"]);
+  manager.face.closeUpdate();
+  assert.equal(manager.overlay(), undefined);
+});
+
+test("同时有正式版和预发布版时优先正式版，旧端保留当前页面并提示官方路径", async () => {
+  const row = { ...otherRow, prereleaseVersion: "1.4.0-beta.1" };
+  const manager = nativePluginManager();
+  const world = makeWorld({ registry: manager.registry });
+  byClass(world.render(baseProps(world, [row])), "hud-ic-btn hud-plugin-update")[0].props.onClick();
+  await new Promise(setImmediate);
+  assert.deepEqual(manager.nativeCalls, [[otherRow.name, "1.3.0"]]);
+  manager.face.closeUpdate();
+
+  const older = makeWorld();
+  byClass(older.render(baseProps(older, [row])), "hud-ic-btn hud-plugin-update")[0].props.onClick();
+  await new Promise(setImmediate);
+  assert.deepEqual(older.calls.nav, []);
+  assert.deepEqual(older.calls.toast, [{ message: zh.pluginsUpdateInManager, tone: "info" }]);
+  assert.deepEqual(older.calls.rpc, []);
 });
