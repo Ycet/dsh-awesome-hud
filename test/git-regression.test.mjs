@@ -44,6 +44,34 @@ test('快照与分支列表：返回当前分支、变更计数与文件明细',
   } finally { await cleanupRepo(root); }
 });
 
+test('快照：中文路径分别返回暂存和未暂存行数，二进制不返回伪造的零行', async () => {
+  const root = await createRepo('hud-reg-numstat-');
+  try {
+    const path = '原型 说明.html';
+    await writeFile(join(root, path), 'original\nkeep\n');
+    await writeFile(join(root, 'asset.bin'), Buffer.from([0, 1]));
+    await gitIn(root, ['add', '--', path, 'asset.bin']);
+    await gitIn(root, ['commit', '-q', '-m', 'test: seed files']);
+    await writeFile(join(root, path), 'staged\nkeep\nextra\n');
+    await gitIn(root, ['add', '--', path]);
+    await writeFile(join(root, path), 'staged\nextra\n');
+    await writeFile(join(root, 'asset.bin'), Buffer.from([0, 2]));
+    await gitIn(root, ['config', 'core.quotePath', 'true']);
+    await gitIn(root, ['config', 'diff.relative', 'true']);
+
+    const { call } = createHarness(join(root, 'docs'));
+    const snapshot = await call('git');
+    assert.equal(snapshot.status, 200);
+    const file = fileOf(snapshot, path);
+    assert.equal(file.staged && file.unstaged, true);
+    assert.deepEqual([file.added, file.deleted], [2, 2]);
+    assert.deepEqual(file.stagedStats, { added: 2, deleted: 1 });
+    assert.deepEqual(file.unstagedStats, { added: 0, deleted: 1 });
+    const binary = fileOf(snapshot, 'asset.bin');
+    assert.deepEqual([binary.added, binary.deleted, binary.unstagedStats], [null, null, null]);
+  } finally { await cleanupRepo(root); }
+});
+
 test('暂存与取消暂存：单个、全部、跨 500 文件分批都正确', { timeout: 60000 }, async () => {
   const root = await createRepo('hud-reg-stage-');
   try {

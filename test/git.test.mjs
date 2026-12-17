@@ -114,6 +114,15 @@ test("parseNumstat 忽略坏行", () => {
 	assert.deepEqual(rows[0], { added: 12, deleted: 3, path: "a.txt" });
 });
 
+test("parseNumstat -z 保留原始文件名，并用重命名目标关联行数", () => {
+	const output = ["5\t2\t原型 设计.html", "2\t1\t", "旧名.txt", "新名\t副本.txt", "-\t-\tasset.bin", "0\t0\tmode.txt", ""].join("\0");
+	assert.deepEqual(parseNumstat(output), [
+		{ added: 5, deleted: 2, path: "原型 设计.html" },
+		{ added: 2, deleted: 1, path: "新名\t副本.txt" },
+		{ added: 0, deleted: 0, path: "mode.txt" },
+	]);
+});
+
 test("mergeNumstat 同路径相加", () => {
 	const staged = [{ added: 2, deleted: 0, path: "x.js" }];
 	const unstaged = [{ added: 1, deleted: 4, path: "x.js" }, { added: 5, deleted: 0, path: "y.md" }];

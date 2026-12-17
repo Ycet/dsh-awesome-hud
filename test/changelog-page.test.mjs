@@ -303,13 +303,9 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
     ['changelog0217GroupContext', 'changelog0217GroupGit', 'changelog0217GroupPin'],
     'v0.21.7 的三个分组',
   );
-  // v0.21.6：分「Git：右键菜单」「Git：图标与路径」「上下文：分段条」三组。
-  assert.deepEqual(
-    groupTitles('v0.21.6'),
-    ['changelog0216GroupMenu', 'changelog0216GroupIconPath', 'changelog0216GroupContext'],
-    'v0.21.6 的三个分组',
-  );
-  // v0.25.3 新增条目后，v0.21.4 与 v0.21.5 均被 20 条窗口淘汰；v0.21.6 保留为当前最旧条目。
+  // v0.25.4 新增条目后，v0.21.6 被 20 条窗口淘汰；v0.21.7 成为当前最旧条目。
+  assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
+  assert.equal(entries[entries.length - 1].version, 'v0.21.7', '当前最旧条目为 v0.21.7');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
@@ -357,6 +353,16 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.deepEqual(Array.from(itemsOf0253('changelogGroupChange')), ['changelog0253AlwaysKeepBar']);
   // 绿框：关闭 HUD 设置后悬停态残留归问题修复。
   assert.deepEqual(Array.from(itemsOf0253('changelogGroupFix')), ['changelog0253WidthGuard', 'changelog0253NoteCancelFocus', 'changelog0253McpGear', 'changelog0253CompactionClear', 'changelog0253HoverReset']);
+  // v0.25.4：验证插件功能、更新机制以及 HUD、Git、产物修复的分组。
+  assert.deepEqual(groupTitles('v0.25.4'), ['changelogGroupFeature', 'changelogGroupChange', 'changelogGroupFix'], 'v0.25.4 的分类顺序');
+  const v0254 = entries.find((entry) => entry.version === 'v0.25.4');
+  const itemsOf0254 = (groupTitle) => Array.from(v0254.groups.find((group) => group.title === groupTitle)?.items ?? []);
+  assert.deepEqual(itemsOf0254('changelogGroupFeature'), ['changelog0254PluginAbnormal', 'changelog0254PluginPrerelease', 'changelog0254NoteComposerToggle']);
+  assert.deepEqual(itemsOf0254('changelogGroupChange'), ['changelog0254PluginStartupCheck']);
+  assert.deepEqual(itemsOf0254('changelogGroupFix'), [
+    'changelog0254HudReopen', 'changelog0254HudStartup', 'changelog0254GitHoverStatus', 'changelog0254GitLineCounts',
+    'changelog0254PtcOutputs', 'changelog0254PatchOutputs', 'changelog0254PresentDeliveries',
+  ]);
   // v0.24.2 起改用固定分组（只写非空分类，顺序固定）：体验优化 / 功能变更 / 问题修复。
   assert.deepEqual(
     groupTitles('v0.24.2'),

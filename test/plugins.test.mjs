@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   SELF_PLUGIN_NAME,
   comparePluginVersions,
-  createPluginDailyCheck,
+  createPluginStartupCheck,
   enabledPluginCount,
   installablePluginVersion,
   localizedTextOf,
@@ -55,7 +55,7 @@ test("selectThirdPartyBundles：只留已安装的第三方 bundle", () => {
     null,
     bundle({ name: "no-name", name: undefined }),
   ]);
-  assert.deepEqual(rows.map((row) => row.name), ["a"]);
+  assert.deepEqual(rows.map((row) => row.name), ["a", "missing"]);
 });
 
 test("toPluginRow：归一启用状态、版本、self 与更新来源", () => {
@@ -110,12 +110,15 @@ test("installablePluginVersion：需要声明 bundle 且兼容当前 DSH", () =>
   assert.equal(installablePluginVersion(null), false);
 });
 
-test("updateCandidateOf：跳过预发布/弃用/不兼容，取最新可安装版本", () => {
+test("updateCandidateOf：分别选出可用的正式版和预发布版", () => {
   const list = {
     status: "listed",
     installed: "1.0.0",
     versions: [
-      { version: "1.3.0", bundle: true, prerelease: true },
+      { version: "1.6.0-alpha.1", bundle: false, prerelease: true },
+      { version: "1.5.0-beta.1", bundle: true, deprecated: "bad", prerelease: true },
+      { version: "1.4.0-rc.1", bundle: true, incompatible: { reason: "engines" }, prerelease: true },
+      { version: "1.3.0-rc.2", bundle: true, prerelease: true },
       { version: "1.2.0", bundle: true, deprecated: "bad" },
       { version: "1.1.5", bundle: true, incompatible: { reason: "engines" } },
       { version: "1.1.0", bundle: true },
@@ -123,60 +126,44 @@ test("updateCandidateOf：跳过预发布/弃用/不兼容，取最新可安装�
     ],
   };
   assert.equal(updateCandidateOf(list)?.version, "1.1.0");
+  assert.equal(updateCandidateOf(list, { prerelease: true })?.version, "1.3.0-rc.2");
   assert.equal(updateCandidateOf({ status: "refused", problem: "not-updatable" }), null);
   assert.equal(updateCandidateOf({ status: "listed", versions: [] }), null);
   assert.equal(updateCandidateOf(null), null);
 });
 
-/** 可推进的假时钟 + 计数用的 pluginManager 桩。 */
-function fakeEnvironment() {
-  let nowMs = Date.UTC(2026, 11, 9, 1, 0, 0);
-  const calls = [];
-  const manager = {
-    listVersions: async (name) => {
-      calls.push(name);
-      if (name === "broken") throw new Error("network down");
-      return { status: "listed", installed: "1.0.0", versions: [{ version: "1.1.0", bundle: true }] };
-    },
+test("createPluginStartupCheck：每次启动只查询一次，单个包的网络失败不会影响其他包", async () => {
+  const manager = managerStub({ bundles: [bundle({ name: "alpha" }), bundle({ name: "broken" })] });
+  const listVersions = manager.listVersions;
+  manager.listVersions = async (name) => {
+    const versions = await listVersions(name);
+    if (name === "broken") throw new Error("network down");
+    return versions;
   };
-  return { manager, calls, now: () => nowMs, advance: (ms) => { nowMs += ms; } };
-}
-
-test("createPluginDailyCheck：同一天只检查一次，跨天后重新检查", async () => {
-  const env = fakeEnvironment();
-  const check = createPluginDailyCheck({ now: env.now });
-  const bundles = [bundle({ name: "alpha" }), bundle({ name: "broken" })];
-  assert.equal(check.start(bundles, env.manager).checking, true);
+  const check = createPluginStartupCheck();
+  check.start(manager);
+  check.start(manager);
+  assert.equal(check.checking, true);
   await check.wait();
   assert.equal(check.checking, false);
   assert.deepEqual([...check.latest.keys()], ["alpha"]);
-  assert.deepEqual(env.calls.sort(), ["alpha", "broken"]);
-  // 同一天第二次：不再请求 registry
-  env.calls.length = 0;
-  assert.equal(check.start(bundles, env.manager).checking, false);
-  await check.wait();
-  assert.deepEqual(env.calls, []);
-  // 跨天：重新检查
-  env.advance(24 * 60 * 60 * 1000);
-  assert.equal(check.start(bundles, env.manager).checking, true);
-  await check.wait();
-  assert.deepEqual(env.calls.sort(), ["alpha", "broken"]);
+  check.start(manager);
+  assert.equal(manager.calls.listBundles, 1);
+  assert.deepEqual(manager.calls.listVersions, ["alpha", "broken"]);
 });
 
-test("createPluginDailyCheck：只检查 registry 安装的插件，检查中 checking 为 true", async () => {
-  const env = fakeEnvironment();
-  const check = createPluginDailyCheck({ now: env.now });
-  const bundles = [bundle({ name: "alpha", update: "registry" }), bundle({ name: "git-one", update: "git" })];
-  const first = check.start(bundles, env.manager);
-  assert.equal(first.checking, true);
-  assert.equal(check.checking, true);
+test("createPluginStartupCheck：检查已安装的第三方 registry 插件，包括已停用插件", async () => {
+  const manager = managerStub({ bundles: [
+    bundle({ name: "alpha", enabled: false }),
+    bundle({ name: "git-one", update: "git" }),
+    bundle({ name: "local", update: undefined }),
+    bundle({ name: "official", official: true }),
+    bundle({ name: "uninstalled", installed: false }),
+  ] });
+  const check = createPluginStartupCheck();
+  check.start(manager);
   await check.wait();
-  env.calls.length = 0;
-  // 第二天：git 安装的插件不请求 listVersions
-  env.advance(24 * 60 * 60 * 1000);
-  check.start(bundles, env.manager);
-  await check.wait();
-  assert.deepEqual(env.calls, ["alpha"]);
+  assert.deepEqual(manager.calls.listVersions, ["alpha"]);
 });
 
 test("toPluginRow：带上插件管理器读取的 meta.icon，缺失时不带 icon 字段", () => {
@@ -205,12 +192,24 @@ test("版本比较：解析数字段，追平或更高即不再提示待更新",
   assert.equal(shouldKeepPendingUpdate("dev-a", "dev-b"), true);
 });
 
+test("预发布版本按 SemVer 顺序比较，正式版高于同核心版本的预发布版", () => {
+  assert.equal(comparePluginVersions("0.3.0-rc.2", "0.3.0-rc.3"), -1);
+  assert.equal(comparePluginVersions("0.3.0-rc.10", "0.3.0-rc.3"), 1);
+  assert.equal(comparePluginVersions("0.3.0-rc.1", "0.3.0"), -1);
+  assert.equal(comparePluginVersions("0.3.0", "0.3.0-rc.1"), 1);
+  assert.equal(comparePluginVersions("0.3.0-beta.11", "0.3.0-rc.1"), -1);
+  assert.equal(comparePluginVersions("0.3.0-alpha.1+build.1", "0.3.0-alpha.1+build.2"), 0);
+  assert.equal(comparePluginVersions("0.3.0-alpha", "0.3.0-alpha.1"), -1);
+  assert.equal(comparePluginVersions("0.3.0-alpha.1", "0.3.0-alpha.next"), -1);
+});
+
 // —— host 路由集成：真实分发表 + 信任围栏，pluginManager 用桩 ——
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHarness } from "./helpers/host-harness.mjs";
+import { apply } from "../lib/index.js";
 
 async function withHarness(fixture, run) {
   const root = await mkdtemp(join(tmpdir(), "hud-plugins-"));
@@ -257,8 +256,7 @@ test("plugins RPC：只回第三方已安装插件，按本插件优先排序并
     assert.equal(body.plugins[0].title, "某插件");
     assert.equal(body.enabled, 2);
     assert.equal(body.total, 2);
-    assert.equal(body.checking, true);
-    assert.equal(manager.calls.listBundles, 1);
+    assert.equal(manager.calls.listBundles, 2, "启动检查与 RPC 各读取一次安装列表");
   });
 });
 
@@ -268,7 +266,7 @@ test("plugins RPC：插件在插件管理页更新后，待更新标签立即消
   manager.listBundles = async () => installed;
   await withHarness({ pluginManager: manager }, async ({ call }) => {
     await call("plugins", {});
-    // 等当天第一次后台检查落地。
+    // 等本次启动的后台检查落地。
     await new Promise((resolve) => setTimeout(resolve, 0));
     const before = await call("plugins", {});
     assert.equal(before.plugins[0].pendingVersion, "1.1.0", "检查后显示待更新");
@@ -278,7 +276,7 @@ test("plugins RPC：插件在插件管理页更新后，待更新标签立即消
     const after = await call("plugins", {});
     assert.equal(after.plugins[0].pendingVersion, undefined, "更新后标签立即消失");
     assert.equal(after.plugins[0].version, "1.1.0");
-    assert.equal(manager.calls.listVersions.length, 1, "当天不重复请求 registry");
+    assert.equal(manager.calls.listVersions.length, 1, "本次启动不重复请求 registry");
 
     // 更新到比待更新版本更高的版本，也不应再提示。
     installed = [bundle({ name: "alpha", version: "1.2.0" })];
@@ -316,15 +314,102 @@ test("plugins/toggle：转发给插件管理器并回传 needRestart", async () 
   });
 });
 
-test("plugins RPC：当天第二次调用不再请求 registry，完成后能回传待更新版本", async () => {
+test("plugins RPC：启动检查不依赖 HUD 请求；多次调用复用待更新结果", async () => {
   const manager = managerStub({ bundles: [bundle({ name: "alpha" })] });
   await withHarness({ pluginManager: manager }, async ({ call }) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(manager.calls.listVersions, ["alpha"], "打开 HUD 前已发起版本查询");
     await call("plugins", {});
-    // 等后台检查落地
-    await new Promise((resolve) => setTimeout(resolve, 0));
     const body = await call("plugins", {});
     assert.equal(manager.calls.listVersions.length, 1);
     assert.equal(body.checking, false);
     assert.equal(body.plugins[0].pendingVersion, "1.1.0");
+  });
+});
+
+test("plugins RPC：向已安装 RC 提示更高 RC，安装后独立清除各类标签", async () => {
+  const installed = bundle({ name: "alpha", version: "0.3.0-rc.2" });
+  const manager = managerStub({ bundles: [installed] });
+  let checks = 0;
+  manager.listVersions = async () => {
+    checks += 1;
+    return { status: "listed", installed: installed.version, versions: [
+      { version: "0.3.0", bundle: true, prerelease: false },
+      { version: "0.3.0-rc.3", bundle: true, prerelease: true },
+    ] };
+  };
+  await withHarness({ pluginManager: manager }, async ({ call }) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    const updates = async () => {
+      const { pendingVersion, prereleaseVersion } = (await call("plugins")).plugins[0];
+      return [pendingVersion, prereleaseVersion];
+    };
+    assert.deepEqual(await updates(), ["0.3.0", "0.3.0-rc.3"]);
+    installed.version = "0.3.0-rc.3";
+    assert.deepEqual(await updates(), ["0.3.0", undefined]);
+    installed.version = "0.3.0";
+    assert.deepEqual(await updates(), [undefined, undefined]);
+    assert.equal(checks, 1);
+  });
+});
+
+for (const rootKey of ["root", Symbol.for("cordis.root")]) {
+  test(`宿主启动：${String(rootKey)} 上挂载 HUD 路由，同一宿主只检查一次`, async () => {
+    const manager = managerStub({ bundles: [bundle({ name: "alpha" })] });
+    const mount = (root) => {
+      let onReady;
+      const routes = [];
+      const ctx = new Proxy({
+        [rootKey]: root,
+        get: () => undefined,
+        effect: (fn) => fn(),
+        inject: (keys, callback) => { assert.deepEqual(keys, ["pluginManager"]); onReady = callback; },
+        webServer: { register: (route) => { routes.push(route.path); return () => {}; } },
+      }, {
+        get(target, key, receiver) {
+          // 新版 Cordis 对未声明的字符串属性会抛错，不能靠 ?? 处理。
+          if (key === "root" && rootKey !== "root") throw new Error('cannot get property "root" without inject');
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      apply(ctx);
+      assert.deepEqual(routes, ["/awesome-hud/assets", "/awesome-hud/api"]);
+      return () => onReady({ get: () => manager });
+    };
+    const root = {};
+    const ready = mount(root);
+    assert.equal(manager.calls.listBundles, 0);
+    ready();
+    mount(root)();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(manager.calls.listBundles, 1);
+    assert.deepEqual(manager.calls.listVersions, ["alpha"]);
+    mount({})();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(manager.calls.listVersions, ["alpha", "alpha"]);
+  });
+}
+
+test("plugins RPC：标记组合包异常与组件启动失败，组件恢复后清除标签", async () => {
+  const manager = managerStub({ bundles: [
+    bundle({ name: "incompatible", error: { code: "incompatible-version" } }),
+    bundle({ name: "missing", availability: "missing", version: undefined, update: undefined }),
+    bundle({ name: "broken", rows: [{ entryId: "broken-entry" }] }),
+    bundle({ name: "healthy", rows: [{ entryId: "healthy-entry" }] }),
+    bundle({ name: "disabled", enabled: false, rows: [{ entryId: "disabled-entry" }] }),
+  ] });
+  let phase = "failed";
+  manager.listPlugins = async () => [
+    { entryId: "broken-entry", fiberPhase: phase },
+    { entryId: "healthy-entry", fiberPhase: "loading" },
+    { entryId: "disabled-entry", fiberPhase: "failed" },
+  ];
+  await withHarness({ pluginManager: manager }, async ({ call }) => {
+    const flagged = async () => (await call("plugins")).plugins.filter((row) => row.abnormal).map((row) => row.name);
+    assert.deepEqual(await flagged(), ["broken", "incompatible", "missing"]);
+    phase = "active";
+    assert.deepEqual(await flagged(), ["incompatible", "missing"]);
+    manager.listPlugins = async () => { throw new Error("inventory unavailable"); };
+    assert.deepEqual(await flagged(), ["incompatible", "missing"]);
   });
 });

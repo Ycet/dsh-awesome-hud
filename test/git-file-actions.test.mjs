@@ -55,9 +55,7 @@ test('悬停文件/文件夹行 0.2s 后在 HUD 面板外侧显示信息卡（v0
   assert.match(source, /function gitChangeHoverInfo\(tip, root, translate\) \{/);
   assert.match(source, /path: absoluteOf\(file\.path\),/);
   assert.match(source, /timeText: time === "" \? t\("hoverEditedAtUnknown"\) : interpolate\(t\("hoverEditedAt"\), \{ time \}\),/);
-  assert.match(source, /if \(file\.staged === true\) statuses\.push\(\{ label: t\("hoverStaged"\), kind: "done" \}\);/);
-  assert.match(source, /if \(file\.unstaged === true\) statuses\.push\(\{ label: t\("hoverUnstaged"\), kind: "pending" \}\);/);
-  assert.match(source, /title: tip\.target\.name,[\s\S]*?statuses: \[\{ label: t\(staged \? "hoverStaged" : "hoverUnstaged"\), kind: staged \? "done" : "pending" \}\]/);
+  assert.match(source, /setFileTip\(\{ target, group, kind, style \}\);/);
   // 文件夹行不再依赖原生 title 触发慢速浏览器提示。
   assert.doesNotMatch(source, /"aria-expanded": !collapsed,\s*\n\s*title: node\.path/);
   // git graph 提交记录的悬停提示同样统一为 0.5s。

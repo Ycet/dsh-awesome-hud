@@ -166,6 +166,38 @@ test("插件模块：点击左侧在插件管理页打开该插件", () => {
   assert.deepEqual(world.calls.nav, ["other-plugin"], "传包名给 pluginNavigation.openBundle");
 });
 
+test("插件模块：异常插件在列表和全量弹窗里显示红色标签，可同时显示待更新", () => {
+  const world = makeWorld();
+  const props = { ...baseProps(world, [selfRow, { ...otherRow, abnormal: true }]), paged: true };
+  const tree = world.render(props);
+  const [normal, abnormal] = byClass(tree, "hud-plugin-row");
+  assert.equal(byClass(normal, "hud-plugin-version").length, 1);
+  const statusLabels = (row) => byClass(row, "hud-plugin-version").map((node) => node.children[0]);
+  assert.deepEqual(statusLabels(abnormal), ["v1.2.0", "异常", "待更新"]);
+  assert.equal(byClass(abnormal, "hud-plugin-version")[1].props["data-abnormal"], "true");
+
+  byClass(tree, "hud-list-more hud-list-more-center")[0].props.onClick();
+  const popup = byClass(world.render(props), "hud-modal-body hud-plugin-popup-body")[0];
+  assert.deepEqual(statusLabels(byClass(popup, "hud-plugin-row")[1]), ["v1.2.0", "异常", "待更新"]);
+  assert.match(hudClient().styles.join(""), /\.hud-plugin-version\[data-abnormal=true\]\{color:var\(--dsw-alias-state-error-primary\)/u);
+});
+
+test("插件模块：仅有预发布时显示专用标签，与正式更新共存时各显示版本", () => {
+  const world = makeWorld();
+  const prerelease = { ...otherRow, pendingVersion: undefined, prereleaseVersion: "1.3.0-rc.3" };
+  const rows = [prerelease, { ...otherRow, name: "both", prereleaseVersion: "1.4.0-beta.2" }];
+  const props = { ...baseProps(world, rows), paged: true };
+  const tree = world.render(props);
+  const labelsOf = (root, name) => byClass(byClass(root, "hud-plugin-row").find(row => row.props.key === name), "hud-plugin-version");
+  assert.deepEqual(labelsOf(tree, prerelease.name).map(label => label.children[0]), ["v1.2.0", "有预发布更新"]);
+  assert.match(labelsOf(tree, prerelease.name)[1].props.title, /1\.3\.0-rc\.3/);
+  assert.deepEqual(labelsOf(tree, "both").map(label => label.children[0]), ["v1.2.0", "待更新", "有预发布更新"]);
+
+  byClass(tree, "hud-list-more hud-list-more-center")[0].props.onClick();
+  const popup = byClass(world.render(props), "hud-modal-body hud-plugin-popup-body")[0];
+  assert.equal(labelsOf(popup, prerelease.name)[1].children[0], "有预发布更新");
+});
+
 test("插件模块：启停成功后用服务端快照替换整表，失败按错误提示", async () => {
   const snapshot = { plugins: [{ ...otherRow, enabled: true, pendingVersion: null }, selfRow], enabled: 2, total: 2, checking: false };
   const world = makeWorld({ toggleResult: snapshot });
@@ -295,21 +327,31 @@ test("插件模块：分页关闭时不渲染「查看全部插件」入口", ()
   assert.equal(nodes(tree).filter((node) => node.props?.className === "hud-list-more hud-list-more-center").length, 0, "未分页时没有入口");
 });
 
-test("插件模块：待更新插件排在本插件之后，其余保持原顺序", () => {
+test("插件模块：三类状态插件同级优先，列表和全量弹窗使用同一顺序", () => {
   const world = makeWorld();
   const rows = [
-    { ...selfRow, pendingVersion: null },
-    { ...otherRow, name: "alpha-plugin", title: "Alpha", pendingVersion: null },
-    { ...otherRow, name: "beta-plugin", title: "Beta", pendingVersion: "2.0.0" },
-    { ...otherRow, name: "gamma-plugin", title: "Gamma", pendingVersion: null },
-    { ...otherRow, name: "delta-plugin", title: "Delta", pendingVersion: "3.1.0" },
+    { ...selfRow, abnormal: true },
+    { ...otherRow, name: "alpha", pendingVersion: null },
+    { ...otherRow, name: "beta", pendingVersion: null, prereleaseVersion: "1.3.0-rc.1" },
+    { ...otherRow, name: "delta", pendingVersion: null, abnormal: true },
+    { ...otherRow, name: "epsilon", pendingVersion: "1.3.0" },
+    { ...otherRow, name: "gamma", pendingVersion: null },
+    { ...otherRow, name: "omega", abnormal: true, prereleaseVersion: "1.4.0-rc.1" },
   ];
-  const tree = world.render(baseProps(world, rows));
-  const names = nodes(tree)
-    .filter((node) => node.props?.className === "hud-plugin-row")
-    .map((row) => row.props.key);
-  assert.deepEqual(names, ["dsh-awesome-hud", "beta-plugin", "delta-plugin", "alpha-plugin", "gamma-plugin"],
-    "待更新插件紧跟本插件，其余保持插件管理页顺序");
+  const names = (tree) => byClass(tree, "hud-plugin-row").map((row) => row.props.key);
+  const props = baseProps(world, rows);
+  const expected = ["dsh-awesome-hud", "beta", "delta", "epsilon", "omega", "alpha", "gamma"];
+  assert.deepEqual(names(world.render(props)), expected);
+
+  const paged = { ...props, paged: true, pageSize: 3 };
+  const firstPage = world.render(paged);
+  assert.deepEqual(names(firstPage), expected.slice(0, 3));
+  byClass(firstPage, "hud-list-more hud-list-more-center")[0].props.onClick();
+  const popupOf = (tree) => byClass(tree, "hud-modal-body hud-plugin-popup-body")[0];
+  assert.deepEqual(names(popupOf(world.render(paged))), expected);
+
+  const cleared = rows.map((row) => ({ ...row, abnormal: false, pendingVersion: null, prereleaseVersion: null }));
+  assert.deepEqual(names(popupOf(world.render({ ...paged, plugins: cleared }))), rows.map((row) => row.name));
 });
 
 test("插件模块：有待更新插件时标题计数标签恒高亮，无待更新时保持灰色", () => {

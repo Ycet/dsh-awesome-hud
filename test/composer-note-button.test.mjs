@@ -1,7 +1,7 @@
 // dsh-awesome-hud — v0.25.3：输入框模型选择按钮左侧的「从聊天创建便笺」快捷按钮。
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clientSource as source, hudClient, nodes } from "./helpers/client-harness.mjs";
+import { clientSource as source, hudClient, moduleOf, nodes, settled } from "./helpers/client-harness.mjs";
 
 function loadButton(options = {}) {
   const client = hudClient({
@@ -12,6 +12,8 @@ function loadButton(options = {}) {
       ...(options.primitives ?? {}),
     },
     storage: options.storage ?? {},
+    effectFilter: options.effectFilter,
+    respond: options.respond,
   });
   const entry = client.slotEntries.find((item) => item.meta.name === "conversation.input.right");
   assert.ok(entry, "必须注册到官方 conversation.input.right 槽位");
@@ -19,8 +21,8 @@ function loadButton(options = {}) {
   // hudClient 的语言绑定桩使用 key 本身；翻译文案由字典单独断言，真实宿主会绑定当前语言。
   const t = (key) => key;
   let input = { draft: "", attachmentIds: [], phase: "plain" };
-  const render = () => entry.Component({
-    sessionId: "sess",
+  const render = (sessionId = "sess") => entry.Component({
+    sessionId,
     useInput: (selector) => (typeof selector === "function" ? selector(input) : input),
     t,
   });
@@ -103,4 +105,41 @@ test("文案字典与业务失败提示覆盖中英文；按钮不读取或清�
   assert.equal(hudClient().dictionaries[0].en.composerNoteFromChat, "Create note from chat");
   assert.match(source, /const request = requestComposerNote\(sessionId\);\s*\n\s*\/\/ 便笺模块可能在隐藏的 HUD 内：先让面板可见，挂载后的 NoteModule 会消费请求。\s*\n\s*openHud\(ctx\);/);
   assert.doesNotMatch(source, /NoteComposerButton[\s\S]{0,1600}setDraft/);
+});
+
+test("HUD 关闭时也会从宿主恢复输入框按钮设置，刷新后首帧沿用上次的选择", async () => {
+  const ui = loadButton({
+    storage: { "dsh-awesome-hud:open": "0" },
+    effectFilter: (label) => /styles|dictionaries|panel prefs/.test(label ?? ""),
+    respond: () => ({ ok: true, note: { composerButton: false } }),
+  });
+  assert.ok(ui.render(""), "新建会话页默认有快捷按钮");
+  assert.ok(ui.render(), "会话页默认有快捷按钮");
+  await settled();
+  assert.ok(ui.client.calls.some((call) => call.url.endsWith("/settings")));
+  assert.equal(ui.render(""), null);
+  assert.equal(ui.render(), null);
+
+  const reloaded = loadButton({ storage: Object.fromEntries(ui.client.persisted) });
+  assert.equal(reloaded.render(""), null);
+  assert.equal(reloaded.render(), null);
+  reloaded.cleanup();
+  ui.cleanup();
+});
+
+test("保存便笺设置后，两个输入框都能关闭并重新显示快捷按钮", async () => {
+  const ui = loadButton({
+    respond: ({ payload }) => ({ ok: true, panel: payload.panel, note: payload.note, git: payload.git, outputs: payload.outputs, mcp: payload.mcp }),
+  });
+  const panel = ui.client.panel();
+  const change = moduleOf(panel, "SessionModule").props.onSettingsChange;
+  const save = (composerButton) => change({}, {}, undefined, undefined, undefined, { composerButton });
+  await save(false);
+  assert.equal(ui.render(""), null);
+  assert.equal(ui.render(), null);
+  assert.ok(moduleOf(panel, "NoteModule"));
+
+  await save(true);
+  assert.ok(ui.render(""));
+  assert.ok(ui.render());
 });

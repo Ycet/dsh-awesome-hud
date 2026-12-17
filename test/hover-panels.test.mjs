@@ -37,24 +37,27 @@ function gitHoverContext() {
 	return context;
 }
 
-test("Git 悬停信息：文件三行或四行，文件夹三行，暂存状态随分组与文件标记给出", () => {
+test("Git 悬停信息：同一文件同时有两类变更时，每组只显示自己的标签", () => {
 	const context = gitHoverContext();
 	const root = "/work/repo";
+	const target = { path: "dsh/lib/client.js", staged: true, unstaged: true, mtime: 1 };
 	const both = context.gitChangeHoverInfo({
-		kind: "file", group: "changes", target: { path: "dsh/lib/client.js", staged: true, unstaged: true, mtime: 1 },
+		kind: "file", group: "changes", target,
 	}, root, translateZh);
 	assert.deepEqual(JSON.parse(JSON.stringify(both)), {
 		title: "client.js",
 		path: "/work/repo/dsh/lib/client.js",
 		timeText: "编辑于 2026-12-15 16:04",
-		statuses: [{ label: "已暂存", kind: "done" }, { label: "未暂存", kind: "pending" }],
+		statuses: [{ label: "未暂存", kind: "pending" }],
 	});
 	assert.deepEqual(linesOfCard(context.hudHoverCardContent(both)), [
-		"client.js", "/work/repo/dsh/lib/client.js", "编辑于 2026-12-15 16:04", "已暂存未暂存",
+		"client.js", "/work/repo/dsh/lib/client.js", "编辑于 2026-12-15 16:04", "未暂存",
 	], "文件信息分为四行");
 	assert.deepEqual(Array.from(context.hudHoverCardContent(both).children).map((node) => node.props.className), [
 		"hud-hovercard-title", "hud-hovercard-path", "hud-hovercard-time", "hud-hovercard-status",
 	]);
+	const staged = context.gitChangeHoverInfo({ kind: "file", group: "staged", target }, root, translateZh);
+	assert.deepEqual(JSON.parse(JSON.stringify(staged.statuses)), [{ label: "已暂存", kind: "done" }]);
 
 	const deleted = context.gitChangeHoverInfo({
 		kind: "file", group: "changes", target: { path: "gone.txt", staged: false, unstaged: true, mtime: 0 },

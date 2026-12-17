@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { extractFunction } from "./helpers/client-harness.mjs";
+import { extractFunction, hudClient, nodes } from "./helpers/client-harness.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -95,6 +95,34 @@ test("卡片样式进退场动画与官方一致：160ms、translateX(8px)、dat
   assert.match(source, /duration: HUD_PANEL_ANIM_MS, easing: "cubic-bezier\(0\.4, 0, 0\.2, 1\)"/);
   assert.match(source, /if \(!closing\) return undefined;/);
 });
+
+for (const style of ["card", "sidebar"]) {
+  test(`HUD 在退场卸载前恢复展开时应立即可见（${style}）`, () => {
+    const client = hudClient({
+      current: "chat",
+      storage: { "dsh-awesome-hud:panel": JSON.stringify({ style, chatOpen: true }) },
+    });
+    const panel = nodes(client.root()).find(node => node.type?.name === "HudPanel");
+    const closingPanel = panel.type({ ...panel.props, closing: true });
+    assert.equal(closingPanel.props["data-style"], style);
+    assert.equal(closingPanel.props["data-state"], "closing");
+
+    // 模拟动画已经播完，但页面恢复时先撤销退场、同一个 DOM 节点尚未卸载。
+    let opacity = 1;
+    closingPanel.props.ref.current = {
+      animate(keyframes, options) {
+        if (options.fill === "forwards") opacity = keyframes.at(-1).opacity;
+        return { cancel: () => { opacity = 1; } };
+      },
+    };
+    const exitEffect = client.effects.find(effect => String(effect).includes('fill: "forwards"'));
+    const cleanup = exitEffect();
+    assert.equal(opacity, 0, "退场结束后应保持透明，直到卸载或重新打开");
+
+    cleanup?.();
+    assert.equal(opacity, 1, "恢复展开时应撤掉退场动画，避免状态已打开但面板仍透明");
+  });
+}
 
 test("resolveConversationBody：新版多一层包装时仍命中真实正文容器", () => {
   const context = vm.createContext({});

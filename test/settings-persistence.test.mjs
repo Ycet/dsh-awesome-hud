@@ -117,7 +117,7 @@ function loadUseHudModules(options = {}) {
     NOTE_COUNT_MIN: 5,
     NOTE_COUNT_MAX: 20,
     NOTE_COUNT_DEFAULT,
-    defaultNoteSettings: () => ({ maxCount: NOTE_COUNT_DEFAULT, popupEdit: false }),
+    defaultNoteSettings: () => normalizeNoteSettings(),
     normalizeNoteMaxCount: (value) => {
       const number = Number(value);
       return Number.isFinite(number) ? Math.min(20, Math.max(5, Math.round(number))) : NOTE_COUNT_DEFAULT;
@@ -183,7 +183,7 @@ test("一次确认只发送一个同时包含模块与用量的设置请求", as
       order: defaultModuleOrder(),
       // v0.18.2：面板设置随同一次请求落盘；v0.20.0 追加便笺上限
       panel: defaultPanelSettings(),
-      note: { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false },
+      note: { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false, composerButton: true },
       git: { view: "list" },
       // v0.21.2：置顶模块键随同一次请求落盘（空字符串 = 未置顶）。
       pinned: "",
@@ -222,7 +222,7 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
   // v0.18.2：面板设置在进程内降级快照里同样可读回；v0.20.0 追加 style（未指定 → 默认 card）。
   assert.deepEqual(JSON.parse(JSON.stringify(restored.panel)), { style: "card", side: "left", newSessionOpen: true, chatOpen: true });
   // v0.20.0：便笺条数上限同样可读回。
-  assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 8, popupEdit: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 8, popupEdit: false, composerButton: true });
   // v0.23.1：插件设置同样可读回（未设置 → 默认不分页）。
   assert.deepEqual(JSON.parse(JSON.stringify(restored.plugins)), { paged: false, pageSize: 5 });
   // v0.23.3：MCP 设置同样可读回（未设置 → 默认不分页）。

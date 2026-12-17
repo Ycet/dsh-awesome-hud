@@ -72,7 +72,7 @@ function createRuntime(primitives, options = {}) {
     // v0.20.0：便笺条数上限（设置卡片 + 保存校验）
     NOTE_COUNT_MIN: 5,
     NOTE_COUNT_MAX: 20,
-    defaultNoteSettings: () => ({ maxCount: 5, popupEdit: false }),
+    defaultNoteSettings: () => ({ maxCount: 5, popupEdit: false, composerButton: true }),
     normalizeNoteMaxCount: (value) => {
       const number = Number(value);
       return Number.isFinite(number) ? Math.min(20, Math.max(5, Math.round(number))) : 5;
@@ -106,7 +106,7 @@ function createRuntime(primitives, options = {}) {
     normalizeMcpPageSize,
     sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true && normalizeMcpPageSize(value.pageSize) === MCP_PAGE_SIZE_DEFAULT),
     samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true && normalizePluginsPageSize(value.pageSize) === PLUGINS_PAGE_SIZE_DEFAULT),
-    normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true }),
+    normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true, composerButton: raw?.composerButton !== false }),
     // v0.21.2：置顶按钮的图钉图标走官方 primitives（officialIcon / OfficialIcon 均按真实源码抽取）
     noteCountViolations: options.noteViolations ?? (() => []),
     toast: (message) => { (options.toasts ?? []).push(message); },
@@ -346,7 +346,7 @@ test('「恢复默认设置」点击后在鼠标位置弹出三项菜单，选�
   assert.deepEqual(JSON.parse(JSON.stringify(draft)), defaultModules());
   assert.deepEqual(JSON.parse(JSON.stringify(orderDraft)), normalizeModuleOrder(null));
   assert.deepEqual(JSON.parse(JSON.stringify(contextDraft)), defaultContextSettings());
-  assert.deepEqual(JSON.parse(JSON.stringify(noteDraft)), { maxCount: 5, popupEdit: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(noteDraft)), { maxCount: 5, popupEdit: false, composerButton: true });
 });
 
 test('设置弹窗高度固定：右栏独立滚动，不因新增设置行变高', () => {
@@ -369,10 +369,10 @@ test('primitives 可用时右栏直接使用官方 Switch / SegmentedControl', (
 
   const official = nodes(dialog).filter(node => node.type === OfficialSwitch);
   // 面板 2 + 上下文 4（v0.22.1「始终显示占用明细」；v0.25.3 移除「折叠时保留进度条」）
-  // + 用量 3（折叠展示用下拉）+ 便笺 1（v0.21.0 弹窗编辑）
+  // + 用量 3（折叠展示用下拉）+ 便笺 2（弹窗编辑、输入框按钮）
   // + 产物 1（v0.23.0「允许手动添加文件」）+ MCP 1（「分页展示」）+ 插件 1（「分页展示」；
-  //   本轮删除了「通过弹窗展示插件列表」，每页数量改用数字步进器，不再是开关）= 13
-  assert.equal(official.length, 13, '所有启停项都应走官方 Switch');
+  //   每页数量用数字步进器）= 14
+  assert.equal(official.length, 14, '所有启停项都应走官方 Switch');
   // v0.21.0：分段控件 3 个（面板样式 + 侧位 + git 变更查看方式）。
   assert.equal(nodes(dialog).filter(node => node.type === OfficialSegmented).length, 3);
   // 官方组件必须收到受控 props。
@@ -569,10 +569,10 @@ test('便笺设置卡片：数字步进器 5–20，确认时随设置一起提�
   const noteCard = cards.find(card => textOf(byClass(card, 'hud-settings-section-title')[0]) === 'settingsNoteTitle');
   assert.ok(noteCard, '右栏应有「便笺」设置卡片');
   const rows = byClass(noteCard, 'hud-setting-row');
-  // v0.21.0：两行——便笺条数上限 + 弹窗编辑开关。
-  assert.equal(rows.length, 2, '便笺卡片有「便笺条数上限」与「弹窗编辑」两行');
+  assert.equal(rows.length, 3);
   assert.match(textOf(rows[0]), /settingsNoteMax/);
   assert.match(textOf(rows[1]), /settingsNotePopup/);
+  assert.match(textOf(rows[2]), /settingsNoteComposerButton/);
   const popupSwitch = nodes(rows[1]).find(node => node.type === 'button' && node.props?.role === 'switch');
   assert.ok(popupSwitch, '弹窗编辑用开关');
   assert.equal(popupSwitch.props['aria-checked'], false, '默认关闭');
@@ -593,7 +593,7 @@ test('便笺设置卡片：数字步进器 5–20，确认时随设置一起提�
   const confirmButton = nodes(next).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
   confirmButton.props.onClick();
   assert.equal(calls.length, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 6, popupEdit: false }, '确认时提交 note.maxCount');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 6, popupEdit: false, composerButton: true }, '确认时提交 note.maxCount');
   // 打开弹窗编辑开关后再确认：popupEdit=true 一并提交。
   const opened = runtime.render();
   const openedCard = byClass(opened, 'hud-settings-section hud-settings-section-card').find(card => textOf(byClass(card, 'hud-settings-section-title')[0]) === 'settingsNoteTitle');
@@ -601,7 +601,22 @@ test('便笺设置卡片：数字步进器 5–20，确认时随设置一起提�
   popupToggle.props.onClick();
   const confirmed = runtime.render();
   nodes(confirmed).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm').props.onClick();
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[1][5])), { maxCount: 6, popupEdit: true }, '确认时提交 note.popupEdit');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1][5])), { maxCount: 6, popupEdit: true, composerButton: true }, '确认时提交 note.popupEdit');
+});
+
+test('只关闭输入框快捷按钮也可以保存', () => {
+  const calls = [];
+  const runtime = createRuntime(null);
+  const dialog = runtime.render(baseProps({ onConfirm: (...args) => calls.push(args) }));
+  const confirm = (tree) => nodes(tree).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+  const composerSwitch = nodes(dialog).find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === 'settingsNoteComposerButton');
+  assert.equal(composerSwitch.props['aria-checked'], true);
+  assert.equal(confirm(dialog).props.disabled, true);
+  composerSwitch.props.onClick();
+  const save = confirm(runtime.render());
+  assert.equal(save.props.disabled, false);
+  save.props.onClick();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 5, popupEdit: false, composerButton: false });
 });
 
 test('便笺上限降低导致工作区超限：仍然正常保存，不再拦截', () => {
@@ -621,7 +636,7 @@ test('便笺上限降低导致工作区超限：仍然正常保存，不再拦�
   confirmButton.props.onClick();
   assert.equal(calls.length, 1, 'v0.20.1：上限低于现有条数也照常保存');
   assert.equal(toasts.length, 0, '不再 toast 拦截');
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 6, popupEdit: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 6, popupEdit: false, composerButton: true });
 });
 
 test('「保存设置」未改动时置灰；只改其它设置时便笺上限校验不再拦截保存', () => {

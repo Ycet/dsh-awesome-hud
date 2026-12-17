@@ -15,33 +15,34 @@ import {
 import { Config } from "../lib/index.js";
 import { clientSource as source, extractConst } from "./helpers/client-harness.mjs";
 
-test("设置模型：便笺上限默认 5、区间 5–20，弹窗编辑默认关闭，字段白名单稳定", () => {
-  // v0.21.0：追加 popupEdit（默认 false）。
-  assert.deepEqual([...NOTE_SETTING_KEYS], ["maxCount", "popupEdit"]);
+test("设置模型：便笺上限默认 5、区间 5–20，弹窗编辑默认关闭，输入框按钮默认开启", () => {
+  assert.deepEqual([...NOTE_SETTING_KEYS], ["maxCount", "popupEdit", "composerButton"]);
   assert.equal(NOTE_COUNT_DEFAULT, 5);
   assert.equal(NOTE_POPUP_EDIT_DEFAULT, false);
-  assert.deepEqual(JSON.parse(JSON.stringify(defaultSettings().note)), { maxCount: 5, popupEdit: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(defaultSettings().note)), { maxCount: 5, popupEdit: false, composerButton: true });
   assert.equal(normalizeNoteMaxCount(3), 5);
   assert.equal(normalizeNoteMaxCount(21), 20);
   assert.equal(normalizeNoteMaxCount("7"), 7);
   assert.equal(normalizeNoteMaxCount(undefined), 5);
-  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings(null))), { maxCount: 5, popupEdit: false });
-  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings({ maxCount: 99 }))), { maxCount: 20, popupEdit: false });
-  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings({ maxCount: 7, popupEdit: true }))), { maxCount: 7, popupEdit: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings(null))), { maxCount: 5, popupEdit: false, composerButton: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings({ maxCount: 99 }))), { maxCount: 20, popupEdit: false, composerButton: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings({ maxCount: 7, popupEdit: true }))), { maxCount: 7, popupEdit: true, composerButton: true });
   // 非布尔一律回 false（坏数据不会打开弹窗）。
   assert.equal(normalizeNoteSettings({ popupEdit: 1 }).popupEdit, false);
   assert.equal(normalizeNoteSettings({ popupEdit: "true" }).popupEdit, false);
-  assert.deepEqual(JSON.parse(JSON.stringify(normalizeSettings({ note: { maxCount: 12, popupEdit: true } }).note)), { maxCount: 12, popupEdit: true });
+  assert.equal(normalizeNoteSettings({ composerButton: "false" }).composerButton, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeSettings({ note: { maxCount: 12, popupEdit: true } }).note)), { maxCount: 12, popupEdit: true, composerButton: true });
   assert.equal(noteSettingsOf({ note: { maxCount: 8, popupEdit: true } }).popupEdit, true);
-  // 恢复默认的判定包含 maxCount 与 popupEdit。
   assert.equal(isDefaultSettings(defaultSettings()), true);
   assert.equal(isDefaultSettings({ ...defaultSettings(), note: { maxCount: 9, popupEdit: false } }), false);
   assert.equal(isDefaultSettings({ ...defaultSettings(), note: { maxCount: 5, popupEdit: true } }), false);
+  assert.equal(isDefaultSettings({ ...defaultSettings(), note: { composerButton: false } }), false);
 });
 
-test("宿主 schema：note.maxCount 默认 5、popupEdit 默认 false，白名单 patch 逐字段校验", () => {
+test("宿主 schema：便笺设置默认值与白名单校验", () => {
   assert.equal(Config.dict.note.dict.maxCount.meta.default, 5);
   assert.equal(Config.dict.note.dict.popupEdit.meta.default, false);
+  assert.equal(Config.dict.note.dict.composerButton.meta.default, true);
   assert.deepEqual(JSON.parse(JSON.stringify(sanitizeNotePatch({ maxCount: 8 }))), { patch: { maxCount: 8 }, changed: false });
   // v0.21.0：popupEdit 可单独下发。
   assert.deepEqual(JSON.parse(JSON.stringify(sanitizeNotePatch({ popupEdit: true }))), { patch: { popupEdit: true }, changed: false });
@@ -52,6 +53,8 @@ test("宿主 schema：note.maxCount 默认 5、popupEdit 默认 false，白名�
   assert.equal(sanitizeNotePatch({ maxCount: "8" }), null);
   assert.equal(sanitizeNotePatch({ popupEdit: 1 }), null);
   assert.equal(sanitizeNotePatch({ popupEdit: "true" }), null);
+  assert.deepEqual(sanitizeNotePatch({ composerButton: false }), { patch: { composerButton: false }, changed: false });
+  assert.equal(sanitizeNotePatch({ composerButton: "false" }), null);
   // 同时提供合法与非法字段时整包拒绝（不做半截写入）。
   assert.equal(sanitizeNotePatch({ maxCount: 8, popupEdit: "yes" }), null);
   assert.equal(sanitizeNotePatch({}), null);
@@ -77,14 +80,15 @@ test("宿主设置接口：GET 返回 note，POST 合并 note 并回显", async 
   });
   vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   const initial = await context.handler(true, null);
-  assert.deepEqual(JSON.parse(JSON.stringify(initial.note)), { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false }, "默认 GET 返回 maxCount=5 与 popupEdit=false");
+  assert.deepEqual(JSON.parse(JSON.stringify(initial.note)), { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false, composerButton: true });
   const saved = await context.handler(false, { note: { maxCount: 9, popupEdit: true } });
-  assert.deepEqual(JSON.parse(JSON.stringify(saved.note)), { maxCount: 9, popupEdit: true }, "POST 保存并回显");
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.note)), { maxCount: 9, popupEdit: true, composerButton: true }, "POST 保存并回显");
+  await context.handler(false, { note: { composerButton: false } });
   const restored = await context.handler(true, null);
-  assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 9, popupEdit: true }, "进程内降级可读回");
-  // 只改 popupEdit 也是合法 patch（未提供的 maxCount 保持现状）。
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 9, popupEdit: true, composerButton: false }, "进程内降级可读回");
+  // 单独改弹窗编辑时保留条数上限和输入框按钮设置。
   const toggled = await context.handler(false, { note: { popupEdit: false } });
-  assert.deepEqual(JSON.parse(JSON.stringify(toggled.note)), { maxCount: 9, popupEdit: false }, "单独下发 popupEdit 只改该字段");
+  assert.deepEqual(JSON.parse(JSON.stringify(toggled.note)), { maxCount: 9, popupEdit: false, composerButton: false });
   await assert.rejects(context.handler(false, { note: { maxCount: 3 } }), /缺少合法的设置内容/, "非法上限整体拒绝");
   await assert.rejects(context.handler(false, { note: { popupEdit: "yes" } }), /缺少合法的设置内容/, "非法开关整体拒绝");
 });
