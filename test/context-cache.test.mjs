@@ -211,6 +211,49 @@ test("HudPanel 将完整投影传给上下文模块，并渲染会话统计/Toke
 	assert.equal(nodes(tree).some((node) => node.props.className === "hud-module-count hud-context-count"), true);
 });
 
+test("模型运行中暂缺占用数据时，保留同会话进度条的宽度和分段", () => {
+	const refs = [];
+	const layouts = [];
+	let tracking = false;
+	let refIndex = 0;
+	const client = hudClient({
+		current: "a",
+		state: { current: "a", byId: { a: { cwd: "/work/session", updatedAt: 1 } } },
+		workspaces: [{ path: "/work/session", title: "session", updatedAt: 1, sessionIds: ["a"] }],
+		reactOverrides: {
+			useRef(value) {
+				if (!tracking) return { current: value };
+				const index = refIndex++;
+				return refs[index] ??= { current: value };
+			},
+			useLayoutEffect(effect) { if (tracking) layouts.push(effect); },
+		},
+	});
+	const context = moduleOf(client.panel(), "ContextModule");
+	tracking = true;
+	const render = (props) => {
+		refIndex = 0;
+		const tree = nodes(context.type({ ...context.props, ...props }));
+		layouts.splice(0).forEach((effect) => effect());
+		return tree;
+	};
+	const byClass = (tree, className) => tree.find((node) => node.props.className === className);
+	const active = { sessionId: "a", running: true, settings: { barStyle: "segmented" } };
+	const first = render({
+		...active, pressure: { projectedTokens: 55, contextWindow: 100 },
+		breakdown: { systemTokens: 10, toolsTokens: 20, messageTokens: 25 },
+	});
+	const bar = byClass(first, "hud-context-segments");
+	assert.equal(Math.round(Number.parseFloat(bar.props.style.width)), 55);
+	const missing = render({ ...active, pressure: null, breakdown: null });
+	assert.deepEqual(byClass(missing, "hud-context-segments"), bar);
+	assert.equal(byClass(missing, "hud-module-count hud-context-count").children[0], "—");
+	const resumed = render({ ...active, pressure: { projectedTokens: 20, contextWindow: 100 }, breakdown: null });
+	assert.equal(byClass(resumed, "hud-bar-fill").props.style.width, "20%");
+	const other = render({ ...active, sessionId: "b", pressure: null, breakdown: null });
+	assert.equal(byClass(other, "hud-bar-fill").props.style.width, "0%");
+});
+
 test("上下文模块三行垂直节奏：进度条行与统计/用量两行视觉等距", () => {
 	// 进度条轨道在 18px 行盒内居中（上下各 5px），统计行自带 2px 上下内边距：
 	// 条形底 → 首行文字 = 5 + 2（行盒底距）+ 2（首行上内边距）≈ 9px 盒间距；

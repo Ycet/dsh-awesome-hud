@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { sessionFailureOf } from "../lib/index.js";
+import { createHarness } from "./helpers/host-harness.mjs";
 import { STATUS_KEYS } from "../lib/status.js";
 import { hudClient, extractFunctionFrom } from "./helpers/client-harness.mjs";
 
@@ -48,7 +49,19 @@ test("STATUS_KEYS 含失败键；会话状态优先级测试见 status-settings.
 test("宿主路由白名单放行 session/failure，并注册对应的 RPC 方法", () => {
 	assert.match(hostSource, /method === "session\/failure"/);
 	assert.match(hostSource, /async "session\/failure"\(payload\)/);
-	assert.match(hostSource, /sessionFailureOf\(ownEvents\)/);
+	assert.match(hostSource, /sessionTurnOutcomeOf\(ownEvents\)/);
+});
+
+test("宿主状态接口报告本轮完成和中断，随后开始的新轮清掉旧结果", async () => {
+	const start = { type: "turn/start", time: 10 };
+	let events = [start, turnEnd("completed")];
+	const session = { header: { cwd: process.cwd() }, snapshotEvents: () => events };
+	const host = createHarness(process.cwd(), { sessions: { get: () => session } });
+	assert.equal((await host.call("session/failure")).turnEndReason, "completed");
+	events = [...events, start];
+	assert.equal((await host.call("session/failure")).turnEndReason, null);
+	events = [...events, turnEnd("interrupted")];
+	assert.equal((await host.call("session/failure")).turnEndReason, "interrupted");
 });
 
 test("客户端：失败状态使用红色标签，并在会话轮询里刷新", () => {

@@ -144,7 +144,7 @@ test("编辑视图：返回/标题输入/图片拖动/共用高度/删除全部�
   assert.match(source, /className: "hud-note-title-input"/);
   assert.match(source, /onChange: \(event\) => updateNote\(note\.id, \{ title: event\.target\.value \}\)/);
   // v0.21.0：共用高度只作用于内联编辑视图；弹窗固定高度（供 renderNoteTextarea 二选一）。
-  assert.match(source, /inDialog \? \{ height: `\$\{NOTE_DIALOG_AREA_HEIGHT\}px` \} : \(doc\.height === null \? undefined : \{ height: `\$\{doc\.height\}px` \}\)/);
+  assert.match(source, /inDialog \|\| doc\.height === null \? undefined : \{ height: `\$\{doc\.height\}px` \}/);
   assert.match(source, /inDialog \? null : react\.createElement\("div", \{ className: "hud-note-resize"/);
   assert.match(source, /const startResize = \(event\) => \{/);
   assert.match(source, /const startImageDrag = \(event, imageId\) => \{/);

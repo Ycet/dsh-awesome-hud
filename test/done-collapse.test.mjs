@@ -9,6 +9,7 @@ import {
   clientSource as source,
   extractFunction,
   hudClient,
+  moduleOf,
 } from "./helpers/client-harness.mjs";
 
 const { zh } = hudClient().dictionaries[0];
@@ -22,6 +23,65 @@ const walk = (node) => {
 const textOf = (node) => walk(node).filter((child) => typeof child === "string" || typeof child === "number").join("");
 const rowsOf = (node) => walk(node).filter((child) => child.props?.className === "hud-task-row");
 const moreOf = (node) => walk(node).filter((child) => child.type === "button" && child.props.className === "hud-list-more");
+
+test("任务模块仅在同一轮正常结束且所有任务完成时隐藏", () => {
+  const session = {
+    cwd: "/work/tasks", updatedAt: 1, running: true,
+    projectionValues: { todos: [{ content: "验证改动", status: "completed" }] },
+  };
+  const client = hudClient({
+    current: "tasks", state: { current: "tasks", byId: { tasks: session } },
+    workspaces: [{ path: "/work/tasks", title: "Tasks", sessionIds: ["tasks"] }],
+  });
+  let entries = [];
+  client.services.sessions.binding = () => ({ eventSource: { getSnapshot: () => ({ entries }) } });
+  const start = { type: "event", event: { type: "turn/start" } };
+  const end = (kind) => ({ type: "event", event: { type: "turn/end", data: { reason: { kind } } } });
+  const visible = () => Boolean(moduleOf(client.panel(), "TasksModule"));
+
+  entries = [start, end("completed")];
+  assert.equal(visible(), true, "会话还在运行时保留模块");
+  session.running = false;
+  assert.equal(visible(), false, "正常结束且任务全完成后隐藏");
+  entries.push(start);
+  assert.equal(visible(), true, "新一轮开始后不沿用上轮结果");
+  for (const kind of ["error", "interrupted", "aborted", "blocked", "max-tokens", "forked"]) {
+    entries = [start, end(kind)];
+    assert.equal(visible(), true, kind);
+  }
+  entries = [start, end("completed")];
+  session.projectionValues.todos.push({ content: "补做检查", status: "pending" });
+  assert.equal(visible(), true, "正常结束但仍有待处理任务时保留模块");
+  session.projectionValues.todos.length = 0;
+  assert.equal(visible(), false, "没有任务时保持隐藏");
+});
+
+test("流式增量只读取新增事件，窗口跳号时重新读取本轮结果", () => {
+  const start = { type: "event", event: { type: "turn/start" } };
+  const end = { type: "event", event: { type: "turn/end", data: { reason: { kind: "completed" } } } };
+  let window = { revision: 1, entries: [start] };
+  const hook = vm.runInNewContext([
+    extractFunction("sessionEventSourceOf"),
+    extractFunction("taskTurnEndReason"),
+    extractFunction("useTaskTurnEndReason"),
+    "useTaskTurnEndReason;",
+  ].join("\n"), { react: {
+    useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
+    useSyncExternalStore: (_subscribe, read) => read,
+  } });
+  const read = hook({ binding: () => ({ eventSource: { getSnapshot: () => window } }) }, "tasks");
+  assert.equal(read(), null);
+  window = {
+    revision: 2, change: { kind: "append", entries: [{ type: "transient" }] },
+    get entries() { assert.fail("流式增量不应展开整个事件窗口"); },
+  };
+  assert.equal(read(), null);
+  window = { revision: 3, change: { kind: "append", entries: [end] } };
+  assert.equal(read(), "completed");
+  window = { revision: 5, change: { kind: "append", entries: [] }, entries: [start, end, start] };
+  assert.equal(read(), null);
+});
 
 /** 用真实实现跑 TasksModule：只给渲染必需的最小依赖。 */
 function loadTasksModule(controls) {

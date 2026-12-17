@@ -49,7 +49,7 @@ function loadNoteUi(options = {}) {
     noteDrag: '拖动排序', noteTitlePlaceholder: '便笺标题', noteStorageUnavailable: '保存失败：无法写入本地存储',
     noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片', noteImageReference: '引用',
     noteImageLimit: '便笺最多保存 {count} 张图片', noteImageStorageUnavailable: '当前环境无法持久化图片',
-    noteClear: '清空', noteClearConfirm: '确认清空', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
+    noteClear: '清空', noteClearImages: '清空图片', noteClearText: '清空文字', noteClearAll: '清空全部', noteClearConfirm: '确定？', noteUndo: '撤回', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
     noteImportEmpty: '输入框里没有内容', noteSendToChat: '添加至聊天', noteConfirmOverwrite: '清空并写入',
     noteModule: '便笺', noteImportSkippedFiles: '跳过 {count} 个附件', noteEditDialogTitle: '编辑便笺',
     closeModal: '关闭',
@@ -75,6 +75,7 @@ function loadNoteUi(options = {}) {
     // v0.22.3：模块头的折叠箭头改为官方 chevron 组件，沙箱给出同名桩。
     FoldChevron: (props) => ({ type: 'FoldChevron', props: props ?? {}, children: [] }),
     IME_INPUT_PROPS: {},
+    composingInputs: new WeakSet(),
     isImeComposing: () => false,
     Icons: {},
     useComposerHasContent: () => options.composerHasContent === true,
@@ -119,7 +120,6 @@ function loadNoteUi(options = {}) {
     const NOTE_COUNT_MAX = 20;
     const NOTE_COUNT_DEFAULT = 5;
     // v0.21.0：弹窗固定高度。
-    const NOTE_DIALOG_AREA_HEIGHT = 240;
     function normalizeNoteMaxCount(value) {
       const number = Number(value);
       return Number.isFinite(number) ? Math.min(NOTE_COUNT_MAX, Math.max(NOTE_COUNT_MIN, Math.round(number))) : NOTE_COUNT_DEFAULT;
@@ -133,7 +133,6 @@ function loadNoteUi(options = {}) {
     ${extractFunction('persistNoteDocument')}
     ${extractFunction('noteScope')}
     ${extractFunction('publishNoteChange')}
-    ${extractFunction('noteClearAction')}
     ${extractFunction('noteImageAcceptable')}
     ${extractFunction('notePasteImageFiles')}
     ${extractFunction('noteMergeImages')}
@@ -233,7 +232,8 @@ test('开启后：点击便笺条打开弹窗，便笺模块保持列表视图',
   assert.equal(byClass(tree, 'hud-note-title-input').length, 1);
   const area = byClass(tree, 'hud-note-area')[0];
   assert.equal(area.props.value, '第一条');
-  assert.deepEqual(JSON.parse(JSON.stringify(area.props.style)), { height: '240px' });
+  assert.equal(area.props.style, undefined);
+  assert.equal(byClass(tree, 'hud-note-editor-content').length, 1);
   assert.equal(byClass(tree, 'hud-note-area-fixed').length, 1);
   assert.equal(byClass(tree, 'hud-note-resize').length, 0, '弹窗内不显示高度拖动柄');
   const buttons = nodes(byClass(tree, 'hud-note-buttons')[0]).filter((node) => node.type === 'button');
@@ -456,8 +456,7 @@ test('源码接线：设置项、NoteModule prop、固定高度样式与「无 E
   assert.match(source, /function NoteEditorDialog\(props\) \{/);
   assert.match(source, /className: "hud-modal hud-note-editor-modal",/);
   assert.match(source, /\.hud-note-editor-card\{width:min\(560px,calc\(100vw - 40px\)\)\}/);
-  assert.match(source, /\.hud-note-area-fixed\{height:240px;max-height:50vh\}/);
-  assert.match(source, /const NOTE_DIALOG_AREA_HEIGHT = 240;/);
+  assert.match(source, /\.hud-note-editor-content\{[^}]+height:calc\(min\(240px,50vh\) \+ var\(--hud-note-dialog-strip-height\) \+ 6px\)/);
   // 弹窗外壳不绑定 Esc（按约定仅关闭按钮与点击外侧）。
   const dialogStart = source.indexOf('function NoteEditorDialog(props) {');
   const dialogBody = source.slice(dialogStart, source.indexOf('function NoteModule(props) {', dialogStart));

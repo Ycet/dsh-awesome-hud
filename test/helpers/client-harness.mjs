@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../../lib/client.js', import.meta.url), 'ut
 export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSessions = [], current, windows = false, fullscreen = false,
   storage = {}, workspaceApi = {}, extraServices = {}, primitives = null, querySelector = () => null,
   // v0.19.0：便笺图片走 IndexedDB / URL.createObjectURL，测试可按需注入这两个平台对象。
-  globals = {},
+  globals = {}, reactOverrides = {},
   // v0.21.2：默认只执行样式/词典两类 effect；传 () => true 可按 DSH 真实语义执行 apply 期间的全部副作用，
   // 用来抓「apply 里某处抛错 → 后续 slot 注册全部丢失 → HUD 入口按钮消失」这类回归。
   effectFilter = (label) => /styles|dictionaries/.test(label ?? ''),
@@ -41,6 +41,7 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
     useState: init => { let value = typeof init === 'function' ? init() : init; return [value, next => { value = typeof next === 'function' ? next(value) : next; }]; },
     useRef: value => ({ current: value }), useMemo: fn => fn(), useCallback: fn => fn,
     useEffect: fn => effects.push(fn),
+    ...reactOverrides,
   };
   const ctx = {
     get: key => services[key], uiSession: services.uiSession,

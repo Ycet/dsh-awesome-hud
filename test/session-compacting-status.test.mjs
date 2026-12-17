@@ -124,6 +124,7 @@ test("订阅 hook：事件窗口更新即同步状态，设置过期清理定时
 		extractConst("SESSION_COMPACTION_MEMORY"),
 		extractFunction("sessionCompactionStateFromEventEntries"),
 		extractFunction("sessionCompactionEndSeq"),
+		extractFunction("sessionEventSourceOf"),
 		extractFunction("useSessionEventCompacting"),
 		"this.useHook = useSessionEventCompacting;",
 	].join("\n"), context);

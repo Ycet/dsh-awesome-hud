@@ -54,8 +54,8 @@ test("补全实现存在：token 解析、菜单、数据源与样式", () => {
 test("便笺 textarea 挂输入/点击/键盘监听并渲染菜单", () => {
   const noteStart = source.indexOf('className: "hud-note-editorbox"');
   assert.ok(noteStart > 0, "应存在便笺高亮输入框");
-  const noteBlock = source.slice(noteStart, noteStart + 3400);
-  assert.match(noteBlock, /updateNote\(note\.id, \{ text: event\.target\.value \}\)/, "仍即时写回文字");
+  const noteBlock = source.slice(noteStart, source.indexOf("const renderNoteButtons", noteStart));
+  assert.match(noteBlock, /updateNote\(note\.id, \{ text: area\.value \}, \{ inputType \}\)/, "仍即时写回文字");
   assert.match(noteBlock, /syncTriggerMenu\(note\.id/, "输入后同步菜单");
   assert.match(noteBlock, /onKeyDown: onNoteTextareaKeyDown/, "键盘导航");
   assert.match(noteBlock, /NoteTriggerMenu/, "渲染补全菜单");

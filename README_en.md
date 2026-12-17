@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.25.5)](#️-upgrade-notes-v011x--v0255)
+- [⬆️ Upgrade Notes (v0.11.x → v0.25.6)](#️-upgrade-notes-v011x--v0256)
 - [📄 License](#-license)
 
 ---
@@ -164,7 +164,7 @@ The “git graph” button opens the commit list, loaded page by page (80 commit
 
 ### Tasks module
 
-Shows the task list and states: a running task has a rotating icon, completed tasks stay at the bottom and open on click. The bottom line gives the done, running and pending counts, and the list refreshes as the tasks change. The module stays hidden without tasks.
+Shows the task list and states: a running task has a rotating icon, completed tasks stay at the bottom and open on click. The bottom line gives the done, running and pending counts, and the list refreshes as the tasks change. The module stays hidden without tasks. It also hides when the turn ends normally and every task is complete. The module stays visible while tasks are pending or in progress, or when a turn is interrupted.
 
 ![Tasks module](docs/module-tasks.png)
 
@@ -195,7 +195,7 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 - **Image numbers and quotes**: in both inline and dialog editors, each image shows its current order number at the top left. Hovering hides the number and reveals Quote below delete on the right. A click inserts orange 图n text at the caret or over the selection; reordering or removing images updates every reference number, and a removed image leaves plain text;
 - **Delete**: the button turns into cancel and confirm, and a confirm deletes; clicking cancel releases focus from the action area so the hover bar does not stay visible after the pointer leaves; “Delete all” asks for a confirmation too;
 - **Editor**: opens inside the module by default and the back button returns to the list; the `‹` `›` buttons right of the title cycle through the previous and the next note in list order; the title can change (an empty title is numbered), images paste in and reorder by drag (same 8px horizontal threshold and center-crossing rule), and the bottom handle sets the height shared by all notes;
-- **With the chat**: “Import” clears the note first and writes the input content; “Send to chat” clears the input first and writes the note, adding images in note order, which differs from the append-only `@` button; “Clear” splits in place into “Cancel” and “Confirm delete”, which share its former row, returns to its normal state after two seconds and stays disabled while the note is empty;
+- **With the chat**: “Import” clears the note first and writes the input content; “Send to chat” clears the input first and writes the note, adding images in note order, which differs from the append-only `@` button; Choose **Clear images**, **Clear text**, or **Clear all**, then select the red confirmation button. Use **Undo** or press `Cmd+Z` / `Ctrl+Z` in the editor to restore cleared content or a deleted image and its references.
 - **Image preview**: a click on a note image zooms it; the wheel or a trackpad pinch zooms between 25% and 400%, a drag pans a zoomed image, and the arrow keys switch images or Esc closes;
 - **Dialog editing**: turn it on in settings and a click on a note bar edits it in a dialog while the module stays a list.
 
@@ -223,7 +223,7 @@ Shares its rows with the official Plugins - Connectors page: installed official 
 
 ### Plugins module
 
-Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. Compatible stable updates add a yellow **Update** tag. Compatible prereleases add a **Prerelease update** tag. Each tag clears when the installed version reaches the version it refers to. A red **Issue** tag appears when DSH reports an incompatibility, missing files, or a startup failure. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded. At each DSH startup, HUD checks registry-installed third-party plugins once in the background. HUD settings - Plugins offers **Paged display** (off by default) plus **Plugins per page** (2-20, 5 by default, locked while paging is off); with paging on, the bottom shows previous / next buttons and a current / total page label, and **View in dialog** above them opens the installed plugins dialog. While any plugin has a pending update, the count label next to the title turns from grey to yellow; with nothing pending it stays grey, and no setting is needed. In both the list and dialog, plugins with Update, Prerelease update, or Issue tags follow dsh-awesome-hud. Plugins keep their plugin manager order within each group and return to their original place when all status tags clear. The module only views and toggles plugins - it cannot uninstall, add or update plugins.
+Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. Compatible stable updates add a yellow **Update** tag. Compatible prereleases add a **Prerelease update** tag. Each tag clears when the installed version reaches the version it refers to. A red **Issue** tag appears when DSH reports an incompatibility, missing files, or a startup failure. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded. At each DSH startup, HUD checks registry-installed third-party plugins once in the background. HUD settings - Plugins offers **Paged display** (off by default) plus **Plugins per page** (2-20, 5 by default, locked while paging is off); with paging on, the bottom shows previous / next buttons and a current / total page label, and **View in dialog** above them opens the installed plugins dialog. The header count turns yellow when a stable or prerelease update is available. In both the list and dialog, plugins with Update, Prerelease update, or Issue tags follow dsh-awesome-hud. Plugins keep their plugin manager order within each group and return to their original place when all status tags clear. Click the update icon next to the switch to choose a version and confirm the update on the current page.
 
 ![Plugins module](docs/module-plugins.png)
 
@@ -270,7 +270,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.25.5
+dsh plugin --profile web add dsh-awesome-hud@0.25.6
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -282,7 +282,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.5
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.5"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.6"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -300,7 +300,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.5/dsh-awesome-hud-0.25.5.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.6/dsh-awesome-hud-0.25.6.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -313,7 +313,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.5
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.6
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -395,10 +395,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.25.5)
+## ⬆️ Upgrade Notes (v0.11.x → v0.25.6)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.25.6** adds plugin updates directly in HUD. Note references and commands stay highlighted during input, and editors keep their scroll position when you reorder images. The Context bar keeps its last display while usage data is temporarily unavailable. Notes can clear and undo text or images separately. The dialog gives its image space to the editor when there are no images and scrolls to newly inserted image references.
 
 **v0.25.5 improves Git response times.** After initializing a repository, ignoring a path, staging, unstaging, discarding, or committing changes, HUD reports the result and refreshes the changes list and line counts in the background. This reduces delays from starting Git processes through DSH on Windows and also applies to other platforms.
 

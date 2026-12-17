@@ -134,7 +134,7 @@ test("便笺取消字数上限：不再有 maxLength / slice，底部也不再�
   assert.ok(!/const NOTE_MAX_LEN/.test(source), "NOTE_MAX_LEN 常量必须移除");
   assert.ok(!/maxLength: NOTE_MAX_LEN/.test(source), "textarea 不再设置 maxLength");
   // v0.20.0：编辑视图按当前便笺写入（多便笺：updateNote(note.id, { text })）。
-  assert.match(source, /onChange: \(event\) => updateNote\(note\.id, \{ text: event\.target\.value \}\)/);
+  assert.match(source, /else if \(area\.value !== note\.text\) updateNote\(note\.id, \{ text: area\.value \}, \{ inputType \}\)/);
   // v0.19.0：底部不再展示「0 chars / 0 字」这类字数信息
   assert.ok(!/noteCountText|hud-note-count|noteCountChars|noteCountImages/.test(source), "便笺底部不再渲染字数");
 });
@@ -152,10 +152,8 @@ test("便笺按钮区：固定两行（清空在上独占一行，另两个各�
   assert.equal(/scrollWidth/.test(source), false, "不再按自然宽度测量按钮");
   assert.equal(/setStacked/.test(source), false, "不再有堆叠状态");
   // 清空按钮带稳定类名，供堆叠规则选中；按钮顺序仍是 清空 → 从聊天导入 → 添加至聊天
-  // v0.22.0：确认态分裂为「取消 + 确认删除」，两个类名都要存在。
   assert.match(source, /className: "hud-btn-small hud-note-clear"/);
-  assert.match(source, /className: "hud-btn-small hud-note-clear-cancel"/);
-  assert.match(source, /className: "hud-btn-small hud-note-clear-confirm"/);
+  assert.match(source, /armed \? "hud-btn-small hud-note-clear-confirm"/);
   assert.match(source, /className: "hud-btn-small hud-note-import"/);
   assert.match(source, /className: "hud-btn-small hud-note-send"/);
   const actions = source.indexOf('className: "hud-note-buttons"');
@@ -163,16 +161,6 @@ test("便笺按钮区：固定两行（清空在上独占一行，另两个各�
   const importFromChat = source.indexOf('t("noteImportFromChat")', actions);
   const send = source.indexOf('t("noteSendToChat")', actions);
   assert.ok(actions > 0 && clear > actions && importFromChat > clear && send > importFromChat);
-});
-
-test("noteClearAction：只有图片也算有内容，空便笺才是 noop", () => {
-  const context = vm.createContext({});
-  vm.runInContext(`${extractFunction("noteClearAction")}`, context);
-  assert.equal(context.noteClearAction("", false, false), "noop");
-  assert.equal(context.noteClearAction("", false, true), "confirm", "有图片无文字同样可清空");
-  assert.equal(context.noteClearAction("text", false, false), "confirm");
-  assert.equal(context.noteClearAction("", true, true), "clear");
-  assert.equal(context.noteClearAction(null, false, true), "confirm");
 });
 
 test("粘贴过滤：只收 image/*，非图片与非文件项一律忽略", () => {
@@ -222,7 +210,7 @@ test("粘贴图片写入 IndexedDB：按「工作区 → 便笺 id」分桶、�
   // 粘贴入口：图片按 20 张上限合并，写入当前便笺的桶
   assert.match(source, /const added = makeImages\(accepted\);/);
   assert.match(source, /const room = noteMergeImages\(imagesRef\.current\.length, added\.length\);/);
-  assert.match(source, /queueImageWrite\(activeNote\.id, next\);/);
+  assert.match(source, /updateNote\(activeNote\.id, \{\}, \{ nextImages: next \}\);/);
   assert.match(source, /map\[noteId\] = dehydrateNoteImages\(nextImages\);/);
 });
 
@@ -249,31 +237,10 @@ test("IndexedDB 不可用时降级为内存并提示，不阻塞便笺文字", a
   assert.match(source, /noteImageStorageUnavailable: "当前环境无法持久化图片，图片只在本次会话内保留"/);
   assert.match(source, /noteImageStorageUnavailable: "Images cannot be persisted here, so they stay for this session only"/);
   // 文字输入不受影响：超过 5000 字也不再截断
-  assert.match(source, /onChange: \(event\) => updateNote\(note\.id, \{ text: event\.target\.value \}\)/, "文字不截断");
+  assert.match(source, /else if \(area\.value !== note\.text\) updateNote\(note\.id, \{ text: area\.value \}, \{ inputType \}\)/, "文字不截断");
 });
 
-test("清空：连文字与图片一起清，并清掉该便笺的图片桶", () => {
-  // 两次点击的状态机由 noteClearAction 覆盖；这里固定「确认后」的落盘与清理接线。
-  const clearStart = source.indexOf("const onClear = () => {");
-  const clearBody = source.slice(clearStart, clearStart + 1600);
-  assert.match(clearBody, /const action = noteClearAction\(note\.text, clearConfirming, images\.length > 0\);/);
-  // 文字与图片必须一起清，且失败时不能假装成功
-  assert.match(clearBody, /releaseImages\(imagesRef\.current\);/);
-  assert.match(clearBody, /const result = persistDoc\(withNotePatch\(note\.id, \{ text: "", imageRefs: \[\] \}\)\);/);
-  assert.match(clearBody, /if \(!result\.persisted\) toast\(t\("noteClearFailed"\)\);/);
-  assert.match(clearBody, /setImages\(\[\]\);/);
-  assert.match(clearBody, /queueImageWrite\(note\.id, \[\]\);/);
-  assert.match(clearBody, /setPreview\(null\);/);
-  assert.match(clearBody, /publishNoteChange\(scope\.key\);/);
-  // 有内容才可点：只有图片同样可清空
-  assert.match(source, /disabled: note\.text === "" && images\.length === 0,/);
-  // 删除全部：清空文档并删除整条图片记录
-  const deleteAllStart = source.indexOf("const deleteAllNotes = () => {");
-  const deleteAllBody = source.slice(deleteAllStart, deleteAllStart + 600);
-  assert.match(deleteAllBody, /persistDoc\(\{ \.\.\.docRef\.current, notes: \[\] \}\);/);
-  assert.match(deleteAllBody, /void deleteNoteImages\(scope\.key\);/);
-  assert.match(deleteAllBody, /setImages\(\[\]\);/);
-});
+
 
 test("缩略图栏与灯箱：结构、交互与悬停保持标记", () => {
   // 缩略图栏横滑 + 悬浮移除按钮 + 点击放大

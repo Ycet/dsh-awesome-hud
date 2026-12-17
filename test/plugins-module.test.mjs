@@ -58,9 +58,12 @@ function makeWorld(options = {}) {
     react_dom: { createPortal: (node) => node },
     document: { body: {} },
     ModuleHead: (props) => ({ type: "ModuleHead", props, children: [] }),
+    officialIcon: () => null,
     Icon: (props) => ({ type: "Icon", props, children: [] }),
     HudSwitch: (props) => ({ type: "HudSwitch", props, children: [] }),
     toast: (message, tone) => calls.toast.push({ message, tone }),
+    useOverlayDismiss: () => ({}),
+    remoteApi: () => options.manager,
     interpolate: (template, values) => String(template).replace(/\{(\w+)\}/gu, (_, key) => values[key] ?? ""),
     t: (key) => zh[key] ?? key,
     ctx: {
@@ -84,6 +87,7 @@ function makeWorld(options = {}) {
       extractFunction("normalizeMcpPageSize"),
       extractFunction("PluginDefaultArtwork"),
       "this.PluginDefaultArtwork = PluginDefaultArtwork;",
+      extractFunction("PluginUpdateDialog"),
       extractFunction("PluginsModule"),
       "this.PluginsModule = PluginsModule;",
     ].join("\n"),
@@ -94,7 +98,11 @@ function makeWorld(options = {}) {
     cursor = 0;
     return context.PluginsModule(props);
   };
-  return { context, calls, slots, render };
+  const renderDialog = (props) => {
+    cursor = 0;
+    return context.PluginUpdateDialog(props);
+  };
+  return { context, calls, slots, render, renderDialog };
 }
 
 const selfRow = { name: "dsh-awesome-hud", title: "DSH Awesome HUD", version: "0.23.0", enabled: true, self: true, pendingVersion: null };
@@ -362,4 +370,48 @@ test("插件模块：有待更新插件时标题计数标签恒高亮，无待�
   const withoutPending = world.render(baseProps(world, [selfRow, { ...otherRow, pendingVersion: null }]));
   assert.equal(nodes(withoutPending).find((node) => node.type === "ModuleHead").props.countPending, false,
     "没有待更新时保持灰色");
+  const prereleaseOnly = world.render(baseProps(world, [{ ...otherRow, pendingVersion: null, prereleaseVersion: "1.3.0-rc.1" }]));
+  assert.equal(nodes(prereleaseOnly).find((node) => node.type === "ModuleHead").props.countPending, true);
+});
+
+test("插件模块：更新图标从当前列表打开确认窗，可选预发布版并调用官方更新接口", async () => {
+  const updated = [];
+  const world = makeWorld({
+    manager: {
+      async listVersions(name) {
+        assert.equal(name, otherRow.name);
+        return { ok: true, value: {
+          status: "listed", installed: otherRow.version, registry: "official",
+          versions: [{ version: "1.4.0-beta.1", bundle: true }],
+        } };
+      },
+      async updateBundle(name, version, options) {
+        updated.push([name, version, options.registry]);
+        return { ok: true, value: { result: { application: "applied" } } };
+      },
+    },
+  });
+  const refreshes = [];
+  const props = { ...baseProps(world, [selfRow, { ...otherRow, prereleaseVersion: "1.4.0-beta.1" }]),
+    onRefresh: (language) => refreshes.push(language) };
+  const tree = world.render(props);
+  const row = byClass(tree, "hud-plugin-row")[1];
+  const button = byClass(row, "hud-ic-btn hud-plugin-update")[0];
+  assert.equal(row.children.at(-2), button);
+  assert.equal(button.children[0].props.name, "plugin-update");
+  button.props.onClick();
+  const dialog = nodes(world.render(props)).find((node) => node.type === "PluginUpdateDialog");
+  assert.ok(dialog);
+  assert.deepEqual(world.calls.nav, []);
+  assert.deepEqual(updated, []);
+
+  // 用独立槽位模拟确认弹窗挂载，先切换版本再点击更新。
+  world.slots.length = 0;
+  nodes(world.renderDialog(dialog.props)).find((node) => node.type === "select").props.onChange({ currentTarget: { value: "1.4.0-beta.1" } });
+  // 切换版本不发更新请求。
+  assert.deepEqual(updated, []);
+  const renderAgain = world.renderDialog(dialog.props);
+  await nodes(renderAgain).find((node) => node.props["data-kind"] === "confirm").props.onClick();
+  assert.deepEqual(updated, [[otherRow.name, "1.4.0-beta.1", "official"]]);
+  assert.deepEqual(refreshes, ["zh-CN"]);
 });

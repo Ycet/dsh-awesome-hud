@@ -1,6 +1,3 @@
-// dsh-awesome-hud — v0.22.0：便笺编辑视图的两处交互
-//  1) 「清空」不再是同一个按钮反复变文案，而是点一次分裂成「取消」+「确认删除」。
-//  2) 标题右侧新增 ‹ / ›，按便笺列表当前顺序循环切换上一条 / 下一条。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clientSource as source, hudClient } from "./helpers/client-harness.mjs";
@@ -8,35 +5,6 @@ import { clientSource as source, hudClient } from "./helpers/client-harness.mjs"
 const dictionaries = hudClient().dictionaries;
 const zh = dictionaries[0].zh;
 const en = dictionaries[0].en;
-
-test("清空按钮：确认态渲染「取消 + 确认删除」两个按钮", () => {
-  const actions = source.indexOf('className: "hud-note-buttons"');
-  assert.ok(actions > 0);
-  const group = source.indexOf('className: "hud-note-clear-group"', actions);
-  const cancel = source.indexOf('className: "hud-btn-small hud-note-clear-cancel"', group);
-  const confirm = source.indexOf('className: "hud-btn-small hud-note-clear-confirm"', group);
-  const plain = source.indexOf('className: "hud-btn-small hud-note-clear"', actions);
-  assert.ok(group > actions, "确认态用一个容器包住两个按钮");
-  assert.ok(cancel > group && confirm > cancel, "顺序是 取消 → 确认删除");
-  assert.ok(plain > confirm, "非确认态仍是单个「清空」按钮");
-  assert.match(source, /"aria-label": t\("noteClearCancel"\)/);
-  assert.match(source, /"aria-label": t\("noteClearConfirm"\)/);
-  assert.equal(zh.noteClearCancel, "取消");
-  assert.equal(zh.noteClearConfirm, "确认删除", "确认键要点明是删除");
-  assert.equal(en.noteClearCancel, "Cancel");
-  assert.equal(en.noteClearConfirm, "Confirm delete");
-});
-
-test("清空按钮：确认键用错误色，取消键与普通按钮一致", () => {
-  assert.match(source, /\.hud-note-clear-confirm\{border-color:var\(--dsw-alias-state-error-primary\);color:var\(--dsw-alias-state-error-primary\)\}/);
-  assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-note-clear-confirm,\.hud-note-buttons\[data-stacked\] \.hud-note-clear-cancel\{flex:1 1 0;min-width:0;justify-content:center\}/);
-  // 两个按钮要占满原来「清空」那一整行，导入 / 发送留在下一行（不能挤成一行）。
-  assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-note-clear-group\{order:-1;flex:1 0 100%\}/);
-  assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-note-clear-group>\.hud-btn-small\{flex:1 1 0;min-width:0\}/);
-  // 计时器与外部点击取消仍然生效（与旧版一致的兜底）。
-  assert.match(source, /const NOTE_CLEAR_CONFIRM_MS = 2000;/);
-  assert.match(source, /const cancelClearConfirmation = react\.useCallback\(\(\) => \{/);
-});
 
 test("便笺切换：标题右侧两个按钮，禁用条件与文案齐备", () => {
   // 切换按钮已抽成共用 helper，紧跟标题输入框使用（内联视图与弹窗同源）。
@@ -55,20 +23,20 @@ test("便笺切换：标题右侧两个按钮，禁用条件与文案齐备", ()
   assert.equal(en.noteSwitchNext, "Next note");
 });
 
-test("便笺切换：弹窗编辑同样有上一条 / 下一条，清空分裂两键共用", () => {
+test("便笺切换：弹窗编辑同样有上一条 / 下一条，共用清空范围和撤回", () => {
   const popup = source.indexOf("const renderPopupEditor = ");
   assert.ok(popup > 0, "找不到弹窗编辑渲染");
   const body = source.slice(popup, popup + 700);
   // v0.22.0：弹窗标题行与内联编辑一致，都是「标题 + 切换按钮」。
   assert.match(body, /className: "hud-note-editor-head"/);
-  assert.match(body, /renderNoteTitleInput\(note\),\s*renderNoteSwitch\(\)/, "弹窗标题行要有切换按钮");
+  assert.match(body, /renderNoteTitleInput\(note\),\s*renderUndo\(note\),\s*renderNoteSwitch\(\)/, "弹窗标题行要有切换按钮");
   assert.match(body, /renderNoteButtons\(note\)/, "弹窗复用同一套动作按钮（含清空分裂）");
 
   // 内联编辑视图与弹窗都走同一个 renderNoteSwitch / renderNoteButtons，避免两处逻辑漂移。
   const helper = source.indexOf("const renderNoteSwitch = () =>");
   assert.ok(helper > 0, "切换按钮应抽成共用 helper");
   const inline = source.indexOf("const renderEditor = ");
-  assert.match(source.slice(inline, inline + 900), /renderNoteTitleInput\(note\),\s*renderNoteSwitch\(\)/);
+  assert.match(source.slice(inline, inline + 900), /renderNoteTitleInput\(note\),\s*renderUndo\(note\),\s*renderNoteSwitch\(\)/);
 });
 
 test("便笺切换：按列表顺序循环，离开前给空标题补默认名", () => {

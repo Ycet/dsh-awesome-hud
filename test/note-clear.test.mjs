@@ -57,19 +57,10 @@ function createContext(storage) {
     + extractFunction("newNoteId")
     + extractFunction("normalizeNoteDocument")
     + extractFunction("readNoteDocument")
-    + extractFunction("persistNoteDocument")
-    + extractFunction("noteClearAction");
+    + extractFunction("persistNoteDocument");
   vm.runInContext(helpers, context);
   return context;
 }
-
-test("noteClearAction separates empty, confirmation and clear actions", () => {
-  const context = createContext(memoryStorage());
-  assert.equal(context.noteClearAction("", false), "noop");
-  assert.equal(context.noteClearAction("note", false), "confirm");
-  assert.equal(context.noteClearAction("note", true), "clear");
-  assert.equal(context.noteClearAction(null, true), "noop");
-});
 
 test("v3 单便笺读取时迁移为一条便笺（legacy 标记）", () => {
   const storage = memoryStorage({
@@ -123,11 +114,8 @@ test("NoteModule renders the clear / import / add buttons in order", () => {
   assert.ok(send > importFromChat);
   // 文字与图片都为空时才置灰（只有图片同样可清空）
   assert.match(source, /disabled: note\.text === "" && images\.length === 0/);
-  // v0.22.0：清空改为「取消 + 确认删除」两键，非确认态仍是单个「清空」按钮。
   assert.match(source, /className: "hud-btn-small hud-note-clear"/);
-  assert.match(source, /"aria-label": t\("noteClearCancel"\)/);
-  assert.match(source, /"aria-label": t\("noteClearConfirm"\)/);
-  assert.match(source, /className: "hud-btn-small hud-note-clear-confirm"/);
+  assert.match(source, /armed \? "hud-btn-small hud-note-clear-confirm"/);
 });
 
 test("NoteModule implements the requested confirmation cancellation and synchronization", () => {
@@ -139,12 +127,13 @@ test("NoteModule implements the requested confirmation cancellation and synchron
   assert.match(source, /globalThis\.addEventListener\?\.\(NOTE_CHANGE_EVENT, onNoteChange\)/);
   assert.match(source, /globalThis\.addEventListener\?\.\("storage", onStorage\)/);
   assert.match(source, /publishNoteChange\(scope\.key\)/);
-  assert.match(source, /areaRef\.current\?\.focus\?\.\(\)/);
+  assert.match(source, /areaRef\.current\?\.focus\?\.\(\{ preventScroll: true \}\)/);
   assert.match(source, /toast\(t\("noteClearFailed"\)\)/);
 });
 
 test("clear confirmation styling is theme-aware and uses the error color", () => {
   assert.match(source, /\.hud-note-clear-confirm\{border-color:var\(--dsw-alias-state-error-primary\);color:var\(--dsw-alias-state-error-primary\)\}/);
+  assert.match(source, /\.hud-note-clear-confirm:hover:not\(:disabled\)\{background:color-mix\(in srgb,var\(--dsw-alias-state-error-primary\) 10%,var\(--hud-surface-bg\)\)\}/);
   // v0.19.0：按钮区固定两行，且容器铺满便笺内容宽度（不再收缩到内容宽、右对齐）
   assert.match(source, /\.hud-note-buttons\{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap;min-width:0;flex:1 1 100%\}/);
   assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-note-clear\{order:-1;flex:1 0 100%;justify-content:center\}/);
