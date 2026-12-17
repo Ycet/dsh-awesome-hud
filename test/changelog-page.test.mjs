@@ -297,15 +297,10 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
     ['changelog0218GroupSession', 'changelog0218GroupCompact'],
     'v0.21.8 的两个分组',
   );
-  // v0.21.7：上下文明细口径修复 + Git 信任围栏与加载错误终态（issue #3）。
-  assert.deepEqual(
-    groupTitles('v0.21.7'),
-    ['changelog0217GroupContext', 'changelog0217GroupGit', 'changelog0217GroupPin'],
-    'v0.21.7 的三个分组',
-  );
-  // v0.25.4 新增条目后，v0.21.6 被 20 条窗口淘汰；v0.21.7 成为当前最旧条目。
+  // 加入 v0.25.5 后，v0.21.8 是 20 条窗口的最旧版本。
+  assert.equal(entries.some((entry) => entry.version === 'v0.21.7'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries[entries.length - 1].version, 'v0.21.7', '当前最旧条目为 v0.21.7');
+  assert.equal(entries[entries.length - 1].version, 'v0.21.8', '当前最旧条目为 v0.21.8');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。

@@ -34,7 +34,7 @@ test("commit 弹窗：无暂存变更时两个按钮置灰，并显示空态提�
   // AI generate
   assert.match(modal, /disabled: aiBusy \|\| stagedCount === 0,/);
   // commit
-  assert.match(modal, /disabled: commitMessage\.trim\(\) === "" \|\| aiBusy \|\| stagedCount === 0,/);
+  assert.match(modal, /disabled: commitMessage\.trim\(\) === "" \|\| aiBusy \|\| writing !== null \|\| stagedCount === 0,/);
   // 空态提示替换统计行
   assert.match(modal, /stagedCount === 0\s*\n\s*\? t\("gitCommitEmptyStaged"\)\s*\n\s*: interpolate\(t\("gitCommitSummary"\), \{ count: stagedCount \}\)\),/);
   // 提示词区域仍在统计行之上，保持可查看/可修改
@@ -50,7 +50,7 @@ test("动作函数自带兜底：无暂存变更时不提交、不调用模型",
   assert.match(doAi, /if \(stagedCount === 0\) \{ toast\(t\("gitCommitEmptyStaged"\)\); return; \}/);
   // 兜底必须发生在真正调用 host 之前
   assert.ok(doAi.indexOf("stagedCount === 0") < doAi.indexOf('call("git/commit-ai"'), "无暂存时不得发起生成");
-  assert.ok(doCommit.indexOf("stagedCount === 0") < doCommit.indexOf('call("git/commit"'), "无暂存时不得提交");
+  assert.ok(doCommit.indexOf("stagedCount === 0") < doCommit.indexOf('runWrite("git/commit"'), "无暂存时不得提交");
 });
 
 test("中英文案：空态提示键成对存在且措辞明确", () => {
@@ -63,5 +63,5 @@ test("中英文案：空态提示键成对存在且措辞明确", () => {
 
 test("宿主侧同样拒绝空提交（回归保护）", () => {
   const host = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
-  assert.match(host, /if \(before\.counts\.staged === 0\) throw Object\.assign\(new Error\("暂存区没有可提交的变更"\), \{ status: 400 \}\);/);
+  assert.match(host, /if \(!before\.files\.some\(\(file\) => file\.staged === true\)\) throw Object\.assign\(new Error\("暂存区没有可提交的变更"\), \{ status: 400 \}\);/);
 });

@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.25.4)](#️-upgrade-notes-v011x--v0254)
+- [⬆️ Upgrade Notes (v0.11.x → v0.25.5)](#️-upgrade-notes-v011x--v0255)
 - [📄 License](#-license)
 
 ---
@@ -270,7 +270,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.25.4
+dsh plugin --profile web add dsh-awesome-hud@0.25.5
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -282,7 +282,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.4
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.4"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.5"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -300,7 +300,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.4/dsh-awesome-hud-0.25.4.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.5/dsh-awesome-hud-0.25.5.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -313,7 +313,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.4
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.5
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -395,10 +395,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.25.4)
+## ⬆️ Upgrade Notes (v0.11.x → v0.25.5)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.25.5 improves Git response times.** After initializing a repository, ignoring a path, staging, unstaging, discarding, or committing changes, HUD reports the result and refreshes the changes list and line counts in the background. This reduces delays from starting Git processes through DSH on Windows and also applies to other platforms.
 
 **v0.25.4: the Outputs module now covers current DSH tool calls and delivery records.** (1) The Outputs module now reads writes, edits, patches and deliveries from nested calls inside PTC programs, so files created by `write` / `edit` / `apply_patch` / `present` inside `run_code` are no longer missed. (2) The module now recognizes the `apply_patch` tool: added, updated and moved target files enter the list while deleted targets do not, and both native tool calls and PTC dispatches are covered. (3) Presented files now come from official `deliverables/presented` events, covering deliveries from both native and PTC nested calls, while older logs that only carry `tool/call` still use the original fallback; gpt_imagegen results delivered through PTC dispatches now also yield their image paths. Baseline: 1213 tests / 1210 passed / 0 failed / 3 skipped.
 

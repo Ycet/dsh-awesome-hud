@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.25.4）](#️-升级说明v011x--v0254)
+- [⬆️ 升级说明（v0.11.x → v0.25.5）](#️-升级说明v011x--v0255)
 - [📄 许可证](#-许可证)
 
 ---
@@ -270,7 +270,7 @@ hud设置页面：
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.25.4
+dsh plugin --profile web add dsh-awesome-hud@0.25.5
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -282,7 +282,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.4
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.4"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.5"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -300,7 +300,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.4/dsh-awesome-hud-0.25.4.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.5/dsh-awesome-hud-0.25.5.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -313,7 +313,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.4
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.5
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -395,10 +395,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.25.4）
+## ⬆️ 升级说明（v0.11.x → v0.25.5）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.25.5 优化 Git 操作响应。** 初始化、忽略文件、暂存、取消暂存、撤销和提交完成后，HUD 先确认操作结果，再刷新变更列表及增删行数。此次修复减少了 Windows 上 DSH 启动 Git 进程带来的等待，也适用于其他平台。
 
 **v0.25.4：产物模块补齐 DSH 新版工具调用与交付记录**：① 产物模块现在读取 PTC 程序内嵌套调用的写入、编辑、补丁与交付记录，`run_code` 中通过 `write` / `edit` / `apply_patch` / `present` 产生的文件不再漏收。② 新增识别 `apply_patch` 工具，补丁中新增、更新与移动的目标文件会进入产物列表，删除的目标不计入，并兼容原生工具调用与 PTC 派发两种记录。③ `present` 交付文件改用官方 `deliverables/presented` 事件，覆盖原生与 PTC 嵌套调用的交付声明，旧版仅记录 `tool/call` 的会话仍按原逻辑兜底；gpt_imagegen 在 PTC 派发里的完成结果同样解析图片路径。基线：1213 tests / 1210 pass / 0 fail / 3 skipped。
 

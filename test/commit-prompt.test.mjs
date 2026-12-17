@@ -100,7 +100,7 @@ test("默认提示词：只依据提示词与暂存区变更，不再引用会�
   assert.doesNotMatch(DEFAULT_COMMIT_PROMPT, /conversation context/i);
   // 宿主生成函数内不得再出现会话读取（函数体按起止注释切出来单独断言）。
   const start = HOST_SOURCE.indexOf("export async function generateCommitMessage");
-  const end = HOST_SOURCE.indexOf("/** git 写操作通用流程", start);
+  const end = HOST_SOURCE.indexOf("/** 读取客户端上报的工作区路径提示", start);
   assert.ok(start > 0 && end > start, "生成函数体定位失败");
   const body = HOST_SOURCE.slice(start, end);
   assert.doesNotMatch(body, /sessions/, "生成过程不得读取会话服务");

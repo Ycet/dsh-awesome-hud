@@ -26,9 +26,9 @@ function createFakeSubprocess(root, options = {}) {
   const calls = [];
   let isRepo = initialRepo;
   const respond = (line) => {
-    if (line === "git rev-parse --is-inside-work-tree --git-dir") {
+    if (line === "git rev-parse --show-prefix --show-toplevel") {
       return isRepo
-        ? { exitCode: 0, stdout: "true\n.git\n", stderr: "" }
+        ? { exitCode: 0, stdout: `\n${root}\n`, stderr: "" }
         : { exitCode: 128, stdout: "", stderr: "fatal: not a git repository\n" };
     }
     if (line === "git init") {
@@ -39,8 +39,8 @@ function createFakeSubprocess(root, options = {}) {
     if (line === "git rev-parse --show-toplevel") {
       return isRepo ? { exitCode: 0, stdout: `${root}\n`, stderr: "" } : { exitCode: 128, stdout: "", stderr: "fatal\n" };
     }
-    if (line === "git symbolic-ref --short -q HEAD") {
-      return isRepo ? { exitCode: 0, stdout: "master\n", stderr: "" } : { exitCode: 1, stdout: "", stderr: "" };
+    if (line.includes("status --porcelain=v2 --branch")) {
+      return isRepo ? { exitCode: 0, stdout: "# branch.oid (initial)\0# branch.head master\0", stderr: "" } : { exitCode: 1, stdout: "", stderr: "" };
     }
     return { exitCode: 0, stdout: "", stderr: "" };
   };

@@ -3,7 +3,7 @@
 //  2) 该版本已发布到 npm → 日期永久冻结，脚本不改写；
 //  3) 尚未发布 → 日期必须等于该版本最后一次修改的日期（有未提交改动取写入时间，干净时取最后一次提交日期）；
 //  4) 无法确认发布状态（离线 / 超时）→ 跳过，不误改历史；
-//  5) 已发布版本的历史日期（v0.21.7 = 2026-11-23）不能被再次刷新；
+//  5) 已发布版本的历史日期（v0.25.4 = 2026-12-17）不能被再次刷新；
 //  6) npm test 前置与 changelog:date 脚本接线齐全。
 // 新规则的用例全部注入假实现，不联网。
 import assert from "node:assert/strict";
@@ -97,11 +97,11 @@ test("无法确认发布状态：跳过不改，绝不刷新历史日期", async
 	assert.equal(readFileSync(join(dir, CHANGELOG_FILE), "utf8"), before);
 });
 
-test("已发布版本的历史日期保持原值（v0.21.7 = 2026-11-23）", () => {
+test("已发布版本的历史日期保持原值（v0.25.4 = 2026-12-17）", () => {
 	const text = readFileSync(resolve(root, CHANGELOG_FILE), "utf8");
 	const dates = new Map();
 	for (const match of text.matchAll(/version: "(v\d+\.\d+\.\d+)", date: "(\d{4}-\d{2}-\d{2})"/gu)) dates.set(match[1], match[2]);
-	assert.equal(dates.get("v0.21.7"), "2026-11-23", "v0.21.7 已于 2026-11-23 发布，日期不得再被刷新");
+	assert.equal(dates.get("v0.25.4"), "2026-12-17", "v0.25.4 已于 2026-12-17 发布，日期不得再被刷新");
 });
 
 test("packument 结果解读：已发布 / 明确未发布 / 无法确认", () => {

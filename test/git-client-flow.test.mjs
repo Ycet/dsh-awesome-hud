@@ -64,7 +64,7 @@ test('切换分支：发送 git/checkout 并带上目标分支，成功后刷新
 
   await switchBranch('dev');
   const checkout = calls.find((call) => call.method === 'git/checkout');
-  assert.deepEqual(plain(checkout.payload), { sessionId: 'session', branch: 'dev' });
+  assert.deepEqual(plain(checkout.payload), { sessionId: 'session', deferSnapshot: true, branch: 'dev' });
   assert.equal(calls.some((call) => call.method === '__onGit'), true, '成功后必须把新快照交给父组件刷新界面');
   assert.deepEqual(plain(toasts), [{ text: '已切换到分支「dev」', kind: 'success' }]);
   assert.equal(calls.some((call) => call.method === '__close'), true, '完成后关闭菜单');
@@ -122,7 +122,7 @@ test('初始化仓库：发送 git/init 并刷新快照，失败时提示原因�
   const ok = createStub({ response: { isRepo: true, branch: 'main' }, globals: { setInitBusy: (value) => ok.calls.push({ method: '__busy', payload: value }) } });
   const initRepo = loadHandler(ok.context, 'initRepo', 'let initBusy = false;');
   await initRepo({ stopPropagation() {} });
-  assert.deepEqual(plain(ok.calls.find((call) => call.method === 'git/init').payload), { sessionId: 'session' });
+  assert.deepEqual(plain(ok.calls.find((call) => call.method === 'git/init').payload), { sessionId: 'session', deferSnapshot: true });
   assert.equal(ok.calls.some((call) => call.method === '__onGit'), true);
   assert.deepEqual(plain(ok.toasts), [{ text: '已初始化 git 仓库', kind: 'success' }]);
 

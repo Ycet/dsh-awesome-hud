@@ -93,10 +93,11 @@ test("宿主 git 快照为现有变更文件带 mtime，删除文件为 0，轻�
 			const command = argv.slice(1).join(" ");
 			let stdout = "";
 			let exitCode = 0;
-			if (command === "rev-parse --is-inside-work-tree --git-dir") stdout = "true\n.git\n";
-			else if (command === "symbolic-ref --short -q HEAD") stdout = "main\n";
-			else if (command === "rev-parse --show-prefix --show-toplevel") stdout = `\n${root}\n`;
-			else if (command === "status --porcelain=v1 -z -uall") stdout = " M existing.txt\0 D deleted.txt\0?? added.txt\0";
+			if (command === "rev-parse --show-prefix --show-toplevel") stdout = `\n${root}\n`;
+			else if (command.includes("status --porcelain=v2 --branch")) {
+				const metadata = "N... 100644 100644 100644 abc abc";
+				stdout = `# branch.oid abc\0# branch.head main\x001 .M ${metadata} existing.txt\x001 .D ${metadata} deleted.txt\0? added.txt\0`;
+			}
 			else if (command.startsWith("diff ")) stdout = "";
 			else exitCode = 1;
 			return {

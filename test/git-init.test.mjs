@@ -14,9 +14,9 @@ function createFakeSubprocess(options = {}) {
   const calls = [];
   let isRepo = initialRepo;
   const respond = (line) => {
-    if (line === "git rev-parse --is-inside-work-tree --git-dir") {
+    if (line === "git rev-parse --show-prefix --show-toplevel") {
       return isRepo
-        ? { exitCode: 0, stdout: "true\n.git\n", stderr: "" }
+        ? { exitCode: 0, stdout: "\n/workspace\n", stderr: "" }
         : { exitCode: 128, stdout: "", stderr: "fatal: not a git repository (or any of the parent directories): .git\n" };
     }
     if (line === "git init") {
@@ -24,8 +24,8 @@ function createFakeSubprocess(options = {}) {
       isRepo = true;
       return { exitCode: 0, stdout: "Initialized empty Git repository in /workspace/.git/\n", stderr: "" };
     }
-    if (line === "git symbolic-ref --short -q HEAD") {
-      return isRepo ? { exitCode: 0, stdout: "master\n", stderr: "" } : { exitCode: 1, stdout: "", stderr: "" };
+    if (line.includes("status --porcelain=v2 --branch")) {
+      return isRepo ? { exitCode: 0, stdout: "# branch.oid (initial)\0# branch.head master\0", stderr: "" } : { exitCode: 1, stdout: "", stderr: "" };
     }
     return { exitCode: 0, stdout: "", stderr: "" };
   };
@@ -85,7 +85,7 @@ test("非仓库工作区：执行 git init 并回传仓库快照", async () => {
 
   // 命令顺序：先探测（非仓库）→ git init → 再采快照；且只 init 一次
   const lines = fake.calls.map((argv) => argv.join(" "));
-  const probe = "git rev-parse --is-inside-work-tree --git-dir";
+  const probe = "git rev-parse --show-prefix --show-toplevel";
   assert.equal(lines.filter((line) => line === "git init").length, 1);
   assert.ok(lines.indexOf("git init") > lines.indexOf(probe), "init 必须在校验非仓库之后");
   assert.ok(lines.lastIndexOf(probe) > lines.indexOf("git init"), "init 之后必须重新采集快照");
@@ -259,7 +259,7 @@ test("端到端：非仓库快照渲染「初始化仓库」，init 后的快照
 test("初始化仓库的调用、提示与中英文案齐备", () => {
   assert.match(source, /const initRepo = async \(event\) => \{/);
   assert.match(source, /event\?\.stopPropagation\?\.\(\); \/\/ 避免触发模块折叠/);
-  assert.match(source, /const snapshot = await call\("git\/init", \{ sessionId: props\.sessionId, cwd: props\.cwd \}\);/);
+  assert.match(source, /const snapshot = await call\("git\/init", \{ sessionId: props\.sessionId, cwd: props\.cwd, deferSnapshot: true \}\);/);
   // v0.21.2：成功提示按宿主回报的 .gitignore 结果分流（新建 / 补全 / 未改动 / 写盘失败）。
   assert.match(source, /toast\(t\(mode === "created" \? "gitInitIgnoreCreated" : mode === "merged" \? "gitInitIgnoreMerged" : "gitInitDone"\), "success"\);/);
   assert.match(source, /if \(mode === "failed"\) toast\(interpolate\(t\("gitIgnoreFailed"\), \{ detail: ignore\?\.error \?\? "" \}\), "error"\);/);

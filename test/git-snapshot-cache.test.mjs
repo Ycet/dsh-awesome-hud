@@ -4,6 +4,7 @@
 //  3) 超过容量按 LRU 淘汰，并同步清理代次记录
 //  4) 写操作触发的 fresh 采集先返回后，迟到的旧在途结果不得覆盖新快照（v0.22.0 起“写后不刷新”的宿主侧根因）
 import assert from "node:assert/strict";
+import { isAbsolute, relative, sep } from "node:path";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
@@ -23,17 +24,19 @@ function collector() {
 function loadCache({ clock = { now: 1000 } } = {}) {
   const stub = collector();
   const sandbox = {
+    isAbsolute, relative, sep,
     collectGitSnapshot: stub.collect,
     GIT_SNAPSHOT_TTL_MS: 1500,
     GIT_SNAPSHOT_CACHE_SIZE: 16,
     Date: { now: () => clock.now },
   };
   const context = vm.createContext(sandbox);
-  const read = vm.runInContext(`${fnText}\nreadGitSnapshotCached;`, context);
+  const invalidateText = extractFunctionFrom(hostSource, "invalidateGitSnapshots");
+  const { read, invalidate } = vm.runInContext(`${fnText}\n${invalidateText}\n({ read: readGitSnapshotCached, invalidate: invalidateGitSnapshots });`, context);
   return {
     calls: stub.calls,
     clock,
-    read,
+    read, invalidate,
     cache: { snapshots: new Map(), inflight: new Map(), tokens: new Map() },
   };
 }
@@ -75,6 +78,7 @@ test("LRU：超过容量淘汰最久未用的 cwd，并清理其代次记录", a
   const cache = { snapshots: new Map(), inflight: new Map(), tokens: new Map() };
   const stub = collector();
   const sandbox = {
+    isAbsolute, relative, sep,
     collectGitSnapshot: stub.collect,
     GIT_SNAPSHOT_TTL_MS: 1500,
     GIT_SNAPSHOT_CACHE_SIZE: 2,
@@ -98,9 +102,10 @@ test("LRU：超过容量淘汰最久未用的 cwd，并清理其代次记录", a
 });
 
 test("代次守卫：迟到的旧在途结果不得覆盖写操作后的新快照", async () => {
-  const { calls, read, cache } = loadCache();
+  const { calls, read, cache, invalidate } = loadCache();
   const slow = read(cache, {}, "/repo");            // 代次 1：写操作前发出的轮询
-  const fresh = read(cache, {}, "/repo", true);     // 代次 2：写操作后的强制重建
+  invalidate(cache, "/repo");
+  const fresh = read(cache, {}, "/repo");     // 代次 2：写操作后的强制重建
   assert.equal(calls.length, 2, "fresh 必须绕过旧的在途请求");
 
   // fresh 先返回（写后的状态），随后旧请求才返回（写前的状态）

@@ -28,10 +28,10 @@ function countingSubprocess() {
 }
 
 /**
- * 一次快照所需的 git 子进程数（固定并发）：仓库判定、当前分支、前缀/根、status、
- * 两条 numstat。未跟踪文件不再逐个跑 git，所以文件再多这个数字也不变。
+ * 一次快照需要仓库根/前缀、带分支的 status、两条 numstat。
+ * 未跟踪文件不再逐个跑 git，所以文件再多这个数字也不变。
  */
-const SNAPSHOT_SPAWNS = 6;
+const SNAPSHOT_SPAWNS = 4;
 
 test('未跟踪文件行数由 Node 统计：不额外 spawn git 子进程', { timeout: 30000 }, async () => {
   const root = await createRepo('hud-perf-count-');

@@ -5,7 +5,7 @@
 //  4) 端到端：会话切换后 GitModule 的 onGit 仍然写当前会话的快照，界面能立即读到
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clientSource, hudClient, moduleOf } from "./helpers/client-harness.mjs";
+import { clientSource, hudClient, moduleOf, settled } from "./helpers/client-harness.mjs";
 
 /** 用 ok() 代替 assert.match，失败时不把 760KB 的 bundle 整体打进报错。 */
 function expectMatch(pattern, message) {
@@ -15,7 +15,7 @@ function expectMatch(pattern, message) {
 test("回调依赖：gitOnSnapshot / gitFoldChange 显式依赖 setter，避免捕获首帧闭包", () => {
   // 旧实现 deps 为 []：setGit 按 gitKey 闭包、setFoldValue 按 sessionId 闭包，
   // 切会话后写进旧键/旧会话，界面不刷新、折叠无效。
-  expectMatch(/const gitOnSnapshot = react\.useCallback\(\(snapshot\) => \{[\s\S]{0,800}?\}, \[setGit\]\);/, "gitOnSnapshot 必须以 [setGit] 为依赖");
+  expectMatch(/const gitOnSnapshot = react\.useCallback\(\(result\) => \{[\s\S]{0,1600}?\}, \[gitScope, setGit, setGitError, t\]\);/, "gitOnSnapshot 必须跟随当前工作区以及快照 setter");
   expectMatch(/const gitFoldChange = react\.useCallback\(\(value\) => setFoldValue\("git", value\), \[setFoldValue\]\);/, "gitFoldChange 必须以 [setFoldValue] 为依赖");
   assert.equal(/const gitOnSnapshot = react\.useCallback\([\s\S]{0,800}?\}, \[\]\);/.test(clientSource), false, "gitOnSnapshot 不得再保留空依赖");
   assert.equal(/const gitFoldChange = react\.useCallback\(\(value\) => setFoldValue\("git", value\), \[\]\);/.test(clientSource), false, "gitFoldChange 不得再保留空依赖");
@@ -50,4 +50,35 @@ test("端到端：会话切换后 onGit 仍写当前会话快照，面板立即�
   after.props.onGit({ isRepo: true, branch: "beta-dev", files: [] });
   assert.equal(moduleOf(client.panel(), "GitModule").props.git.branch, "beta-dev",
     "切会话后 onGit 写旧键会让面板一直停在 null（旧实现的「写后不刷新」）");
+});
+
+test("写请求确认后保留现有列表，较早的后台刷新无法覆盖后一次状态", async () => {
+  const pending = [];
+  const client = hudClient({
+    state: { byId: { alpha: { id: "alpha", cwd: "/repo-alpha" } } },
+    current: "alpha",
+    respond: ({ url }) => url.endsWith("/git")
+      ? new Promise((resolve, reject) => pending.push({ resolve, reject }))
+      : { ok: true },
+  });
+  const gitModule = () => moduleOf(client.panel(), "GitModule");
+  gitModule().props.onGit({ isRepo: true, branch: "main", files: [] });
+  const { onGit } = gitModule().props;
+  onGit({ refreshRequired: true });
+  onGit({ refreshRequired: true });
+  assert.equal(pending.length, 2);
+  assert.equal(gitModule().props.git.branch, "main", "刷新完成前保留完整快照");
+
+  pending[1].resolve({ ok: true, isRepo: true, branch: "latest", files: [] });
+  await settled();
+  assert.equal(gitModule().props.git.branch, "latest");
+  pending[0].resolve({ ok: true, isRepo: true, branch: "outdated", files: [] });
+  await settled();
+  assert.equal(gitModule().props.git.branch, "latest");
+
+  onGit({ refreshRequired: true });
+  pending[2].reject(new Error("status timed out"));
+  await settled();
+  assert.equal(gitModule().props.git.branch, "latest", "列表读失败时保留写入结果及上一份快照");
+  assert.match(client.dictionaries[0].zh.gitWriteRefreshFailed, /Git 操作已完成/);
 });
