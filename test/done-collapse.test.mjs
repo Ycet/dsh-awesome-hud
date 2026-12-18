@@ -99,12 +99,12 @@ function loadTasksModule(controls) {
     },
     ModuleHead: (props) => ({ type: "ModuleHead", props, children: [] }),
     Icon: (props) => ({ type: "Icon", props, children: [] }),
-    TaskProgressIcon: () => ({ type: "TaskProgressIcon", props: {}, children: [] }),
+    officialControl: (name) => name === "StateDot" ? "StateDot" : null,
     t: (key) => zh[key] ?? key,
     interpolate: (template, values) => template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ""),
   });
   vm.runInContext(
-    `${extractFunction("splitCompleted")}\n${extractFunction("listMoreButton")}\n${extractFunction("TasksModule")}\nthis.TasksModule = TasksModule;`,
+    `${extractFunction("splitCompleted")}\n${extractFunction("listMoreButton")}\n${extractFunction("taskStatusIcon")}\n${extractFunction("TasksModule")}\nthis.TasksModule = TasksModule;`,
     context,
   );
   return context.TasksModule;
@@ -159,6 +159,10 @@ test("任务模块：已完成任务移到最下方并默认折叠，展开后�
   const OpenTasks = loadTasksModule(openControls);
   const expanded = OpenTasks({ todos, fold: false, onOpen: () => {}, onFoldChange: () => {} });
   assert.deepEqual(rowsOf(expanded).map((node) => textOf(node.children[1])), ["pending-1", "doing", "pending-2", "done-1", "done-2"]);
+  const markers = rowsOf(expanded).map((node) => node.children[0]);
+  assert.ok(markers.every((marker) => marker.children[0].type === "StateDot"));
+  assert.deepEqual(markers.map((marker) => marker.children[0].props.state), ["idle", "ongoing", "idle", "done", "done"]);
+  assert.deepEqual(markers.map((marker) => marker.props["aria-label"]), ["待完成", "执行中", "待完成", "已完成", "已完成"]);
   const collapse = moreOf(expanded)[0];
   assert.match(textOf(collapse), /^收起$/);
   collapse.props.onClick();

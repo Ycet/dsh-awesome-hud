@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.25.7)](#️-upgrade-notes-v011x--v0257)
+- [⬆️ Upgrade Notes (v0.11.x → v0.25.8)](#️-upgrade-notes-v011x--v0258)
 - [📄 License](#-license)
 
 ---
@@ -89,7 +89,7 @@ With “Always show usage breakdown” on in HUD settings → Context (off by de
 A folded context module always keeps the usage bar and its folded tooltip while hiding the compress and handoff buttons, so the fill stays visible. The settings page no longer offers a switch to turn this off, and any old saved off value is ignored.
 
 - **Compact**: available while the session is idle, greyed while a task runs; a click runs the upstream `/compact`. When billion-context is installed and enabled, it owns compaction and the upstream command is disabled, so the button instead shows a notice that billion-context has taken over the official compact command and manual compaction is unavailable, without attempting anything;
-- **Handoff**: the menu to the right of “Compact” starts a subagent that writes a handoff document into `docs/handoff/` of the workspace; progress shows in the Subagent tasks module.
+- **Handoff** Choose Handoff from the menu to the right of Compact. A subagent named `handoff-docs-create-n` writes the document to the workspace’s `docs/handoff/` directory. Follow its progress in Subagent tasks.
 
 ![Context module](docs/module-context.png)
 
@@ -132,6 +132,8 @@ Context menu:
 
 The title shows the current branch and the current changed file count. The count pill is green when the changes area is empty and yellow while any file remains unstaged, including a file that also has staged changes; it is hidden without changes, and write operations still replace it with the working hint. Files come in a staged group and an unstaged group with counts, in list or file-tree view: the state letter, the file name, the grey relative directory and the `+added / -removed` counts in a fixed right column, so a long name or directory is shortened and the counts never overflow the panel.
 
+- **Local Changes** Open the native changes view from below the Git action buttons.
+- **Inline file lists** Install and enable Change Requests and Worktrees to see **Show changed files directly in the Git module** in Git settings. The switch defaults to on. Disabling the official plugin hides the switch and restores the file lists.
 - **Branch button**: switch to an existing branch or create a new one; a hover on another branch shows a delete button that asks for a second confirm (the current branch has none, and Git refuses an unmerged branch);
 - **Init repository**: outside a repository the button reads this; a click makes the repository and writes a `.gitignore`;
 - **Hover actions**: the leftmost `@` quotes the file or folder into the chat input; staged files can then leave the index, and unstaged files can be reverted or staged (a folder row applies this to its whole subtree);
@@ -164,19 +166,19 @@ The “git graph” button opens the commit list, loaded page by page (80 commit
 
 ### Tasks module
 
-Shows the task list and states: a running task has a rotating icon, completed tasks stay at the bottom and open on click. The bottom line gives the done, running and pending counts, and the list refreshes as the tasks change. The module stays hidden without tasks. It also hides when the turn ends normally and every task is complete. The module stays visible while tasks are pending or in progress, or when a turn is interrupted.
+The list uses native DSH icons for pending, in-progress, and completed tasks. Completed tasks stay at the bottom and can be expanded. The bottom line gives the done, running and pending counts, and the list refreshes as the tasks change. The module stays hidden without tasks. It also hides when the turn ends normally and every task is complete. The module stays visible while tasks are pending or in progress, or when a turn is interrupted.
 
 ![Tasks module](docs/module-tasks.png)
 
 ### Subagent tasks module
 
-Shows every subagent of the current session, indented by level: a running one is yellow and a finished one is green, and three show first when there are more. A click opens that subagent session in the right sidebar while the main session stays open. The module stays hidden without subagents.
+Subagents appear newest first and indent by level. The first three are visible by default. A spinner marks running tasks, a red circled cross marks failures, and a green circled check marks completions. Hover for 200 ms to see the native details card, or click to open the subagent in the right sidebar.
 
 ![Subagent tasks module](docs/module-subagents.png)
 
 ### Plan list module
 
-Shows the plans from plan mode: yellow for pending approval, green for executed and grey with a strikethrough for discarded, with the counts of the three states below and three rows first when there are more. A click on any row shows the full plan, rendered as Markdown. A hover shows the row actions: `@` appends the full plan as a quote block to the current input (the chip reads “Plan: title”). After 0.2 seconds, the row shows its name, creation time and state chip in three lines outside the panel.
+A spinner marks plans pending approval, a green circled check marks executed plans, and a grey circle with a slash marks discarded plans. Three rows appear by default, with counts below. Click a row to view the full Markdown plan. Hover to quote it into the composer with `@`, or wait 200 ms to see its name, creation time, and state.
 
 ![Plan list module](docs/module-plan-list.png)
 
@@ -193,6 +195,7 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 - **New note**: “Add note” starts an empty note in the editor; “Create from chat” starts a note from the input text and images;
 - **Composer shortcut**: the new-session and session composers show a note icon left of the model selector. Hover for 200ms to see “Create note from chat.” When the input contains text or images, clicking the button opens the HUD note editor and keeps the input intact. If the Notes module is hidden, the HUD prompts you to enable it. The button is visible by default and can be hidden under HUD Settings → Notes.
 - **Image numbers and quotes**: in both inline and dialog editors, each image shows its current order number at the top left. Hovering hides the number and reveals Quote below delete on the right. A click inserts orange 图n text at the caret or over the selection; reordering or removing images updates every reference number, and a removed image leaves plain text;
+- **Copy images** Hover over a thumbnail and click the copy icon below Quote. In the full-size preview, click **Copy image** at the right end of the toolbar.
 - **Delete**: the button turns into cancel and confirm, and a confirm deletes; clicking cancel releases focus from the action area so the hover bar does not stay visible after the pointer leaves; “Delete all” asks for a confirmation too;
 - **Editor**: opens inside the module by default and the back button returns to the list; the `‹` `›` buttons right of the title cycle through the previous and the next note in list order; the title can change (an empty title is numbered), images paste in and reorder by drag (same 8px horizontal threshold and center-crossing rule), and the bottom handle sets the height shared by all notes;
 - **With the chat**: “Import” clears the note first and writes the input content; “Send to chat” clears the input first and writes the note, adding images in note order, which differs from the append-only `@` button; Choose **Clear images**, **Clear text**, or **Clear all**, then select the red confirmation button. Use **Undo** or press `Cmd+Z` / `Ctrl+Z` in the editor to restore cleared content or a deleted image and its references.
@@ -270,7 +273,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.25.7
+dsh plugin --profile web add dsh-awesome-hud@0.25.8
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -282,7 +285,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.7
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.7"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.8"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -300,7 +303,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.7/dsh-awesome-hud-0.25.7.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.8/dsh-awesome-hud-0.25.8.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -313,7 +316,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.7
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.8
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -395,10 +398,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.25.7)
+## ⬆️ Upgrade Notes (v0.11.x → v0.25.8)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.25.8** Open the native Local Changes view from Git, and optionally hide the inline file lists. Subagents appear newest first and show the native details card on hover. Task and plan rows use status icons, and Notes can copy images from thumbnails or the full-size preview.
 
 **v0.25.7** opens the DSH update dialog from the HUD Plugins module. Confirm the update and follow its progress on the current page.
 

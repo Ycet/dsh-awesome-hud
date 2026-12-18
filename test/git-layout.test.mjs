@@ -4,7 +4,76 @@
 //  3) 标题栏的初始化仓库按钮与动作区互不影响
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clientSource as source } from "./helpers/client-harness.mjs";
+import vm from "node:vm";
+import { clientSource as source, extractFunction, hudClient, moduleOf, nodes } from "./helpers/client-harness.mjs";
+
+test("本地变更：动作区之后复用环境模块的会话组件、样式和操作", () => {
+  const resolveRow = vm.runInNewContext([
+    extractFunction("officialSessionRowScope"), extractFunction("readOfficialLocalChanges"),
+    "readOfficialLocalChanges;",
+  ].join("\n"));
+  const panel = { getSnapshot: () => ({ count: 2 }), subscribe: () => () => {} };
+  const LocalChangesRow = () => null;
+  const viewLocalChanges = () => {};
+  const createChangeRequest = () => {};
+  const refreshIfStale = () => {};
+  const entries = [
+    {
+      options: { id: "forge.local" },
+      component: LocalChangesRow,
+      locale: "forge",
+      inject: (id) => {
+        assert.equal(id, "s1");
+        return { hooks: { panel }, viewLocalChanges, createChangeRequest };
+      },
+    },
+    { options: { id: "forge.checkout" }, inject: (id) => {
+      assert.equal(id, "s1");
+      return { refreshIfStale };
+    } },
+  ];
+  const translate = (key) => key;
+  const locale = { bind: (ns) => {
+    assert.equal(ns, "forge");
+    return translate;
+  } };
+  const doc = { styleSheets: [
+    { get cssRules() { throw new Error("Cross-origin stylesheet"); } },
+    { cssRules: [{ selectorText: "._host_panel :where([data-session-panel-row]), ._host_fold" }] },
+  ] };
+  const row = resolveRow(entries, "s1", locale, doc);
+  assert.equal(row.Component, LocalChangesRow);
+  assert.equal(row.styleScope, "_host_panel");
+  assert.equal(row.panel, panel);
+  assert.equal(row.viewLocalChanges, viewLocalChanges);
+  assert.equal(row.createChangeRequest, createChangeRequest);
+  assert.equal(row.refresh, refreshIfStale);
+  assert.equal(row.t, translate);
+  assert.equal(resolveRow([], "s1", locale, doc), null);
+  const git = extractFunction("GitModule");
+  const actionsAt = git.indexOf('className: "hud-git-actions"');
+  assert.ok(actionsAt >= 0 && git.indexOf("react.createElement(OfficialLocalChanges") > actionsAt);
+});
+
+test("关闭内嵌变更文件时隐藏两组文件，保留本地变更入口和 Git 操作", () => {
+  const current = "fixture";
+  const client = hudClient({ current, state: { current, byId: { [current]: { cwd: "/repo" } } } });
+  const git = moduleOf(client.panel(), "GitModule");
+  const snapshot = {
+    isRepo: true,
+    branch: "main",
+    files: [{ path: "lib/example.txt", status: "M", staged: true, unstaged: true }],
+  };
+  const inPanel = (showFiles) => nodes(git.type({
+    ...git.props, fold: false, gitView: "tree", git: snapshot, localChangesSessionId: current, showFiles,
+  }));
+  assert.equal(inPanel(undefined).filter((node) => node.props?.className === "hud-git-group").length, 2);
+  const hidden = inPanel(false);
+  assert.equal(hidden.some((node) => node.props?.className === "hud-git-group"), false);
+  assert.equal(hidden.some((node) => node.props?.className === "hud-git-file-row"), false);
+  assert.ok(hidden.some((node) => node.props?.className === "hud-git-actions"));
+  assert.ok(hidden.some((node) => node.type?.name === "OfficialLocalChanges"));
+});
 
 /** 取指定选择器的 CSS 规则体（源码里样式是压缩成一行写的）。 */
 function ruleBody(selector) {

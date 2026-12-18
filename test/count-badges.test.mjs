@@ -55,6 +55,18 @@ function renderGitHead(snapshot) {
   return { head, pill };
 }
 
+test("数字标签紧跟模块名称，Git 额外按钮在折叠按钮之前", () => {
+  const { head } = renderGitHead(snapshotOf([fileOf("a", true)]));
+  const header = head.type(head.props);
+  const label = header.children.find((node) => node?.props?.className === "hud-module-label");
+  assert.equal(label.children[0].props.className, "hud-module-title");
+  assert.match(label.children[1].props.className, /hud-module-pill/);
+  assert.match(header.children[2].props.className, /hud-branch-switch/);
+  assert.equal(header.children.at(-1).props.className, "hud-module-fold");
+  assert.match(source, /\.hud-module-label\{[^}]*flex:1 1 auto/);
+  assert.match(source, /\.hud-module-head>\.hud-module-fold\{margin-inline-start:auto\}/);
+});
+
 test("便笺计数纯函数：只显示当前数量，达到/超过上限标黄，空列表不显示", () => {
   const { noteCountBadge } = loadBadgeHelpers();
   assert.equal(noteCountBadge(0, 5), null);

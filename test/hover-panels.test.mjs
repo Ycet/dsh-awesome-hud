@@ -157,6 +157,8 @@ test("计划清单悬停：0.2 秒后生成三行信息卡（名称 / 创建时�
 		t: (key) => zh[key] ?? key,
 		interpolate: (template, values) => String(template).replace(/\{(\w+)\}/gu, (_, key) => values[key] ?? ""),
 		planStatusMeta: (status) => status === "approved" ? { kind: "done", label: zh.plansApproved } : status === "discarded" ? { kind: "warn", label: zh.plansDiscarded } : { kind: "pending", label: zh.plansPending },
+		activityStatusIcon: () => null,
+		activityTrailingIcon: () => null,
 		formatPlanTime: (time) => String(time),
 		formatHoverDateTime: (time) => (time === null ? "" : "2026-12-15 16:04"),
 		hudOutsideTipStyle: () => ({ right: 290, top: 200, maxWidth: 340, maxHeight: 592 }),
@@ -186,7 +188,7 @@ test("计划清单悬停：0.2 秒后生成三行信息卡（名称 / 创建时�
 		}
 	};
 	let tree = render();
-	const item = walk(tree).find((node) => node.props?.className === "hud-plan-item");
+	const item = walk(tree).find((node) => node.props?.className === "hud-activity-item");
 	assert.ok(item);
 	item.props.onMouseEnter({ currentTarget: fakeAnchor });
 	assert.equal(walk(render()).some((node) => node.props?.className === "hud-info-tip"), false, "200ms 前不显示");
@@ -201,18 +203,18 @@ test("计划清单悬停：0.2 秒后生成三行信息卡（名称 / 创建时�
 	], "计划名称、创建时间、状态标签分三行");
 	assert.equal(walk(tip).some((node) => node.props?.className === "hud-chip" && node.props?.["data-kind"] === "pending"), true);
 	// 离开计划行先延迟收起；移入提示框取消收起，离开提示框后再次延迟收起。
-	walk(tree).find((node) => node.props?.className === "hud-plan-item").props.onMouseLeave();
+	walk(tree).find((node) => node.props?.className === "hud-activity-item").props.onMouseLeave();
 	tree = render();
 	assert.ok(walk(tree).find((node) => node.props?.className === "hud-info-tip"), "离开计划行后仍短暂展示");
 	firePending();
 	tree = render();
 	assert.equal(walk(tree).find((node) => node.props?.className === "hud-info-tip"), undefined, "离开满 200ms 后收起");
-	walk(tree).find((node) => node.props?.className === "hud-plan-item").props.onMouseEnter({ currentTarget: fakeAnchor });
+	walk(tree).find((node) => node.props?.className === "hud-activity-item").props.onMouseEnter({ currentTarget: fakeAnchor });
 	firePending();
 	tree = render();
 	let visibleTip = walk(tree).find((node) => node.props?.className === "hud-info-tip");
 	assert.ok(visibleTip);
-	walk(tree).find((node) => node.props?.className === "hud-plan-item").props.onMouseLeave();
+	walk(tree).find((node) => node.props?.className === "hud-activity-item").props.onMouseLeave();
 	tree = render();
 	visibleTip = walk(tree).find((node) => node.props?.className === "hud-info-tip");
 	visibleTip.props.onMouseEnter();

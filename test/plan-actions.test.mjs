@@ -64,7 +64,8 @@ function makeWorld(options = {}) {
     Icon: (props) => ({ type: "Icon", props, children: [] }),
     renderMarkdown: (text) => ({ type: "Markdown", props: {}, children: [String(text)] }),
     formatPlanTime: (time) => String(time),
-    planStatusMeta: () => ({ kind: "pending", label: "待审批" }),
+    ActivityStatusGlyph: () => null,
+    officialIcon: (name) => name,
     t: (key) => zh[key] ?? key,
     interpolate: (template, values) => String(template).replace(/\{(\w+)\}/gu, (_, key) => values[key] ?? ""),
     toast: (message) => calls.toast.push(message),
@@ -74,7 +75,7 @@ function makeWorld(options = {}) {
     },
   });
   vm.runInContext(
-    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("PlansModule")}\nthis.PlansModule = PlansModule;`,
+    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("planStatusMeta")}\n${extractFunction("activityStatusIcon")}\n${extractFunction("activityTrailingIcon")}\n${extractFunction("PlansModule")}\nthis.PlansModule = PlansModule;`,
     context,
   );
   // 每次「渲染」都要从第 0 个槽位重新开始，否则重复渲染会让槽位整体错位。
@@ -97,7 +98,7 @@ test("计划清单：@ 按钮把计划全文与标题交给引用助手", async 
   const world = makeWorld();
   const plans = [planItem(1), planItem(2)];
   const tree = world.render({ sessionId: "s1", plans, fold: false, onOpen: () => {}, onFoldChange: () => {} });
-  const items = byClass(tree, "hud-plan-item");
+  const items = byClass(tree, "hud-activity-item");
   assert.equal(items.length, 2, "两条计划各一行");
 
   const at = byClass(items[0], "hud-ic-btn").filter((node) => node.props?.["aria-label"] === zh.planAddToInput);
@@ -118,7 +119,7 @@ test("计划清单：@ 按钮把计划全文与标题交给引用助手", async 
 test("计划清单：每行只有 @ 按钮，不再有删除/二次确认", () => {
   const world = makeWorld();
   const tree = world.render({ sessionId: "s1", plans: [planItem(1), planItem(2)], fold: false, onOpen: () => {}, onFoldChange: () => {} });
-  for (const item of byClass(tree, "hud-plan-item")) {
+  for (const item of byClass(tree, "hud-activity-item")) {
     assert.equal(item.props["data-confirming"], undefined, "不再有确认态标记");
     const buttons = nodes(item).filter((node) => node.type === "button" && node.props?.className === "hud-ic-btn");
     assert.equal(buttons.length, 1, "悬浮操作栏只剩一个按钮");
@@ -143,22 +144,14 @@ test("Git 悬浮操作栏出现时隐藏 +- 统计（避免与按钮重叠）", 
   assert.match(source, /\.hud-git-file-row:hover \.hud-file-diff,\.hud-git-dir-row:hover \.hud-file-diff,\.hud-git-file-row:has\(:focus-visible\) \.hud-file-diff,\.hud-git-dir-row:has\(:focus-visible\) \.hud-file-diff\{visibility:hidden\}/);
 });
 
-test("计划清单状态样式：已执行与待审批同样式，只有已废弃加删除线", () => {
-  // v0.22.3：已执行（approved）不再有删除线或次要色，避免被误认为已废弃。
-  assert.match(source, /\.hud-plan-row\[data-state=discarded\] \.hud-plan-name\{color:var\(--dsw-alias-label-secondary\);text-decoration:line-through\}/);
-  assert.doesNotMatch(source, /\.hud-plan-row\[data-state=approved\] \.hud-plan-name\{color:var\(--dsw-alias-label-secondary\);text-decoration:line-through\}/);
-  // 行本身仍按状态透传 data-state，供样式与测试定位。
-  assert.match(source, /"data-state": item\.status,/);
-});
-
-test("行样式：名称与状态标签占满整行，悬浮操作栏盖住标签并隐藏它", () => {
-  // 不再为右侧按钮预留空间，名称与状态标签铺满整行（恢复原来的展示样式）。
-  assert.match(source, /\.hud-plan-item>\.hud-plan-row\{padding-right:0\}/);
-  assert.doesNotMatch(source, /\.hud-plan-item>\.hud-plan-row\{padding-right:58px\}/);
-  // 悬浮操作栏自身带渐变蒙层，避免文字从按钮底下透出。
-  assert.match(source, /\.hud-plan-actions\{[^}]*background:linear-gradient\(90deg,transparent 0,var\(--hud-surface-bg\) 16px,var\(--hud-surface-bg\) 100%\)/);
-  // v0.23.1：悬浮/键盘聚焦时操作栏必须显形（v0.23.0 误删该规则，@ 按钮因此在界面上不可见）。
-  assert.match(source, /\.hud-plan-item:hover \.hud-plan-actions,\.hud-plan-item:has\(:focus-visible\) \.hud-plan-actions\{opacity:1;visibility:visible\}/);
-
-  assert.match(source, /\.hud-plan-item:hover \.hud-chip,\.hud-plan-item:has\(:focus-visible\) \.hud-chip,/);
+test("计划清单：左侧图标区分三种状态，右侧使用官方右上箭头", () => {
+  const world = makeWorld();
+  const plans = ["pending", "approved", "discarded"].map((status, index) => ({ ...planItem(index), status }));
+  const tree = world.render({ sessionId: "s1", plans, fold: false, onFoldChange: () => {} });
+  const rows = byClass(tree, "hud-plan-row");
+  assert.deepEqual(rows.map((row) => row.props["data-state"]), ["pending", "approved", "discarded"]);
+  assert.deepEqual(rows.map((row) => row.children[0].props["data-status"]), ["running", "done", "canceled"]);
+  assert.deepEqual(rows.map((row) => row.children[0].props["aria-label"]), [zh.plansPending, zh.plansApproved, zh.plansDiscarded]);
+  assert.ok(rows.every((row) => row.children.at(-1).children[0].type === "IconRightUpOutlineRegular"));
+  assert.match(source, /\.hud-activity-item:hover \.hud-activity-actions,\.hud-activity-item:focus-within \.hud-activity-actions\{opacity:1\}/);
 });

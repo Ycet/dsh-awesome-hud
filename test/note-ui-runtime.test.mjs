@@ -29,6 +29,7 @@ function loadNoteUi(options = {}) {
     noteAddToInput: '添加至输入框',
     noteDrag: '拖动排序', noteTitlePlaceholder: '便笺标题', noteStorageUnavailable: '保存失败：无法写入本地存储',
     noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片', noteImageReference: '引用',
+    noteImageCopy: '复制图片', noteImageCopied: '已复制图片', noteImageCopyFailed: '复制图片失败',
     noteImageLimit: '便笺最多保存 {count} 张图片', noteImageStorageUnavailable: '当前环境无法持久化图片',
     noteClear: '清空', noteClearImages: '清空图片', noteClearText: '清空文字', noteClearAll: '清空全部', noteClearConfirm: '确定？', noteUndo: '撤回', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
     noteImportEmpty: '输入框里没有内容', noteSendToChat: '添加至聊天', noteConfirmOverwrite: '清空并写入',
@@ -54,6 +55,7 @@ function loadNoteUi(options = {}) {
     t: (key) => dictionary[key] ?? key,
     interpolate: (template, values) => String(template).replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? '')),
     toast: (message, kind) => toasts.push({ message, kind }),
+    copyNoteImage: options.copyNoteImage ?? (async () => true),
     Icon: 'Icon',
     // v0.22.3：模块头的折叠箭头改为官方 chevron 组件，沙箱给出同名桩。
     FoldChevron: (props) => ({ type: 'FoldChevron', props: props ?? {}, children: [] }),
@@ -502,6 +504,26 @@ const REF_IMAGES = [
   { id: 'b', url: 'blob:b', type: 'image/png', name: 'b.png', blob: {} },
   { id: 'c', url: 'blob:c', type: 'image/png', name: 'c.png', blob: {} },
 ];
+
+test('便笺缩略图在引用下方复制所选图片，内联视图和弹窗共用入口', async () => {
+  const doc = { notes: [{ id: 'n1', title: '便笺', text: '', updatedAt: 1 }], height: 180, nextNumber: 2 };
+  for (const popup of [false, true]) {
+    const selected = [];
+    const ui = loadNoteUi({ copyNoteImage: async (image) => { selected.push(image.id); return true; } });
+    const editor = ui.render({ notePopupEdit: popup }, [doc, popup ? null : { noteId: 'n1' }, popup ? 'n1' : null, REF_IMAGES]);
+    const thumb = byClass(editor, 'hud-note-thumb')[1];
+    assert.equal(thumb.children.at(-2).props.className, 'hud-note-thumb-ref');
+    const copy = thumb.children.at(-1);
+    assert.equal(copy.props.className, 'hud-note-thumb-copy');
+    assert.equal(copy.props['aria-label'], '复制图片');
+    let stopped = false;
+    copy.props.onClick({ stopPropagation() { stopped = true; } });
+    await Promise.resolve();
+    assert.equal(stopped, true);
+    assert.deepEqual(selected, ['b']);
+    assert.deepEqual(ui.toasts, [{ message: '已复制图片', kind: 'success' }]);
+  }
+});
 
 test('便笺图片引用：序号、橙色镜像与按当前光标插入；内联与弹窗渲染一致', () => {
   const note = {

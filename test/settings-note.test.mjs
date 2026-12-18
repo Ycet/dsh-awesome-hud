@@ -78,7 +78,7 @@ test("宿主设置接口：GET 返回 note，POST 合并 note 并回显", async 
     defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; const gitFilesReset = Promise.resolve(); const resetGitFilesIfForgeDisabled = async git => git; const officialForgeEnabled = async () => undefined; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   const initial = await context.handler(true, null);
   assert.deepEqual(JSON.parse(JSON.stringify(initial.note)), { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false, composerButton: true });
   const saved = await context.handler(false, { note: { maxCount: 9, popupEdit: true } });

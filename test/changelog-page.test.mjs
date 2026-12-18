@@ -279,18 +279,13 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
     ['changelog0220GroupNotes', 'changelog0220GroupPlan', 'changelog0220GroupOutputs', 'changelog0220GroupGit', 'changelog0220GroupLook', 'changelog0220GroupFix'],
     'v0.22.0 的六个分组',
   );
-  // v0.21.10：产物模块扩展名白名单调整（新增视频/压缩包/旧版 Office/txt，移除 cd 与 clark）。
-  assert.deepEqual(
-    groupTitles('v0.21.10'),
-    ['changelog0210GroupOutputs'],
-    'v0.21.10 的一个分组',
-  );
-  // v0.25.7 加入后，v0.21.9 超出 20 条展示窗口。
+  // v0.25.8 加入后，v0.21.10 超出 20 条展示窗口。
+  assert.equal(entries.some((entry) => entry.version === 'v0.21.10'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.9'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.8'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.7'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries[entries.length - 1].version, 'v0.21.10', '当前最旧条目为 v0.21.10');
+  assert.equal(entries[entries.length - 1].version, 'v0.22.0', '当前最旧条目为 v0.22.0');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。

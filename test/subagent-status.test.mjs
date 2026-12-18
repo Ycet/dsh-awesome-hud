@@ -138,6 +138,23 @@ test("subagents 路由：运行中/结算失败/日志失败/日志正常分别�
   assert.equal(body.entries.length, 5);
 });
 
+test("subagents 路由：列表省略创建时间时，从各级父会话目录读取", async () => {
+  const catalog = (childId, childCreatedAt) => ({ type: "subagent/catalog", data: { childId, childCreatedAt } });
+  const entries = [
+    { kind: "child", id: "parent", parentId: "root", depth: 1, activity: "running" },
+    { kind: "child", id: "grandchild", parentId: "parent", depth: 2, activity: "running" },
+    { kind: "child", id: "sibling", parentId: "root", depth: 1, activity: "running", createdAt: 200 },
+  ];
+  const logs = new Map([["root", [catalog("parent", 100)]], ["parent", [catalog("grandchild", 300)]]]);
+  const call = createHarness({
+    subagents: { listDescendants: async () => entries },
+    sessions: { get: (id) => logs.has(id) ? { snapshotEvents: () => logs.get(id) } : undefined },
+  });
+  const body = await call("subagents", { sessionId: "root" });
+  assert.equal(body.status, 200);
+  assert.deepEqual(body.entries.map(({ id, createdAt }) => [id, createdAt]), [["parent", 100], ["grandchild", 300], ["sibling", 200]]);
+});
+
 test("subagents 路由：历史会话没有 live 对象时，用 sessionQuery 冷读父日志里的结算原因", async () => {
   const parentEvents = [
     { type: "user/message", data: { source: { kind: "subagent-settled", senderSessionId: "hist-fail", stopReason: "error" } } },

@@ -14,14 +14,14 @@ test("HUD client reads rc.1 pending interactions through the standard root hook"
   const pkg = JSON.parse(packageText);
 
   assert.ok(pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-ui-session"));
-  assert.match(source, /function HudPanel\(\{ useSessionPendingInteraction = useNoPendingInteraction, closing = false, overlayMode = false \}\)/);
+  assert.match(source, /function HudPanel\(\{ useSessionPendingInteraction = useNoPendingInteraction, closing = false, overlayMode = false, renderFactorySlot \}\)/);
   // v0.24.2：窄窗口浮层的外部点击要放过 HUD 自己 portal 的弹窗。
   assert.ok(source.includes("target.closest(\"[class*='hud-']\") !== null"), '浮层外部点击应忽略 HUD 自有弹层');
   assert.match(source, /const pending = useSessionPendingInteraction\(\(snapshot\) =>/);
   assert.match(source, /current === undefined \? undefined : snapshot\?\.get\?\.\(current\)/);
   assert.match(source, /pendingInteraction: pending\?\.kind/);
   assert.doesNotMatch(source, /pendingInteraction: summary\?\.pendingInteraction/);
-  assert.match(source, /function HudPanelRoot\(\{ useSessionPendingInteraction, usePanelInfo \}\)/);
+  assert.match(source, /function HudPanelRoot\(\{ useSessionPendingInteraction, usePanelInfo, renderFactorySlot \}\)/);
   assert.match(source, /react\.createElement\(HudPanel, \{/);
   assert.match(source, /useSessionPendingInteraction,/);
 });

@@ -38,11 +38,12 @@ function createHarness(options = {}) {
     subagentsMissing = false,
     noFork = false,
     activationError = null,
+    catalog = [],
     maxDepth = 2,
   } = options;
   const captured = [];
   const routes = [];
-  const agent = { id: "fixture" };
+  const agent = { id: "fixture", session: { snapshotEvents: () => catalog } };
   const services = {
     sessions: { get: (id) => (id === "fixture" ? { header: { cwd: "/workspace" } } : undefined) },
     agents: { get: (id) => (hasAgent && id === "fixture" ? agent : undefined) },
@@ -54,7 +55,8 @@ function createHarness(options = {}) {
       resolveMaxDepth: () => (maxDepth === null ? undefined : maxDepth),
       startActivation: async (spec) => {
         captured.push(spec);
-        if (activationError !== null) throw activationError;
+        const error = typeof activationError === "function" ? activationError(spec) : activationError;
+        if (error !== null) throw error;
         return { childId: "child-1", name: "handoff", result: Promise.resolve({}) };
       },
     };
@@ -110,6 +112,7 @@ test("宿主 handoff：以 fork 子代理静默生成交接文档", async () => 
   // v0.21.2 修复：DSH 0.2.2-rc.3 桌面端内置的 startActivation 读**扁平**字段（spec.parent），
   // 新版布局读 spec.request；插件两种形状同时带上，这里两者都要校验。
   for (const shape of [spec, spec.request]) {
+    assert.equal(shape.name, "handoff-docs-create-1");
     assert.equal(shape.parent, harness.agent, "parent 必须是同一个 Agent 对象");
     assert.equal(shape.prompt.length, 1);
     assert.equal(shape.prompt[0].type, "text");
@@ -117,6 +120,29 @@ test("宿主 handoff：以 fork 子代理静默生成交接文档", async () => 
     assert.equal(shape.maxDepth, 2);
   }
   assert.ok(spec.signal !== undefined, "必须传 AbortSignal");
+});
+
+test("交接子代理沿用父会话已有的交接任务编号", async () => {
+  const harness = createHarness({
+    catalog: [
+      { type: "subagent/catalog", data: { name: "agent-10" } },
+      { type: "subagent/catalog", data: { name: "handoff-docs-create-3" } },
+    ],
+  });
+  const response = await harness.call("handoff");
+  assert.equal(response.status, 200);
+  assert.equal(harness.captured[0].name, "handoff-docs-create-4");
+  assert.equal(harness.captured[0].request.name, "handoff-docs-create-4");
+});
+
+test("交接名称与另一条任务的预留冲突时尝试下一序号", async () => {
+  const harness = createHarness({
+    activationError: ({ name }) => name === "handoff-docs-create-1"
+      ? Object.assign(new Error("name already reserved"), { code: "DUPLICATE_AGENT_NAME" })
+      : null,
+  });
+  assert.equal((await harness.call("handoff")).status, 200);
+  assert.deepEqual(harness.captured.map((spec) => spec.name), ["handoff-docs-create-1", "handoff-docs-create-2"]);
 });
 
 test("宿主 handoff：label 缺省/超长回退英文默认值，maxDepth 缺失时不传", async () => {

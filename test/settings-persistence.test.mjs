@@ -123,7 +123,7 @@ function loadUseHudModules(options = {}) {
       return Number.isFinite(number) ? Math.min(20, Math.max(5, Math.round(number))) : NOTE_COUNT_DEFAULT;
     },
     normalizeNoteSettings,
-    defaultGitSettings: () => ({ view: 'list' }),
+    defaultGitSettings: () => ({ view: 'list', showFiles: true }),
     normalizeGitSettings,
     GIT_VIEW_DEFAULT: 'list',
     OUTPUT_COUNT_MIN: 5,
@@ -156,7 +156,7 @@ function loadUseHudModules(options = {}) {
     MODULE_KEYS: ["context", "git", "subagents", "tasks", "mcp", "balance", "plans", "note", "todo", "plugins"],
     toast() {}, interpolate: value => value, t: value => value,
   });
-  const start = source.indexOf("function useHudModules()");
+  const start = source.indexOf("function useHudModules(");
   const end = source.indexOf("// —— 会话模块", start);
   // v0.21.2：置顶键的收敛/迁移与 hook 同域执行（真实源码，不在测试里重复实现）。
   vm.runInContext(
@@ -184,7 +184,7 @@ test("一次确认只发送一个同时包含模块与用量的设置请求", as
       // v0.18.2：面板设置随同一次请求落盘；v0.20.0 追加便笺上限
       panel: defaultPanelSettings(),
       note: { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false, composerButton: true },
-      git: { view: "list" },
+      git: { view: "list", showFiles: true },
       // v0.21.2：置顶模块键随同一次请求落盘（空字符串 = 未置顶）。
       pinned: "",
       // v0.22.0：「产物」上限与监控格式同样随同一次请求落盘；
@@ -211,7 +211,7 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
     defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; const gitFilesReset = Promise.resolve(); const resetGitFilesIfForgeDisabled = async git => git; const officialForgeEnabled = async () => undefined; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   await context.handler(false, { modules: { git: false }, usage: { codex: false }, context: { barStyle: "segmented", showStats: false }, panel: { side: "left", newSessionOpen: true }, note: { maxCount: 8 } });
   const restored = await context.handler(true, null);
   assert.equal(restored.modules.git, false);
@@ -242,7 +242,7 @@ test("profile 运行时设置服务缺失不得伪装为保存成功", async () 
     defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => ({ name: "test-profile" }) },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; const gitFilesReset = Promise.resolve(); const resetGitFilesIfForgeDisabled = async git => git; const officialForgeEnabled = async () => undefined; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   await assert.rejects(context.handler(false, { modules: { git: false } }), /未保存偏好/);
 });
 

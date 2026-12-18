@@ -77,9 +77,9 @@ function createRuntime(primitives, options = {}) {
       const number = Number(value);
       return Number.isFinite(number) ? Math.min(20, Math.max(5, Math.round(number))) : 5;
     },
-    defaultGitSettings: () => ({ view: 'list' }),
+    defaultGitSettings: () => ({ view: 'list', showFiles: true }),
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
-    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list' }),
+    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list', showFiles: raw?.showFiles !== false }),
     GIT_VIEW_DEFAULT: 'list',
     OUTPUT_COUNT_MIN: 5,
     OUTPUT_COUNT_MAX: 20,
@@ -211,6 +211,7 @@ function baseProps(overrides = {}) {
     panel: defaultPanelSettings(),
     note: { maxCount: 5, popupEdit: false },
     git: { view: "list" },
+    officialLocalChangesAvailable: true,
     plugins: defaultPluginsSettings(),
     balanceAvailable: true,
     usageAvailability: { deepseek: true, opencode: true, codex: true },
@@ -370,9 +371,8 @@ test('primitives 可用时右栏直接使用官方 Switch / SegmentedControl', (
   const official = nodes(dialog).filter(node => node.type === OfficialSwitch);
   // 面板 2 + 上下文 4（v0.22.1「始终显示占用明细」；v0.25.3 移除「折叠时保留进度条」）
   // + 用量 3（折叠展示用下拉）+ 便笺 2（弹窗编辑、输入框按钮）
-  // + 产物 1（v0.23.0「允许手动添加文件」）+ MCP 1（「分页展示」）+ 插件 1（「分页展示」；
-  //   每页数量用数字步进器）= 14
-  assert.equal(official.length, 14, '所有启停项都应走官方 Switch');
+  // + 产物 1 + Git 1（直接展示变更文件）+ MCP 1 + 插件 1 = 15
+  assert.equal(official.length, 15, '所有启停项都应走官方 Switch');
   // v0.21.0：分段控件 3 个（面板样式 + 侧位 + git 变更查看方式）。
   assert.equal(nodes(dialog).filter(node => node.type === OfficialSegmented).length, 3);
   // 官方组件必须收到受控 props。
@@ -734,6 +734,30 @@ test('git 变更查看方式：切换为文件树并保存，重新打开设置�
   const reopened = nodes(dialog).filter(node => node.type === 'button' && node.props?.className === 'hud-seg-item')
     .find(node => textOf(node) === 'settingsGitViewTree');
   assert.equal(reopened.props['aria-checked'], true);
+});
+
+test('Git 变更文件开关默认开启，关闭后可保存并保留文件树视图', () => {
+  const calls = [];
+  const runtime = createRuntime(null);
+  const dialog = runtime.render(baseProps({ git: { view: 'tree' }, onConfirm: (...args) => calls.push(args) }));
+  const findSwitch = (tree) => nodes(tree).find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === 'settingsGitShowFiles');
+  const findSave = (tree) => nodes(tree).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+  assert.equal(findSwitch(dialog).props['aria-checked'], true);
+  assert.equal(findSave(dialog).props.disabled, true);
+  findSwitch(dialog).props.onClick();
+  const edited = runtime.render();
+  assert.equal(findSwitch(edited).props['aria-checked'], false);
+  assert.equal(findSave(edited).props.disabled, false);
+  findSave(edited).props.onClick();
+  const saved = JSON.parse(JSON.stringify(calls[0][6]));
+  assert.deepEqual(saved, { view: 'tree', showFiles: false });
+  assert.equal(findSwitch(runtime.render(baseProps({ git: saved }))).props['aria-checked'], false);
+
+  const disabled = createRuntime(null).render(baseProps({ git: saved, officialLocalChangesAvailable: false }));
+  assert.equal(findSwitch(disabled), undefined, '官方插件未启用时不显示开关');
+  assert.equal(findSave(disabled).props.disabled, true, '隐藏的旧值不算作草稿改动');
+  const reenabled = createRuntime(null).render(baseProps({ git: { view: saved.view, showFiles: true } }));
+  assert.equal(findSwitch(reenabled).props['aria-checked'], true);
 });
 
 // —— v0.21.2：模块置顶的交互行为（真实草稿状态机） ——

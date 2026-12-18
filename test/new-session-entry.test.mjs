@@ -407,7 +407,7 @@ test("会话页与新建页入口都匹配官方按钮的无边框 28px 底座�
 });
 
 test("插件管理等非会话主页面不渲染 HUD", () => {
-  assert.match(source, /function HudPanelRoot\(\{ useSessionPendingInteraction, usePanelInfo \}\)/);
+  assert.match(source, /function HudPanelRoot\(\{ useSessionPendingInteraction, usePanelInfo, renderFactorySlot \}\)/);
   assert.match(source, /const conversationActive = usePanelInfo\(\(info\) => info\.activePanelId === null\);/);
   assert.match(source, /if \(!conversationActive\) return null;/);
 });

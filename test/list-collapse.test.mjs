@@ -17,7 +17,7 @@ const walk = (node) => {
   if (node === null || node === undefined) return [];
   if (Array.isArray(node)) return node.flatMap(walk);
   if (typeof node !== "object") return [node];
-  return [node, ...(node.children ?? []).flatMap(walk)];
+  return [node, ...walk(node.props?.anchor), ...(node.children ?? []).flatMap(walk)];
 };
 const textOf = (node) => walk(node).filter((child) => typeof child === "string" || typeof child === "number").join("");
 const buttonsOf = (node, className) => walk(node).filter((child) => child.type === "button" && child.props.className === className);
@@ -63,6 +63,14 @@ function makeSandbox(controls, extra = {}) {
       }),
     },
     ModuleHead: (props) => ({ type: "ModuleHead", props, children: [] }),
+    useHoverCardLayout: () => ({ side: "start", gap: 22 }),
+    useNativeSubagentItems: () => undefined,
+    activityStatusIcon: (status, label) => ({ status, label }),
+    activityTrailingIcon: () => null,
+    HudHoverCard: () => null,
+    hudHoverCardContent: () => null,
+    formatSessionElapsed: () => "0 秒",
+    hudAgoLabel: () => null,
     Icon: (props) => ({ type: "Icon", props, children: [] }),
     renderMarkdown: (text) => ({ type: "Markdown", props: {}, children: [String(text)] }),
     formatPlanTime: (time) => String(time),
@@ -111,19 +119,37 @@ test("子代理任务：超过 3 个默认只渲染 3 个，展开后全部渲�
     id: `sa${index + 1}`,
     label: `subagent ${index + 1}`,
     depth: 1,
-    activity: index === 0 ? "running" : "done",
+    createdAt: index * 1000,
+    activity: index === 2 ? "running" : "done",
+    status: index === 3 ? "failed" : "done",
   }));
   const byId = {};
 
   const controls = {};
   const context = makeSandbox(controls);
   vm.runInContext(
-    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("SubagentsModule")}\nthis.SubagentsModule = SubagentsModule;`,
+    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("hudStampValue")}\n${extractFunction("newestSubagentsFirst")}\n${extractFunction("subagentActivity")}\n${extractFunction("SubagentsModule")}\nthis.SubagentsModule = SubagentsModule;`,
     context,
   );
 
-  const folded = context.SubagentsModule({ entries, byId, fold: false, onOpen: () => {}, onFoldChange: () => {} });
-  assert.equal(buttonsOf(folded, "hud-subagent-row").length, 3, "折叠时只渲染 3 行");
+  const openedIds = [];
+  const factoryCalls = [];
+  const folded = context.SubagentsModule({
+    entries, byId, fold: false, onOpen: (entry) => openedIds.push(entry.id), onFoldChange: () => {},
+    renderFactorySlot: (name, props) => { factoryCalls.push({ name, props }); return {}; },
+  });
+  const visibleRows = buttonsOf(folded, "hud-subagent-row");
+  assert.equal(visibleRows.length, 3, "折叠时只渲染 3 行");
+  assert.deepEqual(visibleRows.map((row) => walk(row).find((node) => node.props?.className === "hud-activity-label").children[0]),
+    ["subagent 5", "subagent 4", "subagent 3"], "创建时间倒序后取最新三条");
+  assert.deepEqual(visibleRows.map((row) => row.children[0].status), ["done", "failed", "running"]);
+  assert.deepEqual(entries.map((entry) => entry.id), ["sa1", "sa2", "sa3", "sa4", "sa5"], "排序不改写原快照");
+  visibleRows[0].props.onClick();
+  assert.deepEqual(openedIds, ["sa5"]);
+  assert.ok(factoryCalls.every((call) => call.name === "conversation.session.panel.details"));
+  const cards = walk(folded).filter((node) => node.type === "HudHoverCard");
+  assert.equal(cards.length, 3);
+  assert.ok(cards.every((card) => card.props.openDelayMs === 200));
   const more = buttonsOf(folded, "hud-list-more")[0];
   assert.ok(more, "超过 3 个时出现展开入口");
   assert.match(textOf(more), /展开其余 2 个子代理/);
@@ -133,7 +159,7 @@ test("子代理任务：超过 3 个默认只渲染 3 个，展开后全部渲�
   const openControls = { expanded: true };
   const openContext = makeSandbox(openControls);
   vm.runInContext(
-    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("SubagentsModule")}\nthis.SubagentsModule = SubagentsModule;`,
+    `${extractConst("LIST_PREVIEW_COUNT")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("hudStampValue")}\n${extractFunction("newestSubagentsFirst")}\n${extractFunction("subagentActivity")}\n${extractFunction("SubagentsModule")}\nthis.SubagentsModule = SubagentsModule;`,
     openContext,
   );
   const expanded = openContext.SubagentsModule({ entries, byId, fold: false, onOpen: () => {}, onFoldChange: () => {} });
@@ -146,6 +172,20 @@ test("子代理任务：超过 3 个默认只渲染 3 个，展开后全部渲�
   // 恰好 3 个：不出现入口。
   const small = openContext.SubagentsModule({ entries: entries.slice(0, 3), byId, fold: false, onOpen: () => {}, onFoldChange: () => {} });
   assert.equal(buttonsOf(small, "hud-list-more").length, 0);
+});
+
+test("子代理任务：旧会话缺少创建时间也按新到旧展示", () => {
+  const newestFirst = vm.runInNewContext([
+    extractFunction("hudStampValue"),
+    extractFunction("newestSubagentsFirst"),
+    "newestSubagentsFirst;",
+  ].join("\n"));
+  const entries = ["oldest", "old", "new", "newest"].map((id) => ({ id }));
+  const ids = (rows) => Array.from(rows, ({ id }) => id);
+  const expected = ["newest", "new", "old", "oldest"];
+  assert.deepEqual(ids(newestFirst(entries, {}, new Map())), expected, "旧接口的目录顺序倒排");
+  const times = new Map(entries.map((entry, index) => [entry.id, { time: (index + 1) * 1000 }]));
+  assert.deepEqual(ids(newestFirst([entries[2], entries[0], entries[3], entries[1]], {}, times)), expected, "可用活动时间优先于旧接口顺序");
 });
 
 test("计划清单：超过 3 条默认只渲染 3 条，展开后全部渲染并可收起", () => {

@@ -61,9 +61,64 @@ test('放大预览：操作栏含上一张 / n/n / 缩放百分比 / 下一张',
   const nextAt = bar.indexOf('t("noteImageNext")');
   const percentAt = bar.indexOf("hud-note-zoom-percent");
   assert.ok(nextAt >= 0 && percentAt > nextAt, "百分比在「下一张」右侧");
+  assert.ok(bar.indexOf("hud-note-zoom-copy") > percentAt, "复制图片位于工具栏最右侧");
   // 只有一张图时左右箭头禁用
   assert.match(source, /const canNavigate = images\.length > 1;/);
   assert.match(source, /disabled: !canNavigate/);
+});
+
+test('放大预览复制当前图片，并在按钮上反馈结果', async () => {
+  const calls = [];
+  const states = [];
+  let cursor = 0;
+  const lightbox = vm.runInNewContext(`${extractFunction('NoteImageLightbox')}\nNoteImageLightbox;`, {
+    document: { body: {} },
+    react_dom: { createPortal: (node) => node },
+    react: {
+      useState: (initial) => {
+        const index = cursor++;
+        if (!(index in states)) states[index] = initial;
+        return [states[index], (next) => { states[index] = typeof next === 'function' ? next(states[index]) : next; }];
+      },
+      useEffect: () => {},
+      useRef: (current) => ({ current }),
+      createElement: (type, props, ...children) => ({ type, props, children }),
+    },
+    t: (key) => key,
+    copyNoteImage: async (image) => { calls.push(image.id); return true; },
+  });
+  const images = [{ id: 'first', url: 'blob:first' }, { id: 'second', url: 'blob:second' }];
+  const copyButton = (index) => {
+    cursor = 0;
+    return lightbox({ images, index }).children.at(-1).children.at(-1);
+  };
+  copyButton(1).props.onClick();
+  await Promise.resolve();
+  assert.deepEqual(calls, ['second']);
+  assert.equal(copyButton(1).children[0].children[0], 'noteImageCopied');
+  assert.equal(copyButton(0).children[0].children[0], 'noteImageCopy');
+});
+
+test('剪贴板写入图片数据，官方服务可用时优先复用', async () => {
+  const blob = new Blob(['test'], { type: 'image/png' });
+  const image = { blob, type: blob.type, url: 'blob:test', name: 'image.png' };
+  const code = `async ${extractFunction('noteClipboardPng')}\nasync ${extractFunction('copyNoteImage')}\ncopyNoteImage;`;
+  const nativeCopy = vm.runInNewContext(code, { ctx: { get: () => ({
+    copyImage: async (resource) => {
+      assert.equal(resource.url, image.url);
+      assert.equal(await resource.read(), blob);
+    },
+  }) } });
+  assert.equal(await nativeCopy(image), true);
+  const webCopy = vm.runInNewContext(code, {
+    ctx: { get: () => undefined },
+    ClipboardItem: class { constructor(data) { this.data = data; } },
+    navigator: { clipboard: { write: async ([item]) => {
+      assert.equal(await item.data['image/png'], blob);
+    } } },
+  });
+  assert.equal(await webCopy(image), true);
+  assert.equal(await webCopy({}), false);
 });
 
 test('缩放交互：滚轮 / 捏合 / 拖拽平移 / 键盘 / 点击复位', () => {

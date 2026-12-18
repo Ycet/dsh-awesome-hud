@@ -20,7 +20,7 @@ import {
   normalizeOutputSettings,} from '../lib/settings.js';
 import { clientSource } from './helpers/client-harness.mjs';
 
-const start = clientSource.indexOf('function useHudModules()');
+const start = clientSource.indexOf('function useHudModules(');
 const end = clientSource.indexOf('// —— 会话模块', start);
 assert.ok(start > 0 && end > start, '定位不到 useHudModules');
 
@@ -100,9 +100,9 @@ function createHarness(options = {}) {
       const number = Number(value);
       return Number.isFinite(number) ? Math.min(20, Math.max(5, Math.round(number))) : 5;
     },
-    defaultGitSettings: () => ({ view: 'list' }),
+    defaultGitSettings: () => ({ view: 'list', showFiles: true }),
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
-    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list' }),
+    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list', showFiles: raw?.showFiles !== false }),
     GIT_VIEW_DEFAULT: 'list',
     OUTPUT_COUNT_MIN: 5,
     OUTPUT_COUNT_MAX: 20,
