@@ -16,7 +16,7 @@ test('HUD 面板上下滑动不展示滚动条（v0.17.0）', () => {
   assert.match(source, /className: "hud-panel-body", ref: bodyRef \}/);
 });
 
-test('文件行左键先开官方「第 N 轮改动」review，再回退 diff tab；右键弹原菜单（v0.17.0）', () => {
+test('文件行左键优先打开官方「本地变更」，右键弹原菜单', () => {
   // 左键不再走 openFileMenu；右键才 preventDefault 并打开菜单。
   // v0.20.0：renderFileRow 改为块级函数（先拆文件名 / 相对目录，再渲染按钮）。
   assert.match(source, /const renderFileRow = \(file, group, depth = 0\) => \{/);
@@ -30,14 +30,65 @@ test('文件行左键先开官方「第 N 轮改动」review，再回退 diff ta
   assert.match(source, /event\.key !== "ContextMenu" && !\(event\.shiftKey && event\.key === "F10"\)/);
   assert.match(source, /openFileMenu\(event, file, group\);/);
 
-  // v0.21.4：官方 review（任意一轮）优先 → better-sidebar（装了才用）→ 官方文件预览。
+  const local = source.indexOf('openOfficialGitFileDiff(props.localChangesSessionId, file.path, group)');
   const official = source.indexOf('call("git/changes-review"');
   const fallback = source.indexOf('openGitFileDiff(props.sessionId, file, group)');
   const preview = source.indexOf('openFilePreview(file)');
-  assert.ok(official > 0 && fallback > official, '官方 review 必须排在 better-sidebar 回退之前');
+  assert.ok(local > 0 && official > local && fallback > official, '本地变更优先，旧入口依次回退');
   assert.ok(preview > fallback, 'better-sidebar 之后退回官方文件预览');
   assert.match(source, /sidebarRight\.openResource\(review\.address, \{ params: \{ index: review\.index \} \}\)/);
   assert.match(source, /call\("git\/file-preview", \{ sessionId: props\.sessionId, cwd: props\.cwd, path: file\.path \}\)/);
+});
+
+test('官方「本地变更」定位仓库根相对路径，同一标签页切换暂存范围', () => {
+  const sessionId = 'session-1';
+  const tabId = 'changes-tab';
+  const address = `dsh-resource://forge-changes/${sessionId}/local`;
+  const entry = { options: { key: '@deepseek-ai/dsh-experimental-client-ui-forge/changes' } };
+  const calls = [];
+  let opened = false;
+  let choices;
+  const store = {
+    getSnapshot: () => ({ byTab: { [tabId]: choices } }),
+    actions: {
+      navigated(id, revision) {
+        assert.equal(id, tabId);
+        choices = { scope: 'branch', navigated: revision, lens: 'all' };
+      },
+      scoped(id, scope) { assert.equal(id, tabId); choices.scope = scope; },
+    },
+  };
+  const services = {
+    forgeChanges: {
+      address: () => address,
+      open: (target, params) => {
+        calls.push([target, params]);
+        opened = true;
+      },
+    },
+    sidebarRight: {
+      tabsIn: () => opened ? [{ id: tabId, kind: 'forge-changes', contentId: address }] : [],
+    },
+    slots: {
+      entriesOfSlot: () => [entry],
+      hostFace: () => ({
+        scope: () => ({ current: { getSnapshot: () => ({ key: sessionId }) } }),
+        storeOf: (target) => { assert.equal(target, entry); return store; },
+      }),
+    },
+  };
+  const context = vm.createContext({ ctx: { get: (key) => services[key] } });
+  vm.runInContext(clip('function setOfficialGitDiffScope', 'function useOfficialLocalChangesAvailable'), context);
+  assert.equal(context.openOfficialGitFileDiff(sessionId, 'sub/同名 file.txt', 'staged'), true);
+  assert.deepEqual(choices, { scope: 'staged', navigated: -1, lens: 'all' });
+  choices.navigated = 1;
+  assert.equal(context.openOfficialGitFileDiff(sessionId, 'sub/同名 file.txt', 'changes'), true);
+  assert.deepEqual(choices, { scope: 'unstaged', navigated: 1, lens: 'all' });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), Array.from({ length: 2 }, () => [
+    { sessionId, source: { kind: 'local' } }, { path: 'sub/同名 file.txt' },
+  ]));
+  delete services.forgeChanges;
+  assert.equal(context.openOfficialGitFileDiff(sessionId, 'sub/同名 file.txt', 'staged'), false);
 });
 
 test('悬停文件/文件夹行 0.2s 后在 HUD 面板外侧显示信息卡（v0.25.1）', () => {

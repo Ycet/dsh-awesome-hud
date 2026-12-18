@@ -163,6 +163,9 @@ function loadNoteUi(options = {}) {
     ${extractFunction('noteImageRefLabel')}
     ${extractFunction('normalizeNoteImageRefs')}
     ${extractFunction('noteReplaceImageRefRange')}
+    ${extractFunction('noteTextEdit')}
+    ${extractFunction('normalizeNoteMentionKinds')}
+    ${extractFunction('moveNoteMentionKinds')}
     ${extractFunction('reconcileNoteImageRefs')}
     ${extractFunction('renumberNoteImageRefs')}
     ${extractFunction('noteMirrorSegments')}

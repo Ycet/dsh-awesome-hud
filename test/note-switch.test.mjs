@@ -57,13 +57,10 @@ test("HUD 设置页：顶部标签栏加高，上下留白更宽", () => {
   assert.match(source, /@media\(max-height:640px\)\{\.hud-settings-head\{height:50px\}\.hud-guide-toc/);
 });
 
-test("说明页与更新日志补上本轮三项改动的文案", () => {
-  for (const key of ["guideNoteSwitch", "changelog0220NoteSwitch", "changelog0220NoteClearSplit"]) {
-    assert.equal(typeof zh[key], "string", `${key} 需要中文文案`);
-    assert.equal(typeof en[key], "string", `${key} 需要英文文案`);
-  }
+test("说明页提供中英文切换便笺说明", () => {
+  assert.equal(typeof zh.guideNoteSwitch, "string");
+  assert.equal(typeof en.guideNoteSwitch, "string");
   assert.match(source, /"guideNoteSwitch",/);
-  assert.match(source, /"changelog0220NoteSwitch", "changelog0220NoteClearSplit"/);
 });
 
 test("悬浮按钮：图标颜色跟随按钮的语义色（内联 color 不能压过 data-tone）", () => {

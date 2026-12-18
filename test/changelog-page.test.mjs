@@ -273,19 +273,13 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
     ['changelog0221GroupGit', 'changelog0221GroupSession', 'changelog0221GroupContext', 'changelog0221GroupHud'],
     'v0.22.1 的四个分组',
   );
-  // v0.22.0：按模块归组（便笺 / 计划清单 / 产物 / Git / 界面 / 修复），组内按「新增能力 → 细节修正」排列。
-  assert.deepEqual(
-    groupTitles('v0.22.0'),
-    ['changelog0220GroupNotes', 'changelog0220GroupPlan', 'changelog0220GroupOutputs', 'changelog0220GroupGit', 'changelog0220GroupLook', 'changelog0220GroupFix'],
-    'v0.22.0 的六个分组',
-  );
-  // v0.25.8 加入后，v0.21.10 超出 20 条展示窗口。
+  assert.equal(entries.some((entry) => entry.version === 'v0.22.0'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.10'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.9'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.8'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.7'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries[entries.length - 1].version, 'v0.22.0', '当前最旧条目为 v0.22.0');
+  assert.equal(entries[entries.length - 1].version, 'v0.22.1', '当前最旧条目为 v0.22.1');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。

@@ -61,7 +61,6 @@ function loadNoteUi(options = {}) {
     FoldChevron: (props) => ({ type: 'FoldChevron', props: props ?? {}, children: [] }),
     IME_INPUT_PROPS: {},
     composingInputs: new WeakSet(),
-    syncNoteMirror() {},
     isImeComposing: () => false,
     Icons: {},
     useComposerHasContent: () => options.composerHasContent === true,
@@ -94,6 +93,8 @@ function loadNoteUi(options = {}) {
   };
   context.react_dom = { createPortal: (node) => node };
   vm.runInContext(`
+    const NOTE_NATIVE_SCROLL = ${options.nativeScroll === true};
+    ${extractFunction('positionNoteMirror')}
     const NOTES_STORAGE_KEY = 'dsh-awesome-hud:notes';
     const NOTE_STORAGE_VERSION = 4;
     const NOTE_DEFAULT_HEIGHT = 180;
@@ -151,6 +152,9 @@ function loadNoteUi(options = {}) {
     ${extractFunction('noteImageRefLabel')}
     ${extractFunction('normalizeNoteImageRefs')}
     ${extractFunction('noteReplaceImageRefRange')}
+    ${extractFunction('noteTextEdit')}
+    ${extractFunction('normalizeNoteMentionKinds')}
+    ${extractFunction('moveNoteMentionKinds')}
     ${extractFunction('reconcileNoteImageRefs')}
     ${extractFunction('renumberNoteImageRefs')}
     ${extractFunction('noteMirrorSegments')}
@@ -599,6 +603,63 @@ test('便笺内联和弹窗编辑：中文选词期间同步候选字并保留�
   }
 });
 
+test('便笺内联和弹窗编辑：纯文字使用原生滚动，含高亮时只同步镜像位移', () => {
+  for (const popup of [false, true]) {
+    const areaClass = popup ? 'hud-note-area hud-note-area-fixed' : 'hud-note-area';
+    const plain = { id: 'n1', title: '便笺1', text: '很长的便笺正文\n'.repeat(80), updatedAt: 1 };
+    for (const highlighted of [false, true]) {
+      const note = { ...plain, text: highlighted ? plain.text + '@file /skill' : plain.text };
+      const doc = { notes: [note], height: 180 };
+      const ui = loadNoteUi();
+      const tree = ui.render({ notePopupEdit: popup }, [doc, popup ? null : { noteId: note.id }, popup ? note.id : null, []]);
+      const { onScroll, ref } = byClass(tree, areaClass)[0].props;
+      assert.equal(byClass(tree, 'hud-note-mirror').length, highlighted ? 1 : 0);
+      if (!highlighted) {
+        assert.equal(onScroll, undefined);
+        continue;
+      }
+
+      const positions = [];
+      const mirror = {
+        get scrollTop() { return positions.at(-1) ?? 0; },
+        set scrollTop(value) { positions.push(value); },
+        scrollLeft: 0,
+        get style() { assert.fail('滚动不得读写样式'); },
+      };
+      const area = {
+        scrollTop: 190,
+        scrollLeft: 0,
+        previousElementSibling: mirror,
+        get offsetWidth() { assert.fail('滚动不得测量尺寸'); },
+        get clientWidth() { assert.fail('滚动不得测量尺寸'); },
+      };
+      ref(area);
+      area.scrollTop = 980;
+      onScroll({ currentTarget: area });
+      onScroll({ currentTarget: area });
+      area.scrollTop = 0;
+      onScroll({ currentTarget: area });
+      assert.deepEqual(positions, [190, 980, 0]);
+    }
+  }
+});
+
+test('支持滚动时间轴时，弹窗和内联高亮编辑器不挂 JS 滚动监听', () => {
+  const note = { id: 'n1', title: '便笺1', text: '图1 /skill @file\n'.repeat(80), updatedAt: 1,
+    imageRefs: [{ imageId: 'a', start: 0, length: 2 }] };
+  const doc = { notes: [note], height: 180 };
+  for (const popup of [false, true]) {
+    const ui = loadNoteUi({ nativeScroll: true });
+    const tree = ui.render({ notePopupEdit: popup }, [doc, popup ? null : { noteId: 'n1' }, popup ? 'n1' : null, REF_IMAGES]);
+    assert.equal(byClass(tree, 'hud-note-editorbox')[0].props['data-native-scroll'], true);
+    assert.equal(byClass(tree, 'hud-note-mirror-text').length, 1);
+    assert.equal(byClass(tree, 'hud-note-ref').length, 1);
+    const textarea = byClass(tree, popup ? 'hud-note-area hud-note-area-fixed' : 'hud-note-area')[0];
+    assert.equal(textarea.props.onScroll, undefined);
+    textarea.props.ref({ get scrollTop() { assert.fail('挂载原生高亮层时无需同步滚动'); } });
+  }
+});
+
 test('便笺图片重排：引用重编号并保留正文滚动位置', () => {
   const note = {
     id: 'n1', title: '便笺1', text: '先看图1再看图2', updatedAt: 1,
@@ -712,11 +773,11 @@ test('便笺清空三种范围都需再次确认，执行后可通过编辑器�
   }
 });
 
-test('引用图片后聚焦插入点，只在引用超出正文视口时滚动', () => {
+test('引用图片后聚焦插入点，原生时间轴尚未更新时也能滚到插入处', () => {
   const note = { id: 'n1', title: '便笺1', text: '看图\n'.repeat(70), updatedAt: 1, imageRefs: [] };
   const doc = { notes: [note], height: 180 };
   for (const popup of [false, true]) {
-    const ui = loadNoteUi();
+    const ui = loadNoteUi({ nativeScroll: true });
     const props = { notePopupEdit: popup };
     const areaClass = popup ? 'hud-note-area hud-note-area-fixed' : 'hud-note-area';
     let tree = ui.render(props, [doc, popup ? null : { noteId: 'n1' }, popup ? 'n1' : null, REF_IMAGES]);
@@ -728,9 +789,11 @@ test('引用图片后聚焦插入点，只在引用超出正文视口时滚动',
       setSelectionRange(...args) { selection = args; },
       clientTop: 1, clientHeight: 180, scrollTop: 0,
       getBoundingClientRect: () => ({ top: 100 }),
+      // 模拟上一帧的动画位移，插入定位应使用引用相对于镜像正文的位置。
+      previousElementSibling: { firstElementChild: { offsetTop: 8, getBoundingClientRect: () => ({ top: 59 }) } },
       parentNode: { querySelector(selector) {
         assert.equal(selector, `.hud-note-ref[data-start="${start}"]`);
-        return { getBoundingClientRect: () => ({ top: 460 - area.scrollTop, bottom: 480 - area.scrollTop }) };
+        return { getBoundingClientRect: () => ({ top: 410, bottom: 430, height: 20 }) };
       } },
     };
     byClass(tree, areaClass)[0].props.ref(area);

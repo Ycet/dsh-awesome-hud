@@ -260,7 +260,7 @@ test("文案：新增键中英成对；版本与更新日志按固定分类分�
   }
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
   const latest = entries[0];
-  assert.equal(latest.version, "v0.25.8", "更新日志首条是本版");
+  assert.equal(latest.version, "v0.25.9", "更新日志首条是本版");
   const order = ["changelogGroupFeature", "changelogGroupExperience", "changelogGroupUi", "changelogGroupChange", "changelogGroupFix", "changelogGroupOther"];
   const positions = latest.groups.map((group) => order.indexOf(group.title));
   assert.ok(positions.every((index) => index >= 0), "分组只能取自固定分类");

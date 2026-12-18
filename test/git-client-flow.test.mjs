@@ -298,6 +298,25 @@ test('generate 首次点击只进入确认态，超时复位，第二次点击�
   assert.equal(context.aiConfirming, false);
 });
 
+test('提交：多行提交信息原样传给宿主，客户端不得压成单行', async () => {
+  const { context, calls, toasts } = createStub({
+    i18n: { gitCommitEmpty: '请输入提交信息', gitCommitDone: '已提交' },
+    globals: {
+      stagedCount: 1,
+      commitMessage: '标题行\n\n正文第一行\n正文第二行',
+      setCommitOpen: (value) => calls.push({ method: '__open', payload: value }),
+      setCommitMessage: (value) => calls.push({ method: '__message', payload: value }),
+    },
+  });
+  context.runWrite = (method, extra, onOk) => { calls.push({ method, payload: extra }); onOk?.(); };
+  const doCommit = loadHandler(context, 'doCommit');
+  await doCommit();
+  assert.deepEqual(recorded(calls, 'git/commit'), [{ message: '标题行\n\n正文第一行\n正文第二行' }]);
+  assert.deepEqual(plain(toasts), [{ text: '已提交', kind: 'success' }]);
+  assert.equal(calls.some((call) => call.method === '__open' && call.payload === false), true, '提交成功后关闭弹窗');
+  assert.equal(calls.some((call) => call.method === '__message' && call.payload === ''), true, '提交成功后清空输入');
+});
+
 test('generate 确认态展示官方模型说明并复用便笺式取消交互', () => {
   assert.match(clientSource, /gitAiConfirmHint: "将调用 DeepSeek 官方 DeepSeek Flash 系列模型（effort: low）/);
   assert.match(clientSource, /gitAiConfirm: "确认？"/);

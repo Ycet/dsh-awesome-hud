@@ -10,6 +10,7 @@ function loadHelpers() {
     extractFunction("noteImageRefLabel"),
     extractFunction("normalizeNoteImageRefs"),
     extractFunction("noteReplaceImageRefRange"),
+    extractFunction("noteTextEdit"),
     extractFunction("reconcileNoteImageRefs"),
     extractFunction("renumberNoteImageRefs"),
     extractFunction("noteTokenSegments"),

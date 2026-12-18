@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.25.8）](#️-升级说明v011x--v0258)
+- [⬆️ 升级说明（v0.11.x → v0.25.9）](#️-升级说明v011x--v0259)
 - [📄 许可证](#-许可证)
 
 ---
@@ -54,7 +54,7 @@
 | 用量 | DeepSeek 余额、OpenCode Go 额度、Codex 额度；折叠后在标题展示其中一项。 |
 | 产物 | 本会话及其子会话写出的文档 / 表格 / 演示 / 图片 / 视频 / txt 等文件、交付的文件与 AI 生成的图片（超过 5 个才默认折叠）；点击预览，右键加入聊天、浮窗打开、默认应用打开、定位或复制路径。 |
 | Git | 分支与当前变更文件数量（变更区为空标绿，仍有未暂存文件标黄）、暂存与未暂存分组、diff、分支删除、右键添加至聊天 / 定位 / 复制、commit（含 AI 生成提交信息）、git graph。 |
-| 任务 | 会话任务清单与完成状态，随任务变化实时刷新。 |
+| 任务 | 会话任务清单与完成状态，随任务变化实时刷新。启用官方时间线插件后优先展示当前活动任务树（含层级缩进、暂停/阻塞标签，任务名下方有官方加权口径的进度条与百分比，未完成项超过 10 条可折叠），没有时间线任务时回退待办清单。 |
 | 子代理任务 | 当前会话的子代理层级与状态，点击在右侧栏打开该子代理会话。 |
 | 计划清单 | plan 模式产出的计划与三种状态，点击查看计划全文。 |
 | 便笺 | 按工作区共享的多条便笺（标题只显示当前条数，达到上限标黄），支持图片序号与橙色图n引用、拖动排序、复制、引用到输入框、图片预览缩放、导入与发送到聊天输入框；输入框模型按钮左侧提供从聊天创建便笺快捷按钮；编辑时可用 `@` 引用文件与会话、用 `/` 选择技能。 |
@@ -166,7 +166,9 @@
 
 ### 任务模块
 
-任务清单使用 DSH 官方图标标记待完成、执行中和已完成的任务。已完成的任务收在列表下方，可展开查看。底部给出已完成、进行中与待处理的数量，任务变化时列表自动刷新。没有任务时模块不展示。本轮正常结束且清单中的任务全部完成后，模块自动隐藏。任务仍在进行、待处理或本轮异常中断时，模块保留。
+任务清单使用 DSH 官方图标标记待完成、执行中和已完成的任务，随任务变化实时刷新。启用官方时间线插件后，任务模块优先只读展示当前会话的活动任务树：任务树标题下方显示按官方加权口径计算的进度条与百分比完成度，子任务按层级缩进，暂停与阻塞另有标签，底部同时列出对应数量，未完成项超过 10 条时折叠。时间线没有可见任务时（插件未启用或任务为空），沿用原有待办清单；来源切换时不会把两套任务混在一起。
+
+已完成的任务收在列表下方，可展开查看。底部给出已完成、进行中与待处理的数量。没有任务时模块不展示。本轮正常结束且当前显示的清单全部完成后，模块自动隐藏。任务仍在进行、待处理或本轮异常中断时，模块保留。
 
 ![任务模块](docs/module-tasks.png)
 
@@ -273,7 +275,7 @@ hud设置页面：
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.25.8
+dsh plugin --profile web add dsh-awesome-hud@0.25.9
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -285,7 +287,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.8
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.8"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.9"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -303,7 +305,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.8/dsh-awesome-hud-0.25.8.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.9/dsh-awesome-hud-0.25.9.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -316,7 +318,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.8
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.9
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -398,10 +400,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.25.8）
+## ⬆️ 升级说明（v0.11.x → v0.25.9）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.25.9** 修复便笺正文滚动卡顿。编辑弹窗和内联视图复用 DSH 官方补全菜单，`/` 展示全部可用技能，单击技能或文件引用可在侧栏预览。
 
 **v0.25.8** Git 模块加入 DSH 官方「本地变更」入口，模块内的变更文件列表可关闭。子代理任务按创建时间倒序展示，支持官方悬停卡。任务和计划清单改用状态图标，便笺缩略图和放大预览支持复制图片。
 

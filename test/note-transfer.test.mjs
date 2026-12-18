@@ -186,14 +186,14 @@ test("从聊天导入：先清空当前便笺（文字 + 图片），再写入�
   assert.match(body, /const content = await readComposerForNote\(targetSessionId\);/);
   // 源内容为空时直接返回，不清空便笺
   const emptyGuard = body.indexOf('toast(t("noteImportEmpty"))');
-  const clearStart = body.indexOf('persistDoc(withNotePatch(note.id, { text: "", imageRefs: [] }))');
+  const clearStart = body.indexOf('persistDoc(withNotePatch(note.id, { text: "", imageRefs: [], mentionKinds: [] }))');
   assert.ok(emptyGuard >= 0, "源为空要提示");
   assert.ok(clearStart > emptyGuard, "空源必须在清空便笺之前返回");
   // 两段式：先清空（释放旧图片 → 写空文字 → 清掉该便笺的图片桶）→ 再写入（文字 → 图片）
   assert.match(body, /releaseImages\(imagesRef\.current\);/);
-  assert.match(body, /const emptied = persistDoc\(withNotePatch\(note\.id, \{ text: "", imageRefs: \[\] \}\)\);/);
+  assert.match(body, /const emptied = persistDoc\(withNotePatch\(note\.id, \{ text: "", imageRefs: \[\], mentionKinds: \[\] \}\)\);/);
   assert.match(body, /queueImageWrite\(note\.id, \[\]\);/);
-  assert.match(body, /const written = persistDoc\(withNotePatch\(note\.id, \{ text: content\.text, imageRefs: \[\] \}\)\);/);
+  assert.match(body, /const written = persistDoc\(withNotePatch\(note\.id, \{ text: content\.text, imageRefs: \[\], mentionKinds: \[\] \}\)\);/);
   assert.match(body, /setImages\(incoming\);/);
   assert.match(body, /queueImageWrite\(note\.id, incoming\);/);
   assert.match(body, /const files = content\.files\.filter\(noteImageAcceptable\)\.slice\(0, NOTE_MAX_IMAGES\);/);

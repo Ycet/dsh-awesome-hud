@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.25.8)](#️-upgrade-notes-v011x--v0258)
+- [⬆️ Upgrade Notes (v0.11.x → v0.25.9)](#️-upgrade-notes-v011x--v0259)
 - [📄 License](#-license)
 
 ---
@@ -54,7 +54,7 @@ Click to jump to a section.
 | Usage | DeepSeek balance, OpenCode Go quota and Codex quota; one of them can show in the title while folded. |
 | Outputs | Documents, sheets, slides, images, videos and txt files this session and its subagents wrote, delivered files and AI-generated images (folds by default only above five files); click to preview, right click to add to chat, open in a floating panel or the default application, reveal or copy a path. |
 | Git | Branch and the current changed file count (green when the changes area is empty, yellow while unstaged files remain), staged and unstaged groups, diff, branch delete, add to chat, reveal and copy from a right click, commit with AI message, git graph. |
-| Tasks | The session task list and states, refreshed as the tasks change. |
+| Tasks | The session task list and states, refreshed as the tasks change. With the official Timeline plugin enabled, it shows the active task tree with indentation, paused and blocked labels, an official weighted progress bar and percentage under the tree title, and folds unfinished items above 10; without timeline tasks it falls back to the todo list. |
 | Subagent tasks | Subagents of the current session with their states; open one in the right sidebar. |
 | Plan list | Plans from plan mode with three states; click a row to read the full plan. |
 | Notes | Notes shared by workspace (the title shows only the current count and turns yellow at the limit), with numbered images and orange 图n references, drag ordering, copying, quoting into the input, image preview zoom, and import or send to the chat input; a note shortcut sits left of the composer model selector; while editing, `@` references files and sessions and `/` picks a skill. |
@@ -166,7 +166,9 @@ The “git graph” button opens the commit list, loaded page by page (80 commit
 
 ### Tasks module
 
-The list uses native DSH icons for pending, in-progress, and completed tasks. Completed tasks stay at the bottom and can be expanded. The bottom line gives the done, running and pending counts, and the list refreshes as the tasks change. The module stays hidden without tasks. It also hides when the turn ends normally and every task is complete. The module stays visible while tasks are pending or in progress, or when a turn is interrupted.
+The list uses native DSH icons for pending, in-progress, and completed tasks, and refreshes as the tasks change. With the official Timeline plugin enabled, the module reads and shows the active task tree for the current session: under the tree title, a progress bar and percentage show the weighted completion in the official Timeline style; child tasks indent by level, paused and blocked tasks get their own labels, the bottom line lists their counts too, and unfinished tasks fold above 10. When Timeline has no visible tasks, such as when the plugin is off or the tree is empty, the existing todo list is used. The two sources are never mixed.
+
+Completed tasks stay at the bottom and can be expanded. The bottom line gives the done, running and pending counts. The module stays hidden without tasks. It also hides when the turn ends normally and every task in the current list is complete. The module stays visible while tasks are pending or in progress, or when a turn is interrupted.
 
 ![Tasks module](docs/module-tasks.png)
 
@@ -273,7 +275,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.25.8
+dsh plugin --profile web add dsh-awesome-hud@0.25.9
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -285,7 +287,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.8
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.8"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.9"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -303,7 +305,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.8/dsh-awesome-hud-0.25.8.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.9/dsh-awesome-hud-0.25.9.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -316,7 +318,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.8
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.9
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -398,10 +400,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.25.8)
+## ⬆️ Upgrade Notes (v0.11.x → v0.25.9)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.25.9** Fixed stuttering when scrolling the note body. Both editors use native DSH autocomplete. Type `/` to list all available skills or click a skill or file reference to preview it in the sidebar.
 
 **v0.25.8** Open the native Local Changes view from Git, and optionally hide the inline file lists. Subagents appear newest first and show the native details card on hover. Task and plan rows use status icons, and Notes can copy images from thumbnails or the full-size preview.
 

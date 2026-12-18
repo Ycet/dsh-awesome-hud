@@ -361,16 +361,19 @@ test("插件模块：三类状态插件同级优先，列表和全量弹窗使�
   assert.deepEqual(names(popupOf(world.render({ ...paged, plugins: cleared }))), rows.map((row) => row.name));
 });
 
-test("插件模块：有待更新插件时标题计数标签恒高亮，无待更新时保持灰色", () => {
+test("插件计数优先级：已启用异常标红，更新标黄，其余为灰色", () => {
   const world = makeWorld();
-  const withPending = world.render(baseProps(world, [selfRow, otherRow]));
-  assert.equal(nodes(withPending).find((node) => node.type === "ModuleHead").props.countPending, true,
-    "有待更新插件时不需要设置项即高亮");
-  const withoutPending = world.render(baseProps(world, [selfRow, { ...otherRow, pendingVersion: null }]));
-  assert.equal(nodes(withoutPending).find((node) => node.type === "ModuleHead").props.countPending, false,
-    "没有待更新时保持灰色");
-  const prereleaseOnly = world.render(baseProps(world, [{ ...otherRow, pendingVersion: null, prereleaseVersion: "1.3.0-rc.1" }]));
-  assert.equal(nodes(prereleaseOnly).find((node) => node.type === "ModuleHead").props.countPending, true);
+  const tone = (...plugins) => nodes(world.render(baseProps(world, plugins)))
+    .find((node) => node.type === "ModuleHead").props.countTone;
+  const issue = { ...otherRow, abnormal: true, pendingVersion: null };
+  const disabled = { ...issue, enabled: false };
+  const prerelease = { ...selfRow, prereleaseVersion: "1.3.0-rc.1" };
+  assert.equal(tone(selfRow, otherRow), "warn");
+  assert.equal(tone(disabled), undefined);
+  assert.equal(tone(disabled, prerelease), "warn");
+  assert.equal(tone({ ...issue, enabled: true }), "error");
+  assert.equal(tone({ ...issue, enabled: true }, prerelease), "error");
+  assert.equal(tone(selfRow), undefined);
 });
 
 function nativePluginManager() {

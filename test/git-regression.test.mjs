@@ -154,6 +154,39 @@ test('提交：正常提交、空暂存区与非法信息都被正确拒绝', { 
   } finally { await cleanupRepo(root); }
 });
 
+test('提交：多行提交信息完整写入，CRLF 统一为 LF', { timeout: 30000 }, async () => {
+  const root = await createRepo('hud-reg-commit-multiline-');
+  try {
+    const { call } = createHarness(root);
+    await writeFile(join(root, 'tracked.txt'), 'two\n');
+    await call('git/stage-all');
+
+    // 标题 + 空行 + 多行正文：换行必须原样保留，不能被截成首行或整条拒绝
+    const message = '[261219] hud-regression v0.0.2：支持多行提交信息\n\n正文第一行：说明改动原因\n正文第二行：补充影响范围';
+    const committed = await call('git/commit', { message });
+    assert.equal(committed.status, 200, JSON.stringify(committed));
+    const log = await gitIn(root, ['log', '-1', '--pretty=format:%B']);
+    assert.equal(log, `${message}\n`);
+
+    // 宿主接口也可能收到 CRLF：写入提交对象前统一归一为 LF，不残留 \r
+    await writeFile(join(root, 'tracked.txt'), 'three\n');
+    await call('git/stage-all');
+    const crlf = '[261219] hud-regression v0.0.2：Windows 换行\r\n\r\n正文第一行\r\n正文第二行';
+    const second = await call('git/commit', { message: crlf });
+    assert.equal(second.status, 200, JSON.stringify(second));
+    const secondLog = await gitIn(root, ['log', '-1', '--pretty=format:%B']);
+    assert.equal(secondLog, '[261219] hud-regression v0.0.2：Windows 换行\n\n正文第一行\n正文第二行\n');
+    assert.equal(secondLog.includes('\r'), false, '提交信息不应残留 CR');
+
+    // 只含换行与空白的提交信息仍按空提交信息拒绝
+    await writeFile(join(root, 'tracked.txt'), 'four\n');
+    await call('git/stage-all');
+    const blankLines = await call('git/commit', { message: '\n  \n\n' });
+    assert.equal(blankLines.status, 400);
+    assert.match(blankLines.error, /提交信息不能为空/);
+  } finally { await cleanupRepo(root); }
+});
+
 test('撤销：未跟踪文件删除、已跟踪文件还原、revert-all 不影响暂存区', { timeout: 30000 }, async () => {
   const root = await createRepo('hud-reg-revert-');
   try {

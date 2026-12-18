@@ -52,7 +52,7 @@ test("补全实现存在：token 解析、菜单、数据源与样式", () => {
 });
 
 test("便笺 textarea 挂输入/点击/键盘监听并渲染菜单", () => {
-  const noteStart = source.indexOf('className: "hud-note-editorbox"');
+  const noteStart = source.indexOf('className: "hud-note-editorbox",');
   assert.ok(noteStart > 0, "应存在便笺高亮输入框");
   const noteBlock = source.slice(noteStart, source.indexOf("const renderNoteButtons", noteStart));
   assert.match(noteBlock, /updateNote\(note\.id, \{ text: area\.value \}, \{ inputType \}\)/, "仍即时写回文字");
@@ -115,7 +115,7 @@ test("noteSessionMention：纯文本 @标题，含空格时加引号", () => {
   assert.equal(noteSessionMention("标题", ""), "");
 });
 
-test("noteFilterSkills：前缀优先、子串次之，空查询按原顺序截断", () => {
+test("noteFilterSkills：前缀优先、子串次之，空查询按原顺序展示", () => {
   const { noteFilterSkills } = loadPure();
   const items = [{ name: "write-doc" }, { name: "doc-lint" }, { name: "other" }];
   assert.deepEqual(JSON.parse(JSON.stringify(noteFilterSkills(items, "doc").map((item) => item.name))), ["doc-lint", "write-doc"]);
@@ -150,4 +150,62 @@ test("说明页便笺引用文案与菜单字典成对", () => {
     assert.equal(typeof dicts[lang].guideNoteQuote, "string", `${lang} 缺少便笺引用说明`);
     assert.match(dicts[lang].guideNoteQuote, /@/);
   }
+});
+
+test("便笺 / 菜单不截断完整 Skill 目录", () => {
+  const { noteSkillItemsFrom } = loadPure();
+  const skills = Array.from({ length: 330 }, (_, index) => ({ name: `skill-${index}`, description: "" }));
+  assert.equal(noteSkillItemsFrom(skills, "").length, 330);
+  assert.equal(noteSkillItemsFrom(skills, "skill-329")[0].mention, "/skill-329");
+});
+
+test("官方菜单使用便笺自己的候选快照和目录操作", () => {
+  const entry = { options: { id: "slash-menu" }, component() {}, locale: "slash.menu" };
+  const { noteNativeMenuComponent, OfficialNoteTriggerMenu } = vm.runInNewContext([
+    ...["noteMenuGroupTitle", "noteNativeMenuComponent", "noteNativeMenuData", "OfficialNoteTriggerMenu"].map((name) => extractFunction(name)),
+    "({ noteNativeMenuComponent, OfficialNoteTriggerMenu })",
+  ].join("\n"), {
+    ctx: { locale: { bind: () => (key) => key }, get: () => ({ entriesOfSlot: () => [entry] }) },
+    t: (key) => key,
+    react: { createElement: (type, props, ...children) => ({ type, props, children }) },
+    react_dom: { createPortal: (element) => element },
+    document: { body: {} },
+  });
+  assert.equal(noteNativeMenuComponent(), entry);
+  const folder = { group: "files", name: "docs/", fileKind: "directory", mention: "@docs/" };
+  const session = { group: "sessions", name: "测试会话", sessionId: "s1" };
+  const picks = [];
+  const menu = OfficialNoteTriggerMenu({
+    entry, kind: "@", items: [folder, session], active: 1, loading: false, drilled: true,
+    token: { query: "demo/", quoted: true }, style: { left: 10, top: 20, maxHeight: 400 },
+    onPick: (item, action) => picks.push([item.mention ?? item.sessionId, action]),
+  });
+  const [native] = menu.children;
+  assert.equal(native.type, entry.component);
+  assert.equal(native.props.menu.getSnapshot().highlight.source, "sessions");
+  native.props.onPick("files", 0, "drill");
+  native.props.onPick("sessions", 0);
+  native.props.onCrumb("files", 0);
+  assert.deepEqual(picks, [["@docs/", "drill"], ["s1", "settle"], ['@"', "drill"]]);
+});
+
+test("蓝字调用官方 Skill 和文件预览，按引用类别区分同名会话", async () => {
+  const scope = {};
+  const calls = [];
+  const service = { sessionOf: (target) => {
+    assert.equal(target, scope);
+    return { openReference: (source, { ref, appearance }) => { calls.push([source, ref, appearance]); return true; } };
+  } };
+  const open = vm.runInNewContext(`async ${extractFunction("openNoteReference")}\nopenNoteReference`, {
+    ctx: { get: (key) => key === "sessions" ? { scope: () => scope } : service },
+    noteSessionSnapshot: () => ({ s1: { cwd: "/workspace" } }),
+    remoteApi: () => ({ stat: async (_id, path) => ({ ok: path === "/workspace/old.md", value: { absolutePath: path } }) }),
+  });
+  assert.equal(await open("s1", "/skill"), true);
+  assert.equal(await open("s1", '@"My File.md"', "file"), true);
+  assert.equal(await open("s1", "@old.md"), true);
+  assert.equal(await open("s1", "@old.md", "session"), false);
+  assert.equal(await open("s1", "@docs/", "folder"), false);
+  assert.equal(await open("s1", "@unknown"), false);
+  assert.deepEqual(calls, [["skill", "/skill", undefined], ["reference", '@"My File.md"', "file"], ["reference", "@old.md", "file"]]);
 });

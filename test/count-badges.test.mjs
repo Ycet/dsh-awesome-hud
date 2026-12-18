@@ -134,8 +134,9 @@ test("Git 模块标题：旧快照缺 counts 时按文件列表计数；无变�
 });
 
 test("标题标签样式与接线：warn 黄、success 绿，写操作中仍显示进度文案", () => {
-  assert.match(source, /const countTone = props\.countTone === "warn" \|\| props\.countTone === "success" \? props\.countTone : undefined;/);
-  assert.match(source, /"data-pending": props\.countPending === true \? "true" : undefined,\s*\n\s*"data-tone": countTone,/);
+  assert.match(source, /const countTone = \["warn", "success", "error"\]\.includes\(props\.countTone\) \? props\.countTone : undefined;/);
+  assert.match(source, /"data-tone": countTone,/);
+  assert.match(source, /\.hud-module-pill\[data-tone=error\]\{color:var\(--dsw-alias-state-error-primary\)/);
   assert.match(source, /\.hud-module-pill\[data-tone=warn\]\{color:var\(--dsw-alias-state-warn-primary\);background:color-mix\(in srgb,var\(--dsw-alias-state-warn-primary\) 15%,transparent\)\}/);
   assert.match(source, /\.hud-module-pill\[data-tone=success\]\{color:var\(--dsw-alias-state-success-primary\);background:color-mix\(in srgb,var\(--dsw-alias-state-success-primary\) 15%,transparent\)\}/);
   assert.match(source, /\.hud-module-count\[data-tone=warn\]\{color:var\(--dsw-alias-state-warn-primary\)\}/);

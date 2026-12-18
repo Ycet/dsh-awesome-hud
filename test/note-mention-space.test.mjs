@@ -71,7 +71,7 @@ test("便笺补空格：pickTriggerItem 改走新规则，不再按空白整体�
   // 旧规则会把「后面是换行」当作已有分隔；本轮改成只看「后面是不是空格」。
   assert.equal(source.includes("const needsSpace = !/^\\s/.test(tail);"), false, "旧的空白判定已移除");
   assert.match(source, /const settled = noteSpaceAfterInsert\(inserted\.text, inserted\.caret\);/, "settle 分支调用新规则");
-  assert.match(source, /updateNote\(menu\.noteId, \{ text: settled\.text \}\);\s*\n\s*closeTriggerMenu\(\);\s*\n\s*restoreNoteCaret\(settled\.caret\);/, "写入补好空格的文本并按新光标恢复");
+  assert.match(source, /updateNote\(menu\.noteId, .*text: settled\.text.*\);\s*\n\s*closeTriggerMenu\(\);\s*\n\s*restoreNoteCaret\(settled\.caret\);/, "写入补好空格的文本并按新光标恢复");
 });
 
 test("便笺补空格：Tab 下钻目录后收起菜单也会结算（文本未被继续编辑时）", () => {
@@ -119,6 +119,7 @@ function loadPickFlow() {
   vm.runInContext([
     extractFunction("noteInsertToken"),
     extractFunction("noteSpaceAfterInsert"),
+    extractFunction("moveNoteMentionKinds"),
     `${extractArrowHandler("settleDrillPending")};`,
     `${extractArrowHandler("pickTriggerItem")};`,
     "this.pickTriggerItem = pickTriggerItem; this.settleDrillPending = settleDrillPending;",
@@ -139,6 +140,7 @@ test("v0.25.2 修复：下钻文件夹后选中文件，只插入文件路径而
   assert.equal(flow.drillPendingRef.current, null, "选中候选后先清掉下钻残留");
   flow.flush();
   assert.equal(flow.docRef.current.notes[0].text, "@docs/handoff/guide.md ", "旧文件夹文本不能覆盖刚选中的文件路径");
+  assert.deepEqual(JSON.parse(JSON.stringify(flow.docRef.current.notes[0].mentionKinds)), [{ start: 0, token: "@docs/handoff/guide.md", kind: "file" }]);
   assert.deepEqual(flow.carets, ["@docs/handoff/guide.md ".length], "光标落在补好空格后的文件引用末尾");
 });
 
