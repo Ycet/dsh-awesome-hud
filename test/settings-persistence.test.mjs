@@ -21,6 +21,10 @@ import {
   noteSettingsOf,
   normalizeGitSettings,
   gitSettingsOf,
+  defaultPlansSettings,
+  normalizePlansSettings,
+  sanitizePlansPatch,
+  plansSettingsOf,
   NOTE_COUNT_DEFAULT,
   normalizeModuleOrder,
   defaultModuleOrder,
@@ -123,8 +127,10 @@ function loadUseHudModules(options = {}) {
       return Number.isFinite(number) ? Math.min(20, Math.max(5, Math.round(number))) : NOTE_COUNT_DEFAULT;
     },
     normalizeNoteSettings,
-    defaultGitSettings: () => ({ view: 'list', showFiles: true }),
+    defaultGitSettings: () => ({ view: 'list', showFiles: true, destination: 'float', showLocalChanges: false }),
     normalizeGitSettings,
+    defaultPlansSettings,
+    normalizePlansSettings,
     GIT_VIEW_DEFAULT: 'list',
     OUTPUT_COUNT_MIN: 5,
     OUTPUT_COUNT_MAX: 20,
@@ -183,17 +189,15 @@ test("一次确认只发送一个同时包含模块与用量的设置请求", as
       order: defaultModuleOrder(),
       // v0.18.2：面板设置随同一次请求落盘；v0.20.0 追加便笺上限
       panel: defaultPanelSettings(),
-      note: { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false, composerButton: true },
-      git: { view: "list", showFiles: true },
+      note: { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false, composerButton: true, destination: "float" },
+      git: { view: "list", showFiles: true, destination: "float", showLocalChanges: false },
+      // 「计划清单」打开方式随同一次请求落盘（默认浮窗）。
+      plans: defaultPlansSettings(),
       // v0.21.2：置顶模块键随同一次请求落盘（空字符串 = 未置顶）。
       pinned: "",
       // v0.22.0：「产物」上限与监控格式同样随同一次请求落盘；
       // v0.23.0：追加手动添加开关与迁移标记（默认值原样下发）。
       outputs: defaultOutputSettings(),
-      // v0.23.1：插件设置默认（不分页）随同一次请求落盘。
-      plugins: defaultPluginsSettings(),
-      // v0.23.3：MCP 设置默认（不分页）随同一次请求落盘。
-      mcp: { paged: false, pageSize: 5 },
     },
   }]);
 });
@@ -203,15 +207,15 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
   const start = hostSource.indexOf("const settingsHandler =");
   const end = hostSource.indexOf("\n\n\tctx.effect", start);
   const context = vm.createContext({
-    normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizeGitPatch,
-    modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, normalizeNoteSettings, normalizeGitSettings, gitSettingsOf, NOTE_COUNT_DEFAULT,
+    normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizeGitPatch, sanitizePlansPatch,
+    modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, normalizeNoteSettings, normalizeGitSettings, gitSettingsOf, plansSettingsOf, normalizePlansSettings, NOTE_COUNT_DEFAULT,
     normalizeModuleOrder, defaultModuleOrder, sanitizePinnedPatch, pinnedOf, normalizePinned,
     outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
     pluginsSettingsOf, sanitizePluginsPatch, normalizePluginsSettings, defaultPluginsSettings,
     defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; const gitFilesReset = Promise.resolve(); const resetGitFilesIfForgeDisabled = async git => git; const officialForgeEnabled = async () => undefined; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   await context.handler(false, { modules: { git: false }, usage: { codex: false }, context: { barStyle: "segmented", showStats: false }, panel: { side: "left", newSessionOpen: true }, note: { maxCount: 8 } });
   const restored = await context.handler(true, null);
   assert.equal(restored.modules.git, false);
@@ -222,7 +226,7 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
   // v0.18.2：面板设置在进程内降级快照里同样可读回；v0.20.0 追加 style（未指定 → 默认 card）。
   assert.deepEqual(JSON.parse(JSON.stringify(restored.panel)), { style: "card", side: "left", newSessionOpen: true, chatOpen: true });
   // v0.20.0：便笺条数上限同样可读回。
-  assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 8, popupEdit: false, composerButton: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 8, popupEdit: false, composerButton: true, destination: "float" });
   // v0.23.1：插件设置同样可读回（未设置 → 默认不分页）。
   assert.deepEqual(JSON.parse(JSON.stringify(restored.plugins)), { paged: false, pageSize: 5 });
   // v0.23.3：MCP 设置同样可读回（未设置 → 默认不分页）。
@@ -234,15 +238,15 @@ test("profile 运行时设置服务缺失不得伪装为保存成功", async () 
   const start = hostSource.indexOf("const settingsHandler =");
   const end = hostSource.indexOf("\n\n\tctx.effect", start);
   const context = vm.createContext({
-    normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch,
-    modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, normalizeNoteSettings, normalizeGitSettings, gitSettingsOf, sanitizeGitPatch,
+    normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizePlansPatch,
+    modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, normalizeNoteSettings, normalizeGitSettings, gitSettingsOf, plansSettingsOf, normalizePlansSettings, sanitizeGitPatch,
     normalizeModuleOrder, defaultModuleOrder, sanitizePinnedPatch, pinnedOf, normalizePinned,
     outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
     pluginsSettingsOf, sanitizePluginsPatch, normalizePluginsSettings, defaultPluginsSettings,
     defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => ({ name: "test-profile" }) },
   });
-  vm.runInContext(`let settingsScope = null; const gitFilesReset = Promise.resolve(); const resetGitFilesIfForgeDisabled = async git => git; const officialForgeEnabled = async () => undefined; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   await assert.rejects(context.handler(false, { modules: { git: false } }), /未保存偏好/);
 });
 
@@ -261,7 +265,7 @@ test("较晚返回的初始化读取不会覆盖用户刚确认的设置", async
 });
 
 test("普通会话与新建会话页共用同一个原子设置确认入口", () => {
-  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, pluginsDraft, mcpDraft\)/);
+  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, plansDraft\)/);
   assert.doesNotMatch(source, /props\.onModulesChange\(draft\).*props\.onUsageChange/s);
   assert.match(source, /onSettingsChange: updateSettings/);
 });

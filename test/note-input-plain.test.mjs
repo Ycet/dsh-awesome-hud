@@ -189,23 +189,6 @@ test("官方菜单使用便笺自己的候选快照和目录操作", () => {
   assert.deepEqual(picks, [["@docs/", "drill"], ["s1", "settle"], ['@"', "drill"]]);
 });
 
-test("蓝字调用官方 Skill 和文件预览，按引用类别区分同名会话", async () => {
-  const scope = {};
-  const calls = [];
-  const service = { sessionOf: (target) => {
-    assert.equal(target, scope);
-    return { openReference: (source, { ref, appearance }) => { calls.push([source, ref, appearance]); return true; } };
-  } };
-  const open = vm.runInNewContext(`async ${extractFunction("openNoteReference")}\nopenNoteReference`, {
-    ctx: { get: (key) => key === "sessions" ? { scope: () => scope } : service },
-    noteSessionSnapshot: () => ({ s1: { cwd: "/workspace" } }),
-    remoteApi: () => ({ stat: async (_id, path) => ({ ok: path === "/workspace/old.md", value: { absolutePath: path } }) }),
-  });
-  assert.equal(await open("s1", "/skill"), true);
-  assert.equal(await open("s1", '@"My File.md"', "file"), true);
-  assert.equal(await open("s1", "@old.md"), true);
-  assert.equal(await open("s1", "@old.md", "session"), false);
-  assert.equal(await open("s1", "@docs/", "folder"), false);
-  assert.equal(await open("s1", "@unknown"), false);
-  assert.deepEqual(calls, [["skill", "/skill", undefined], ["reference", '@"My File.md"', "file"], ["reference", "@old.md", "file"]]);
+test("便笺中的 Skill 和文件引用不调用 DSH 预览", () => {
+  assert.doesNotMatch(source, /openNoteReference|noteReferenceAt|data-reference-hover|openReferenceTab/);
 });

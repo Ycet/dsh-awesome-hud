@@ -93,6 +93,8 @@ function createRuntime() {
     defaultGitSettings: () => ({ view: 'list' }),
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
     normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list' }),
+    defaultPlansSettings: () => ({ destination: 'float' }),
+    normalizePlansSettings: raw => ({ destination: raw?.destination === 'sidebar' ? 'sidebar' : 'float' }),
     GIT_VIEW_DEFAULT: 'list',
     OUTPUT_COUNT_MIN: 5,
     OUTPUT_COUNT_MAX: 20,
@@ -176,6 +178,7 @@ function createRuntime() {
       extractFunction('menuAnchorFrom'),
       extractFunction('HudMenu'),
       extractFunction('hudSelectMenuWidth'),
+      extractFunction('measureSelectLabelWidth'),
       extractFunction('selectMenuPlacement'),
       extractFunction('HudSelectGlyph'),
       extractFunction('HudSelect'),
@@ -257,16 +260,23 @@ test('版本数据：每个版本带合法更新时间，目录与卡片都展�
   assert.equal(byClass(dialog, 'hud-changelog-date').length, versions.length);
 });
 
+test('v0.26.0 将便笺编辑打开方式列入功能变更', () => {
+  const current = entries.find(entry => entry.version === 'v0.26.0');
+  const changes = current.groups.find(group => group.title === 'changelogGroupChange');
+  assert.ok(changes.items.includes('changelog0260NoteDestination'));
+  assert.ok(!current.groups.find(group => group.title === 'changelogGroupFeature').items.includes('changelog0260NoteDestination'));
+});
+
+test('v0.26.0 将计划清单浮窗归入体验优化', () => {
+  const current = entries.find(entry => entry.version === 'v0.26.0');
+  const group = current.groups.find(({ items }) => items.includes('changelog0260PlanFloat'));
+  assert.equal(group.title, 'changelogGroupExperience');
+});
+
 test('版本数据：倒序、版本号格式、首条等于 package.json 版本、键唯一、最多 20 条', () => {
   assert.ok(entries.length >= 2, '至少覆盖 v0.20.1 与 v0.20.0');
   // v0.21.0：数据源只保留最新 20 个版本（更旧记录删除，避免持续膨胀）。
   assert.ok(entries.length <= 20, `版本条目不得超过 20 条，实际 ${entries.length}`);
-  // v0.22.2：Git 刷新、折叠与分支菜单修复，另含宿主快照缓存代次修复。
-  assert.deepEqual(
-    groupTitles('v0.22.2'),
-    ['changelog0222GroupRefresh', 'changelog0222GroupFold', 'changelog0222GroupCache'],
-    'v0.22.2 的三个分组',
-  );
   assert.equal(entries.some((entry) => entry.version === 'v0.22.1'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.22.0'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.10'), false);
@@ -274,7 +284,7 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.8'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.7'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries[entries.length - 1].version, 'v0.22.2', '当前最旧条目为 v0.22.2');
+  assert.equal(entries[entries.length - 1].version, 'v0.22.3', '当前最旧条目为 v0.22.3');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。

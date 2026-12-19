@@ -255,14 +255,13 @@ test("HUD 设置弹窗：模块卡片列表、拖动排序、恢复默认均已�
   assert.match(source, /\.hud-settings-pane-modules\{[^}]*overflow:hidden/);
   assert.match(source, /\.hud-settings-pane-detail\{[^}]*overflow-y:auto/);
   // 右栏每个模块一张卡片（标题 + 若干设置行）。
-  // v0.21.0：新增「git变更」设置卡片；v0.23.1：新增「插件」设置卡片 → 7 段。
-  assert.equal((source.match(/className: "hud-settings-section hud-settings-section-card" \},/g) ?? []).length, 8, "面板/上下文/用量/产物/git变更/便笺/MCP/插件八段都应渲染为卡片");
+  assert.equal((source.match(/className: "hud-settings-section hud-settings-section-card" \},/g) ?? []).length, 7, "面板/上下文/用量/产物/git变更/计划清单/便笺七段都应渲染为卡片");
   assert.match(source, /className: "hud-settings-section-title" \}, t\("settingsGitTitle"\)\)/);
   assert.match(source, /\.hud-settings-section-card\{display:flex;flex-direction:column;gap:2px;padding:8px 12px 10px;border:1px solid/);
   assert.match(source, /className: "hud-settings-section-title" }, t\("settingsPanelTitle"\)\)/);
   assert.match(source, /className: "hud-settings-section-title" }, t\("settingsContextTitle"\)\)/);
   assert.match(source, /className: "hud-settings-section-title" }, t\("settingsUsageTitle"\)\)/);
-  assert.match(source, /className: "hud-settings-section-title" }, t\("settingsPluginsTitle"\)\)/);
+  assert.doesNotMatch(source, /settings(?:Mcp|Plugins)(?:Title|Paged|PageSize)/);
   assert.match(source, /settingsContextBarStyle/);
   assert.match(source, /settingsContextStats/);
   assert.match(source, /settingsContextUsage/);
@@ -316,8 +315,7 @@ test("HUD 设置弹窗：模块卡片列表、拖动排序、恢复默认均已�
   assert.match(source, /const cancelDrag = \(\) => \{/);
   // 「恢复默认」不提交拖动的半成品，只清理拖动状态。
   // v0.20.0：「恢复默认」同时复位便笺上限，再取消拖动。
-  // v0.24.2：右栏的 MCP 与插件设置也一并复位。
-  assert.match(source, /setPanelDraft\(defaultPanelSettings\(\)\);\n\t+setNoteDraft\(defaultNoteSettings\(\)\);\n\t+setGitDraft\(defaultGitSettings\(\)\);\n\t+\/\/ v0\.22\.0：「产物」上限与监控格式同样回到默认。\n\t+setOutputsDraft\(defaultOutputSettings\(\)\);\n\t+\/\/ v0\.24\.2 修复：右栏的「MCP」与「插件」设置此前漏复位，导致按钮亮着却点了没反应。\n\t+setPluginsDraft\(defaultPluginsSettings\(\)\);\n\t+setMcpDraft\(defaultMcpSettings\(\)\);\n\t+\/\/ v0\.21\.2：置顶一并清空（置顶状态属于左栏）。\n\t+setPinnedDraft\(""\);\n\t+pinBaselineRef\.current = null;\n\t+cancelDrag\(\);/);
+  assert.match(source, /setPanelDraft\(defaultPanelSettings\(\)\);\n\t+setNoteDraft\(defaultNoteSettings\(\)\);\n\t+setGitDraft\(defaultGitSettings\(\)\);\n\t+\/\/ 「计划清单」打开方式回到默认浮窗。\n\t+setPlansDraft\(defaultPlansSettings\(\)\);\n\t+\/\/ v0\.22\.0：「产物」上限与监控格式同样回到默认。\n\t+setOutputsDraft\(defaultOutputSettings\(\)\);\n\t+\/\/ v0\.21\.2：置顶一并清空（置顶状态属于左栏）。\n\t+setPinnedDraft\(""\);\n\t+pinBaselineRef\.current = null;\n\t+cancelDrag\(\);/);
   assert.match(source, /\.hud-settings-list\[data-settling=true\] \.hud-settings-card\{transition:none\}/);
   assert.match(source, /transition:border-color \.12s var\(--ds-ease-in-out,ease\),background \.12s var\(--ds-ease-in-out,ease\),opacity \.12s var\(--ds-ease-in-out,ease\),transform \.16s var\(--ds-ease-in-out,ease\)/);
 
@@ -328,11 +326,11 @@ test("HUD 设置弹窗：模块卡片列表、拖动排序、恢复默认均已�
   // v0.21.0：拆成左右两栏判定后合成 dirty（模块启用 + 排序 / 各模块功能设置）。
   // v0.21.2：置顶属于左栏，「左栏是否已是默认」也要看置顶。
   assert.match(source, /const modulesDefault = isDefaultModulesSettings\(draft, orderDraft, keys\) && pinnedDraft === "";/);
-  assert.match(source, /const featuresDefault = isDefaultFeatureSettings\(usageDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, pluginsDraft, mcpDraft\);/);
+  assert.match(source, /const featuresDefault = isDefaultFeatureSettings\(usageDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, plansDraft\);/);
   // dirty 走合成判定（左右两栏都等于默认才置灰），与拆分后的两项判定等价。
   // v0.21.2：恢复默认 = 没有置顶，因此存在置顶也算「非默认」。
-  assert.match(source, /const dirty = !isDefaultDraft\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, pluginsDraft, mcpDraft, keys\) \|\| pinnedDraft !== "";/);
-  assert.match(source, /function isDefaultDraft\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, pluginsDraft, mcpDraft, visibleModuleKeys\) \{/);
+  assert.match(source, /const dirty = !isDefaultDraft\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, keys, plansDraft\) \|\| pinnedDraft !== "";/);
+  assert.match(source, /function isDefaultDraft\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, visibleModuleKeys, plansDraft\) \{/);
   // v0.20.0：确认时一并提交便笺上限草稿，且先做上限校验；未改动时「保存设置」置灰。
   assert.match(source, /disabled: !edited,\s*\n\s*onClick: confirmSettings,/);
   // v0.20.0：确认按钮文案改为「保存设置」，且未改动时置灰。
@@ -340,7 +338,7 @@ test("HUD 设置弹窗：模块卡片列表、拖动排序、恢复默认均已�
   assert.match(source, /disabled: !edited,/);
   // v0.21.2 修复（issue：置顶恒在首位）：落盘前把置顶键提升到顺序最前。
   assert.match(source, /const savedOrder = pinnedKey !== "" \? \[pinnedKey, \.\.\.orderDraft\.filter\(\(key\) => key !== pinnedKey\)\] : orderDraft;/);
-  assert.match(source, /props\.onConfirm\(draft, usageDraft, savedOrder, contextDraft, panelDraft, noteDraft, gitDraft, pinnedKey, normalizeOutputSettings\(outputsDraft\), normalizePluginsSettings\(pluginsDraft\), normalizeMcpSettings\(mcpDraft\)\);/);
+  assert.match(source, /props\.onConfirm\(draft, usageDraft, savedOrder, contextDraft, panelDraft, noteDraft, gitDraft, pinnedKey, normalizeOutputSettings\(outputsDraft\), normalizePlansSettings\(plansDraft\)\);/);
   assert.match(source, /onClick: props\.onClose \}, t\("settingsCancel"\)\)/);
 });
 
@@ -376,7 +374,7 @@ test("排序经由设置链路持久化：hook 保存与读取都带上 order", 
   assert.match(source, /setOrder\(normalizeModuleOrder\(body\.order\)\);/);
   // 保存：请求体带 order，且未传时沿用当前顺序
   // v0.21.2：请求体追加置顶键。
-  assert.match(source, /call\("settings", \{ modules: nextModules, usage: nextUsage, context: nextContext, order: nextOrder, panel: nextPanel, note: nextNote, git: nextGit, pinned: nextPinned, outputs: nextOutputs, plugins: nextPlugins, mcp: nextMcp \}\)/);
+  assert.match(source, /call\("settings", \{ modules: nextModules, usage: nextUsage, context: nextContext, order: nextOrder, panel: nextPanel, note: nextNote, git: nextGit, pinned: nextPinned, outputs: nextOutputs, plans: nextPlans \}\)/);
   // v0.18.2：面板设置随同一次请求落盘。
   assert.match(source, /const nextPanel = normalizePanelSettings\(panelPatch === undefined \? panelRef\.current : \{ \.\.\.panelRef\.current, \.\.\.panelPatch \}\);/);
   assert.match(source, /const nextOrder = orderPatch === undefined \? \(orderRef\.current \?\? defaultModuleOrder\(\)\) : normalizeModuleOrder\(orderPatch\);/);
@@ -416,5 +414,5 @@ test("设置弹窗的关闭与焦点：Esc / 遮罩点击 / 取消确认，Tab �
   assert.match(source, /const closeSettings = react\.useCallback\(\(\) => \{ setModuleHovered\(false\); setSettingsOpen\(false\); \}, \[\]\);/);
   assert.match(source, /const openSettings = react\.useCallback\(\(\) => \{ setModuleHovered\(false\); setSettingsOpen\(true\); \}, \[\]\);/);
   assert.match(source, /react\.useEffect\(\(\) => \{ setModuleHovered\(false\); \}, \[settingsOpen\]\);/);
-  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, pluginsDraft, mcpDraft\);\n\t\t\t\t\t\tcloseSettings\(\);/);
+  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, plansDraft\);\n\t\t\t\t\t\tcloseSettings\(\);/);
 });

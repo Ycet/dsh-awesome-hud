@@ -72,14 +72,16 @@ function createRuntime(primitives, options = {}) {
     // v0.20.0：便笺条数上限（设置卡片 + 保存校验）
     NOTE_COUNT_MIN: 5,
     NOTE_COUNT_MAX: 20,
-    defaultNoteSettings: () => ({ maxCount: 5, popupEdit: false, composerButton: true }),
+    defaultNoteSettings: () => ({ maxCount: 5, composerButton: true, destination: 'float' }),
     normalizeNoteMaxCount: (value) => {
       const number = Number(value);
       return Number.isFinite(number) ? Math.min(20, Math.max(5, Math.round(number))) : 5;
     },
-    defaultGitSettings: () => ({ view: 'list', showFiles: true }),
+    defaultGitSettings: () => ({ view: 'list', showFiles: true, destination: 'float', showLocalChanges: false }),
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
-    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list', showFiles: raw?.showFiles !== false }),
+    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list', showFiles: raw?.showFiles !== false, destination: raw?.showFiles === false && raw?.destination === 'sidebar' ? 'sidebar' : 'float', showLocalChanges: raw?.showLocalChanges === true }),
+    defaultPlansSettings: () => ({ destination: 'float' }),
+    normalizePlansSettings: raw => ({ destination: raw?.destination === 'sidebar' ? 'sidebar' : 'float' }),
     GIT_VIEW_DEFAULT: 'list',
     OUTPUT_COUNT_MIN: 5,
     OUTPUT_COUNT_MAX: 20,
@@ -106,7 +108,7 @@ function createRuntime(primitives, options = {}) {
     normalizeMcpPageSize,
     sameMcpSettings: (value) => (value === null || value === undefined || typeof value !== 'object' ? true : value.paged !== true && normalizeMcpPageSize(value.pageSize) === MCP_PAGE_SIZE_DEFAULT),
     samePluginsSettings: value => (value === null || typeof value !== 'object' ? true : value.paged !== true && normalizePluginsPageSize(value.pageSize) === PLUGINS_PAGE_SIZE_DEFAULT),
-    normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, popupEdit: raw?.popupEdit === true, composerButton: raw?.composerButton !== false }),
+    normalizeNoteSettings: (raw) => ({ maxCount: raw !== null && raw !== undefined && Number.isFinite(Number(raw.maxCount)) ? Math.min(20, Math.max(5, Math.round(Number(raw.maxCount)))) : 5, composerButton: raw?.composerButton !== false, destination: raw?.destination === 'sidebar' ? 'sidebar' : 'float' }),
     // v0.21.2：置顶按钮的图钉图标走官方 primitives（officialIcon / OfficialIcon 均按真实源码抽取）
     noteCountViolations: options.noteViolations ?? (() => []),
     toast: (message) => { (options.toasts ?? []).push(message); },
@@ -156,6 +158,7 @@ function createRuntime(primitives, options = {}) {
      ${extractFunction('menuAnchorFrom')}
      ${extractFunction('HudMenu')}
      ${extractFunction('hudSelectMenuWidth')}
+     ${extractFunction('measureSelectLabelWidth')}
      ${extractFunction('selectMenuPlacement')}
      ${extractFunction('HudSelectGlyph')}
      ${extractFunction('HudSelect')}
@@ -209,9 +212,8 @@ function baseProps(overrides = {}) {
     context: defaultContextSettings(),
     order: normalizeModuleOrder(null),
     panel: defaultPanelSettings(),
-    note: { maxCount: 5, popupEdit: false },
+    note: { maxCount: 5 },
     git: { view: "list" },
-    officialLocalChangesAvailable: true,
     plugins: defaultPluginsSettings(),
     balanceAvailable: true,
     usageAvailability: { deepseek: true, opencode: true, codex: true },
@@ -231,7 +233,7 @@ const textOf = node => {
   return (node.children ?? []).flat(Infinity).map(textOf).join('');
 };
 
-test('左右分栏：左栏模块清单，右栏八个卡片式设置分区', () => {
+test('左右分栏：左栏模块清单，右栏七个卡片式设置分区', () => {
   const runtime = createRuntime(null);
   const dialog = runtime.render(baseProps());
 
@@ -247,12 +249,11 @@ test('左右分栏：左栏模块清单，右栏八个卡片式设置分区', ()
   assert.equal(nodes(left).filter(node => node.type === 'input').length, MODULE_KEYS.length);
   assert.equal(nodes(left).filter(node => node.props?.role === 'switch').length, 0, '左栏保留勾选框，不换开关');
 
-  // 右栏：面板 / 上下文 / 用量 / 产物 / git变更 / 便笺 / MCP / 插件 八张卡片，顺序固定（v0.23.3 新增 MCP 设置，排在插件之前）。
   const right = byClass(dialog, 'hud-settings-pane hud-settings-pane-detail')[0];
   const cards = byClass(right, 'hud-settings-section hud-settings-section-card');
-  assert.equal(cards.length, 8);
+  assert.equal(cards.length, 7);
   assert.deepEqual(cards.map(card => textOf(byClass(card, 'hud-settings-section-title')[0])), [
-    'settingsPanelTitle', 'settingsContextTitle', 'settingsUsageTitle', 'settingsOutputsTitle', 'settingsGitTitle', 'settingsNoteTitle', 'settingsMcpTitle', 'settingsPluginsTitle',
+    'settingsPanelTitle', 'settingsContextTitle', 'settingsUsageTitle', 'settingsOutputsTitle', 'settingsGitTitle', 'settingsPlansTitle', 'settingsNoteTitle',
   ]);
 });
 
@@ -347,13 +348,13 @@ test('「恢复默认设置」点击后在鼠标位置弹出三项菜单，选�
   assert.deepEqual(JSON.parse(JSON.stringify(draft)), defaultModules());
   assert.deepEqual(JSON.parse(JSON.stringify(orderDraft)), normalizeModuleOrder(null));
   assert.deepEqual(JSON.parse(JSON.stringify(contextDraft)), defaultContextSettings());
-  assert.deepEqual(JSON.parse(JSON.stringify(noteDraft)), { maxCount: 5, popupEdit: false, composerButton: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(noteDraft)), { maxCount: 5, composerButton: true, destination: 'float' });
 });
 
 test('设置弹窗高度固定：右栏独立滚动，不因新增设置行变高', () => {
   // v0.19.0：展示方式新增一行后，弹窗体高度由 CSS 固定（约等于 0.18.7 的内容高度），
   // 右栏自己滚动承载超长内容，弹窗本身不再随内容增高。
-  assert.match(clientSource, /\.hud-settings-modal-card\{width:min\(760px,calc\(100vw - 40px\)\);height:min\(760px,calc\(100vh - 24px\)\);max-height:calc\(100vh - 24px\)\}/);
+  assert.match(clientSource, /\.hud-settings-modal-card\{width:min\(760px,calc\(100vw - 40px\)\);height:760px;max-height:calc\(100vh - 24px\);min-height:0;flex:none;box-sizing:border-box\}/);
   assert.match(clientSource, /\.hud-settings-body\{flex:1 1 auto;min-height:0;position:relative;display:flex;align-items:stretch\}/);
   // 右栏可滚动、左栏不滚动（保持原设计）
   assert.match(clientSource, /\.hud-settings-pane-detail\{flex:1 1 auto;min-width:0;overflow-y:auto;overscroll-behavior:contain;/);
@@ -370,10 +371,10 @@ test('primitives 可用时右栏直接使用官方 Switch / SegmentedControl', (
 
   const official = nodes(dialog).filter(node => node.type === OfficialSwitch);
   // 面板 2 + 上下文 4（v0.22.1「始终显示占用明细」；v0.25.3 移除「折叠时保留进度条」）
-  // + 用量 3（折叠展示用下拉）+ 便笺 2（弹窗编辑、输入框按钮）
-  // + 产物 1 + Git 1（直接展示变更文件）+ MCP 1 + 插件 1 = 15
-  assert.equal(official.length, 15, '所有启停项都应走官方 Switch');
-  // v0.21.0：分段控件 3 个（面板样式 + 侧位 + git 变更查看方式）。
+  // + 用量 3（折叠展示用下拉）+ 便笺 1（输入框按钮）
+  // + 产物 1 + Git「本地变更」1 = 12
+  assert.equal(official.length, 12, '所有启停项都应走官方 Switch');
+  // 面板样式、侧位和 Git 查看方式继续使用分段控件。
   assert.equal(nodes(dialog).filter(node => node.type === OfficialSegmented).length, 3);
   // 官方组件必须收到受控 props。
   const first = official[0];
@@ -564,18 +565,15 @@ test('锁定项保留用户真实的关闭状态（不强行改成启用）', ()
 test('便笺设置卡片：数字步进器 5–20，确认时随设置一起提交 note', () => {
   const calls = [];
   const runtime = createRuntime(null);
-  const dialog = runtime.render(baseProps({ onConfirm: (...args) => calls.push(args) }));
+  const dialog = runtime.render(baseProps({ note: { maxCount: 5, popupEdit: true }, onConfirm: (...args) => calls.push(args) }));
   const cards = byClass(dialog, 'hud-settings-section hud-settings-section-card');
   const noteCard = cards.find(card => textOf(byClass(card, 'hud-settings-section-title')[0]) === 'settingsNoteTitle');
   assert.ok(noteCard, '右栏应有「便笺」设置卡片');
   const rows = byClass(noteCard, 'hud-setting-row');
   assert.equal(rows.length, 3);
   assert.match(textOf(rows[0]), /settingsNoteMax/);
-  assert.match(textOf(rows[1]), /settingsNotePopup/);
+  assert.match(textOf(rows[1]), /settingsNoteOpenMode/);
   assert.match(textOf(rows[2]), /settingsNoteComposerButton/);
-  const popupSwitch = nodes(rows[1]).find(node => node.type === 'button' && node.props?.role === 'switch');
-  assert.ok(popupSwitch, '弹窗编辑用开关');
-  assert.equal(popupSwitch.props['aria-checked'], false, '默认关闭');
   assert.equal(byClass(noteCard, 'hud-number-stepper').length, 1);
   const valueInput = nodes(noteCard).find(node => node.type === 'input' && node.props?.className === 'hud-number-input');
   assert.equal(valueInput.props.value, '5');
@@ -593,15 +591,43 @@ test('便笺设置卡片：数字步进器 5–20，确认时随设置一起提�
   const confirmButton = nodes(next).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
   confirmButton.props.onClick();
   assert.equal(calls.length, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 6, popupEdit: false, composerButton: true }, '确认时提交 note.maxCount');
-  // 打开弹窗编辑开关后再确认：popupEdit=true 一并提交。
-  const opened = runtime.render();
-  const openedCard = byClass(opened, 'hud-settings-section hud-settings-section-card').find(card => textOf(byClass(card, 'hud-settings-section-title')[0]) === 'settingsNoteTitle');
-  const popupToggle = nodes(openedCard).find(node => node.type === 'button' && node.props?.role === 'switch');
-  popupToggle.props.onClick();
-  const confirmed = runtime.render();
-  nodes(confirmed).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm').props.onClick();
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[1][5])), { maxCount: 6, popupEdit: true, composerButton: true }, '确认时提交 note.popupEdit');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 6, composerButton: true, destination: 'float' }, '确认时提交 note.maxCount');
+});
+
+test('便笺打开方式使用下拉菜单，切换后可保存且支持恢复默认', () => {
+  const calls = [];
+  const runtime = createRuntime(null);
+  const props = baseProps({ onConfirm: (...args) => calls.push(args) });
+  let tree = runtime.render(props);
+  const dropdown = (dialog) => nodes(dialog).find(node =>
+    node.props?.className === 'hud-select-trigger' && node.props['aria-label'] === 'settingsNoteOpenMode');
+  const save = (dialog) => nodes(dialog).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+  assert.equal(textOf(dropdown(tree)), 'settingsNoteOpenFloat');
+  assert.equal(save(tree).props.disabled, true);
+  dropdown(tree).props.onClick({});
+  tree = runtime.render();
+  const options = nodes(tree).filter(node => node.props?.role === 'menuitemradio');
+  assert.deepEqual(options.map(textOf), ['settingsNoteOpenFloat', 'settingsNoteOpenSidebar']);
+  options[1].props.onClick();
+  tree = runtime.render();
+  assert.equal(textOf(dropdown(tree)), 'settingsNoteOpenSidebar');
+  assert.equal(save(tree).props.disabled, false);
+  save(tree).props.onClick();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 5, composerButton: true, destination: 'sidebar' });
+
+  const reopened = createRuntime(null);
+  tree = reopened.render(baseProps({ note: { destination: 'sidebar' }, onConfirm: (...args) => calls.push(args) }));
+  assert.equal(textOf(dropdown(tree)), 'settingsNoteOpenSidebar');
+  assert.equal(save(tree).props.disabled, true);
+  const reset = nodes(tree).find(node => node.props?.['data-kind'] === 'reset');
+  assert.equal(reset.props.disabled, false);
+  reset.props.onClick({});
+  tree = reopened.render();
+  nodes(tree).find(node => node.props?.role === 'menuitem' && textOf(node) === 'settingsResetModuleSettings').props.onClick();
+  tree = reopened.render();
+  assert.equal(textOf(dropdown(tree)), 'settingsNoteOpenFloat');
+  save(tree).props.onClick();
+  assert.equal(calls[1][5].destination, 'float');
 });
 
 test('只关闭输入框快捷按钮也可以保存', () => {
@@ -616,7 +642,7 @@ test('只关闭输入框快捷按钮也可以保存', () => {
   const save = confirm(runtime.render());
   assert.equal(save.props.disabled, false);
   save.props.onClick();
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 5, popupEdit: false, composerButton: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 5, composerButton: false, destination: 'float' });
 });
 
 test('便笺上限降低导致工作区超限：仍然正常保存，不再拦截', () => {
@@ -636,7 +662,7 @@ test('便笺上限降低导致工作区超限：仍然正常保存，不再拦�
   confirmButton.props.onClick();
   assert.equal(calls.length, 1, 'v0.20.1：上限低于现有条数也照常保存');
   assert.equal(toasts.length, 0, '不再 toast 拦截');
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 6, popupEdit: false, composerButton: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][5])), { maxCount: 6, composerButton: true, destination: 'float' });
 });
 
 test('「保存设置」未改动时置灰；只改其它设置时便笺上限校验不再拦截保存', () => {
@@ -658,9 +684,8 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
   assert.equal(confirm().props.disabled, false, '改动后可点');
   confirm().props.onClick();
   assert.equal(calls.length, 1, '只改其它设置时必须能保存');
-  // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）；v0.22.0 再追加第 9 个（产物设置）；
-  // v0.23.1：再追加第 10 个（插件设置）；v0.23.3：再追加第 11 个（MCP 设置）。
-  assert.equal(calls[0].length, 11);
+  // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）；v0.22.0 再追加第 9 个（产物设置）；随后再追加第 10 个（计划清单设置）；
+  assert.equal(calls[0].length, 10);
   assert.equal(calls[0][7], '', '未置顶时提交空字符串');
   // v0.23.0：产物设置新增手动添加开关（与迁移标记一起随确认提交）。
   assert.deepEqual(calls[0][8], {
@@ -670,10 +695,6 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
     // 迁移标记随设置模型返回，但宿主保存时无条件置 1，客户端不可写。
     migrated: 0,
   }, '默认产物设置随确认提交');
-  // v0.23.1：插件设置默认（不分页）随确认提交。
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][9])), { paged: false, pageSize: 5 });
-  // v0.23.3：MCP 设置默认（不分页）随确认提交。
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][10])), { paged: false, pageSize: 5 });
 });
 
 test('调整便笺上限且工作区超限时同样保存成功', () => {
@@ -736,28 +757,46 @@ test('git 变更查看方式：切换为文件树并保存，重新打开设置�
   assert.equal(reopened.props['aria-checked'], true);
 });
 
-test('Git 变更文件开关默认开启，关闭后可保存并保留文件树视图', () => {
+test('Git 展示位置用下拉菜单，选侧栏时保留文件树视图', () => {
   const calls = [];
   const runtime = createRuntime(null);
   const dialog = runtime.render(baseProps({ git: { view: 'tree' }, onConfirm: (...args) => calls.push(args) }));
-  const findSwitch = (tree) => nodes(tree).find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === 'settingsGitShowFiles');
-  const findSave = (tree) => nodes(tree).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
-  assert.equal(findSwitch(dialog).props['aria-checked'], true);
-  assert.equal(findSave(dialog).props.disabled, true);
-  findSwitch(dialog).props.onClick();
-  const edited = runtime.render();
-  assert.equal(findSwitch(edited).props['aria-checked'], false);
-  assert.equal(findSave(edited).props.disabled, false);
-  findSave(edited).props.onClick();
-  const saved = JSON.parse(JSON.stringify(calls[0][6]));
-  assert.deepEqual(saved, { view: 'tree', showFiles: false });
-  assert.equal(findSwitch(runtime.render(baseProps({ git: saved }))).props['aria-checked'], false);
+  const trigger = (tree) => nodes(tree).find(node => node.props?.className === 'hud-select-trigger' && node.props?.['aria-label'] === 'settingsGitDisplay');
+  const save = (tree) => nodes(tree).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+  const displayRow = byClass(dialog, 'hud-setting-row').find(row => trigger(row));
+  assert.equal(textOf(byClass(displayRow, 'hud-setting-hint')[0]), 'settingsGitDisplayHint');
+  assert.equal(displayRow.props['data-control-flow'], 'wrap');
+  assert.equal(textOf(trigger(dialog)), 'settingsGitDisplayInline');
+  assert.equal(save(dialog).props.disabled, true);
 
-  const disabled = createRuntime(null).render(baseProps({ git: saved, officialLocalChangesAvailable: false }));
-  assert.equal(findSwitch(disabled), undefined, '官方插件未启用时不显示开关');
-  assert.equal(findSave(disabled).props.disabled, true, '隐藏的旧值不算作草稿改动');
-  const reenabled = createRuntime(null).render(baseProps({ git: { view: saved.view, showFiles: true } }));
-  assert.equal(findSwitch(reenabled).props['aria-checked'], true);
+  const choose = (runtime, tree, key, previous) => {
+    trigger(tree).props.onClick({ preventDefault() {} });
+    const options = nodes(runtime.render()).filter(node => node.props?.role === 'menuitemradio');
+    assert.deepEqual(options.map(node => node.props.key), ['inline', 'float', 'sidebar']);
+    assert.equal(options.find(node => node.props.key === previous).props['aria-checked'], true);
+    options.find(node => node.props.key === key).props.onClick();
+    return runtime.render();
+  };
+  const edited = choose(runtime, dialog, 'float', 'inline');
+  assert.equal(textOf(trigger(edited)), 'settingsGitDisplayFloat');
+  assert.equal(save(edited).props.disabled, false);
+  save(edited).props.onClick();
+  const saved = JSON.parse(JSON.stringify(calls[0][6]));
+  assert.deepEqual(saved, { view: 'tree', showFiles: false, destination: 'float', showLocalChanges: false });
+
+  const docked = createRuntime(null);
+  const reopened = docked.render(baseProps({ git: saved, onConfirm: (...args) => calls.push(args) }));
+  assert.equal(textOf(trigger(reopened)), 'settingsGitDisplayFloat');
+  assert.equal(save(reopened).props.disabled, true);
+  const changed = choose(docked, reopened, 'sidebar', 'float');
+  assert.equal(textOf(trigger(changed)), 'settingsGitDisplaySidebar');
+  assert.equal(save(changed).props.disabled, false, '只改浮窗为侧栏也应允许保存');
+  save(changed).props.onClick();
+  const savedSidebar = JSON.parse(JSON.stringify(calls[1][6]));
+  assert.deepEqual(savedSidebar, { view: 'tree', showFiles: false, destination: 'sidebar', showLocalChanges: false });
+  const final = createRuntime(null).render(baseProps({ git: savedSidebar }));
+  assert.equal(textOf(trigger(final)), 'settingsGitDisplaySidebar');
+  assert.equal(nodes(final).find(node => node.props?.className === 'hud-seg-item' && textOf(node) === 'settingsGitViewTree').props['aria-checked'], true);
 });
 
 // —— v0.21.2：模块置顶的交互行为（真实草稿状态机） ——
@@ -897,92 +936,121 @@ test('置顶：本页不展示的模块图钉置灰，恢复默认会清空置�
   assert.deepEqual(JSON.parse(JSON.stringify(calls[0][2])), normalizeModuleOrder(null), '顺序回到出厂顺序');
 });
 
-test('分页设置卡：分页开关关闭时「每页最大展示数量」置灰不可改，开启后可改', () => {
+test('旧插件与 MCP 分页设置不会生成设置卡或激活恢复默认', () => {
+  const runtime = createRuntime(null);
+  const dialog = runtime.render(baseProps({
+    plugins: { paged: true, pageSize: 12 },
+    mcp: { paged: true, pageSize: 10 },
+  }));
+  assert.doesNotMatch(textOf(dialog), /settings(?:Plugins|Mcp)(?:Title|Paged|PageSize)/);
+  for (const key of ['reset', 'confirm']) {
+    const button = nodes(dialog).find(node => node.type === 'button' && node.props?.['data-kind'] === key);
+    assert.equal(button.props.disabled, true);
+  }
+});
+
+test('计划清单设置卡片：位于 Git 设置卡片下方，切换打开方式并提交 plans', () => {
+  const calls = [];
+  const runtime = createRuntime(null);
+  let dialog = runtime.render(baseProps({ onConfirm: (...args) => calls.push(args) }));
+  const cardTitles = () => byClass(dialog, 'hud-settings-section hud-settings-section-card')
+    .map(card => textOf(byClass(card, 'hud-settings-section-title')[0]));
+  // 新卡片必须紧跟在「git变更」设置卡片下方、位于「便笺」卡片上方。
+  assert.deepEqual(cardTitles().slice(4, 6), ['settingsGitTitle', 'settingsPlansTitle']);
+  const triggerOf = tree => nodes(tree).find(node => node.props?.className === 'hud-select-trigger' && node.props?.['aria-label'] === 'settingsPlansOpenMode');
+  const saveOf = tree => nodes(tree).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+  const plansCard = () => byClass(dialog, 'hud-settings-section hud-settings-section-card')
+    .find(card => textOf(byClass(card, 'hud-settings-section-title')[0]) === 'settingsPlansTitle');
+  assert.ok(plansCard(), '右栏应有「计划清单」设置卡片');
+  assert.equal(textOf(byClass(plansCard(), 'hud-setting-hint')[0]), 'settingsPlansOpenModeHint');
+  assert.equal(textOf(triggerOf(dialog)), 'settingsPlansOpenFloat', '默认浮窗展示');
+  assert.equal(saveOf(dialog).props.disabled, true, '未改动时不可保存');
+
+  // 打开下拉：仅两个选项，当前选中浮窗。
+  triggerOf(dialog).props.onClick({ preventDefault() {} });
+  dialog = runtime.render();
+  const options = nodes(dialog).filter(node => node.props?.role === 'menuitemradio');
+  assert.deepEqual(options.map(node => node.props.key), ['float', 'sidebar']);
+  assert.equal(options.find(node => node.props.key === 'float').props['aria-checked'], true);
+  options.find(node => node.props.key === 'sidebar').props.onClick();
+  dialog = runtime.render();
+  assert.equal(textOf(triggerOf(dialog)), 'settingsPlansOpenSidebar');
+  assert.equal(saveOf(dialog).props.disabled, false, '切换后允许保存');
+  saveOf(dialog).props.onClick();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][9])), { destination: 'sidebar' }, '确认时提交 plans.destination=sidebar');
+
+  // 重新打开已保存为侧栏的设置：回显侧栏且未改动不可保存；改回浮窗可保存。
+  const reopened = createRuntime(null);
+  let tree = reopened.render(baseProps({ plans: { destination: 'sidebar' }, onConfirm: (...args) => calls.push(args) }));
+  const trigger2 = t => nodes(t).find(node => node.props?.className === 'hud-select-trigger' && node.props?.['aria-label'] === 'settingsPlansOpenMode');
+  const save2 = t => nodes(t).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+  assert.equal(textOf(trigger2(tree)), 'settingsPlansOpenSidebar');
+  assert.equal(save2(tree).props.disabled, true);
+  trigger2(tree).props.onClick({ preventDefault() {} });
+  const menu = reopened.render();
+  nodes(menu).filter(node => node.props?.role === 'menuitemradio').find(node => node.props.key === 'float').props.onClick();
+  tree = reopened.render();
+  assert.equal(textOf(trigger2(tree)), 'settingsPlansOpenFloat');
+  save2(tree).props.onClick();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1][9])), { destination: 'float' });
+});
+
+test('Git 设置：「本地变更」按钮开关默认隐藏，官方插件未启用时禁用', () => {
   const runtime = createRuntime(null);
   let dialog = runtime.render(baseProps());
-
-  // 找到「插件 / MCP」卡片里带数字步进器的那一行：标签文案即字典键（测试桩 t 直接回传 key）。
-  const rowOf = (labelKey) => nodes(dialog).find(node => node.props?.className === 'hud-setting-row'
-    && nodes(node).some(child => child.props?.className === 'hud-setting-name' && String(child.props?.children?.[1] ?? child.children?.[0] ?? '') === labelKey));
-
-  const pluginsRow = rowOf('settingsPluginsPageSize');
-  assert.ok(pluginsRow, '插件卡片有「每页最大展示数量」设置项');
-  const pluginsInput = nodes(pluginsRow).find(node => node.props?.className === 'hud-number-input');
-  assert.equal(pluginsInput.props.disabled, true, '未开启分页时数字不可编辑');
-  assert.equal(pluginsInput.props.min, PLUGINS_PAGE_SIZE_MIN);
-  assert.equal(pluginsInput.props.max, PLUGINS_PAGE_SIZE_MAX);
-  assert.ok(nodes(pluginsRow).some(node => node.props?.className === 'hud-setting-hint' && String(node.children?.[0]).includes('settingsPluginsPageSizeHintDisabled')), '置灰时给出「开启分页后生效」说明');
-
-  const mcpRow = rowOf('settingsMcpPageSize');
-  assert.ok(mcpRow, 'MCP 卡片有「每页最大展示MCP数」设置项');
-  assert.equal(nodes(mcpRow).find(node => node.props?.className === 'hud-number-input').props.disabled, true);
-
-  // 打开插件卡片的「分页展示」开关后，数字可编辑。
-  const pagedRow = nodes(dialog).find(node => node.props?.className === 'hud-setting-row'
-    && nodes(node).some(child => child.props?.className === 'hud-setting-name' && String(child.props?.children?.[1] ?? child.children?.[0] ?? '') === 'settingsPluginsPaged'));
-  const pagedSwitch = nodes(pagedRow).find(node => node.type === 'button' && node.props?.role === 'switch');
-  pagedSwitch.props.onClick();
+  const gitCard = () => byClass(dialog, 'hud-settings-section hud-settings-section-card')
+    .find(card => textOf(byClass(card, 'hud-settings-section-title')[0]) === 'settingsGitTitle');
+  assert.ok(gitCard(), '应有 Git 设置卡片');
+  const rows = byClass(gitCard(), 'hud-setting-row');
+  assert.deepEqual(rows.map(row => textOf(byClass(row, 'hud-setting-name')[0])), [
+    'settingsGitDisplay', 'settingsGitView', 'settingsGitLocalChanges',
+  ], '本地变更开关位于 Git 设置卡片内');
+  const localRow = () => byClass(gitCard(), 'hud-setting-row')
+    .find(row => textOf(byClass(row, 'hud-setting-name')[0]) === 'settingsGitLocalChanges');
+  const switchOf = () => nodes(localRow()).find(node => node.props?.role === 'switch');
+  const saveOf = () => nodes(dialog).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+  assert.equal(localRow().props['data-disabled'], true, '官方插件未启用时整行置灰');
+  assert.equal(textOf(byClass(localRow(), 'hud-setting-hint')[0]), 'settingsGitLocalChangesUnavailable');
+  assert.equal(switchOf().props.disabled, true, '开关禁用');
+  assert.equal(switchOf().props['aria-checked'], false, '默认隐藏');
+  // 禁用态点击不改变草稿。
+  switchOf().props.onClick();
   dialog = runtime.render();
-  const enabledInput = nodes(dialog).find(node => node.props?.className === 'hud-number-input' && node.props.disabled === false);
-  assert.ok(enabledInput, '开启分页后插件数量控件恢复可编辑');
-  // 已移除的弹窗模式设置项不应再出现。
-  assert.equal(nodes(dialog).some(node => String(node.props?.children?.[1] ?? node.children?.[0] ?? '') === 'settingsPluginsPopup'), false, '弹窗展示设置项已移除');
+  assert.equal(nodes(localRow()).find(node => node.props?.role === 'switch').props['aria-checked'], false);
+  assert.equal(saveOf().props.disabled, true, '未改动不可保存');
 });
 
-test('分页设置卡：只改「每页最大展示数量」也会激活「保存设置」并提交新值', () => {
-  // 回归用例：分页数量此前没参与「本次是否改过草稿」的比较，改了数量后保存按钮仍置灰。
-  const confirmations = [];
+test('Git 设置：启用官方插件后「本地变更」开关可打开并保存', () => {
+  const calls = [];
   const runtime = createRuntime(null);
-  const props = baseProps({
-    plugins: { paged: true, pageSize: PLUGINS_PAGE_SIZE_DEFAULT },
-    mcp: { paged: true, pageSize: MCP_PAGE_SIZE_DEFAULT },
-    onConfirm: (...args) => confirmations.push(args),
-  });
-  let dialog = runtime.render(props);
-
-  // 名称行取字典键（测试桩 t 原样回传 key），据此定位插件 / MCP 的数量步进器。
-  const rowOf = (labelKey) => nodes(dialog).find(node => node.props?.className === 'hud-setting-row'
-    && nodes(node).some(child => child.props?.className === 'hud-setting-name' && String(child.props?.children?.[1] ?? child.children?.[0] ?? '') === labelKey));
-  const plusOf = (labelKey) => nodes(rowOf(labelKey)).filter(node => node.props?.className === 'hud-number-step').at(-1);
-  const confirmOf = () => nodes(dialog).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
-
-  assert.equal(confirmOf().props.disabled, true, '刚打开时没有改动，保存按钮置灰');
-
-  // 插件每页数量 5 → 6。
-  plusOf('settingsPluginsPageSize').props.onClick();
+  let dialog = runtime.render(baseProps({ localChangesAvailable: true, onConfirm: (...args) => calls.push(args) }));
+  const gitCard = () => byClass(dialog, 'hud-settings-section hud-settings-section-card')
+    .find(card => textOf(byClass(card, 'hud-settings-section-title')[0]) === 'settingsGitTitle');
+  const localRow = () => byClass(gitCard(), 'hud-setting-row')
+    .find(row => textOf(byClass(row, 'hud-setting-name')[0]) === 'settingsGitLocalChanges');
+  const switchOf = () => nodes(localRow()).find(node => node.props?.role === 'switch');
+  const saveOf = () => nodes(dialog).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+  assert.equal(localRow().props['data-disabled'], false);
+  assert.equal(textOf(byClass(localRow(), 'hud-setting-hint')[0]), 'settingsGitLocalChangesHint');
+  assert.equal(switchOf().props.disabled, false);
+  assert.equal(switchOf().props['aria-checked'], false, '默认隐藏');
+  switchOf().props.onClick();
   dialog = runtime.render();
-  assert.equal(nodes(rowOf('settingsPluginsPageSize')).find(node => node.props?.className === 'hud-number-input').props.disabled, false, '分页开启后数量可编辑');
-  assert.equal(confirmOf().props.disabled, false, '只改插件每页数量也要激活保存按钮');
+  assert.equal(nodes(localRow()).find(node => node.props?.role === 'switch').props['aria-checked'], true, '点击后开启');
+  assert.equal(saveOf().props.disabled, false);
+  saveOf().props.onClick();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][6])), {
+    view: 'list', showFiles: true, destination: 'float', showLocalChanges: true,
+  }, '确认时提交 git.showLocalChanges=true');
 
-  // MCP 每页数量 5 → 6（再点一次插件行会变成 7，这里只验证 MCP 单独也能激活）。
-  plusOf('settingsMcpPageSize').props.onClick();
-  dialog = runtime.render();
-
-  confirmOf().props.onClick();
-  assert.equal(confirmations.length, 1);
-  const [pluginsSaved, mcpSaved] = confirmations[0].slice(-2);
-  assert.equal(JSON.parse(JSON.stringify(pluginsSaved)).pageSize, PLUGINS_PAGE_SIZE_DEFAULT + 1, '插件数量随保存一起提交');
-  assert.equal(JSON.parse(JSON.stringify(mcpSaved)).pageSize, MCP_PAGE_SIZE_DEFAULT + 1, 'MCP 数量随保存一起提交');
-});
-
-test('分页设置卡：只改「每页最大展示MCP数」也会激活「保存设置」', () => {
-  const confirmations = [];
-  const runtime = createRuntime(null);
-  let dialog = runtime.render(baseProps({
-    plugins: { paged: true, pageSize: PLUGINS_PAGE_SIZE_DEFAULT },
-    mcp: { paged: true, pageSize: MCP_PAGE_SIZE_DEFAULT },
-    onConfirm: (...args) => confirmations.push(args),
-  }));
-
-  const rowOf = (labelKey) => nodes(dialog).find(node => node.props?.className === 'hud-setting-row'
-    && nodes(node).some(child => child.props?.className === 'hud-setting-name' && String(child.props?.children?.[1] ?? child.children?.[0] ?? '') === labelKey));
-  const confirmOf = () => nodes(dialog).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
-
-  assert.equal(confirmOf().props.disabled, true);
-  nodes(rowOf('settingsMcpPageSize')).filter(node => node.props?.className === 'hud-number-step').at(-1).props.onClick();
-  dialog = runtime.render();
-  assert.equal(confirmOf().props.disabled, false, '只改 MCP 每页数量也要激活保存按钮');
-
-  confirmOf().props.onClick();
-  assert.equal(JSON.parse(JSON.stringify(confirmations[0].slice(-1)[0])).pageSize, MCP_PAGE_SIZE_DEFAULT + 1);
+  // 已保存为开启但官方插件当前不可用：开关保持显示开启但禁用，不可修改。
+  const off = createRuntime(null);
+  const tree = off.render(baseProps({ git: { showLocalChanges: true } }));
+  const row = byClass(tree, 'hud-setting-row').find(item => textOf(byClass(item, 'hud-setting-name')[0]) === 'settingsGitLocalChanges');
+  const control = nodes(row).find(node => node.props?.role === 'switch');
+  assert.equal(control.props['aria-checked'], true);
+  assert.equal(control.props.disabled, true);
+  assert.equal(textOf(byClass(row, 'hud-setting-hint')[0]), 'settingsGitLocalChangesUnavailable');
 });

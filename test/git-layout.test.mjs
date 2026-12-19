@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
-import { clientSource as source, extractFunction, hudClient, moduleOf, nodes } from "./helpers/client-harness.mjs";
+import { clientSource as source, extractFunction, hudClient, moduleOf, nodes, settled } from "./helpers/client-harness.mjs";
 
 test("本地变更：动作区之后复用环境模块的会话组件、样式和操作", () => {
   const resolveRow = vm.runInNewContext([
@@ -55,24 +55,159 @@ test("本地变更：动作区之后复用环境模块的会话组件、样式�
   assert.ok(actionsAt >= 0 && git.indexOf("react.createElement(OfficialLocalChanges") > actionsAt);
 });
 
-test("关闭内嵌变更文件时隐藏两组文件，保留本地变更入口和 Git 操作", () => {
+test("Git graph、commit 和 revert 弹窗挂到面板外的 body 层", async () => {
   const current = "fixture";
-  const client = hudClient({ current, state: { current, byId: { [current]: { cwd: "/repo" } } } });
+  const portals = [];
+  const snapshot = {
+    isRepo: true, branch: "main",
+    files: [{ path: "edited.txt", status: "M", unstaged: true }],
+  };
+  const client = hudClient({
+    current,
+    state: { current, byId: { [current]: { cwd: "/repo" } } },
+    respond: method => method === "git/graph" ? { ok: true, commits: [] } : { ok: true, ...snapshot },
+    reactDomOverrides: {
+      createPortal: (node, target) => {
+        portals.push({ node, target });
+        return { type: "portal", props: {}, children: [] };
+      },
+    },
+  });
   const git = moduleOf(client.panel(), "GitModule");
+  const render = client.mount({ ...git, props: { ...git.props, fold: false, git: snapshot } });
+  const dialogOf = tree => nodes(tree).find(node => node.props?.role === "dialog");
+  for (const [triggerLabel, dialogLabel] of [
+    ["gitGraph", "gitGraph"],
+    ["gitCommitTitle", "gitCommitTitle"],
+    ["gitRevertAllTitle", "gitRevertAllTitle"],
+  ]) {
+    const trigger = nodes(render()).find(node => node.type === "button" && node.props.title === triggerLabel);
+    assert.equal(trigger?.props.disabled, triggerLabel === "gitRevertAllTitle" ? false : undefined);
+    await trigger.props.onClick();
+    const tree = render();
+    assert.equal(dialogOf(tree), undefined, "弹窗不嵌套在 HUD 面板节点下");
+    const portal = portals.at(-1);
+    assert.ok(portal?.target);
+    const dialog = dialogOf(portal.node);
+    assert.equal(dialog?.props["aria-label"], dialogLabel);
+    const close = nodes(dialog).find(node => node.props?.className === "hud-modal-close");
+    close.props.onClick();
+    portals.length = 0;
+    render();
+    assert.equal(portals.length, 0);
+  }
+  assert.match(extractFunction("GitModule"), /createPortal\(\s*react\.createElement\(react\.Fragment, null, modal, confirmModal, commitModal\), document\.body\)/);
+});
+
+test("Git 查看变更文件使用官方浮窗或侧栏，保留暂存和变更分组及列表或文件树", async () => {
+  const current = "fixture";
+  const IconRightUpOutlineRegular = () => null;
+  const definitions = new Map();
+  const opens = [];
+  let mountedSession = current;
   const snapshot = {
     isRepo: true,
     branch: "main",
-    files: [{ path: "lib/example.txt", status: "M", staged: true, unstaged: true }],
+    files: [
+      { path: "lib/staged.txt", status: "M", staged: true },
+      { path: "lib/edited.txt", status: "M", unstaged: true },
+    ],
   };
-  const inPanel = (showFiles) => nodes(git.type({
-    ...git.props, fold: false, gitView: "tree", git: snapshot, localChangesSessionId: current, showFiles,
-  }));
-  assert.equal(inPanel(undefined).filter((node) => node.props?.className === "hud-git-group").length, 2);
-  const hidden = inPanel(false);
-  assert.equal(hidden.some((node) => node.props?.className === "hud-git-group"), false);
-  assert.equal(hidden.some((node) => node.props?.className === "hud-git-file-row"), false);
-  assert.ok(hidden.some((node) => node.props?.className === "hud-git-actions"));
-  assert.ok(hidden.some((node) => node.type?.name === "OfficialLocalChanges"));
+  const client = hudClient({
+    current,
+    state: { current, byId: { [current]: { cwd: "/repo" } } },
+    primitives: { IconRightUpOutlineRegular },
+    effectFilter: (label) => /styles|dictionaries|awesome-hud-git-files tab/.test(label),
+    respond: () => ({ ok: true, ...snapshot }),
+    extraServices: {
+      sidebarRightTabs: {
+        register: (definition) => {
+          definitions.set(definition.kind, definition);
+          return () => definitions.delete(definition.kind);
+        },
+        get: (kind) => definitions.get(kind),
+      },
+      sidebarRight: {
+        screen: () => ({ sessionId: mountedSession }),
+        openContent: (kind, params, options) => opens.push({ kind, params, options }),
+      },
+    },
+  });
+  const git = moduleOf(client.panel(), "GitModule");
+  const slot = client.slotEntries.find(({ meta }) => meta.name === "sidebar.right.pane.tab" && definitions.has(meta.key));
+  assert.ok(slot, "注册到 DSH 官方的右侧栏及浮窗内容槽位");
+  assert.equal(definitions.get(slot.meta.key).title(), "gitFilesPanelTitle");
+
+  const groupLabels = (tree) => nodes(tree)
+    .filter(node => node.props?.className === "hud-git-group")
+    .map(node => node.children[0].children[0]);
+  for (const [gitView, destination] of [["list", undefined], ["tree", "sidebar"], ["tree", "float"]]) {
+    const props = { ...git.props, fold: false, gitView, destination, git: snapshot, localChangesSessionId: current, showLocalChanges: true };
+    const inline = git.type(props);
+    assert.deepEqual(groupLabels(inline), ["staged", "changes"]);
+    assert.equal(moduleOf(inline, "GitFilesPanelTrigger"), undefined);
+
+    const tree = git.type({ ...props, showFiles: false });
+    assert.deepEqual(groupLabels(tree), []);
+    const body = nodes(tree).find(node => node.props?.className === "hud-module-body");
+    const localIndex = body.children.findIndex(node => node?.type?.name === "OfficialLocalChanges");
+    assert.ok(localIndex >= 0);
+    const trigger = body.children[localIndex + 1];
+    assert.equal(trigger.type.name, "GitFilesPanelTrigger");
+    const row = trigger.type(trigger.props);
+    const button = nodes(row).find(node => node.type === "button");
+    assert.ok(nodes(button).some(node => node.children.includes("gitFilesOpenPanel")));
+    assert.ok(nodes(button).some(node => node.props?.name === "git-adjustment"));
+    assert.ok(nodes(row).some(node => node.type === IconRightUpOutlineRegular));
+    mountedSession = "other-session";
+    const expectedCalls = opens.length;
+    button.props.onClick();
+    assert.equal(opens.length, expectedCalls, "切页时不能把变更文件打开到另一会话");
+    mountedSession = current;
+    button.props.onClick();
+    const { kind, params, options } = opens.at(-1);
+    assert.equal(kind, slot.meta.key);
+    assert.equal(options.destination, destination ?? "float");
+    assert.equal(options.key, opens[0].options.key, "两种展示位置为同一会话保留同一个标签键");
+    assert.equal(params.sessionId, props.sessionId);
+    assert.equal(params.gitView, gitView);
+    assert.equal(moduleOf(tree, "HudListDialog"), undefined);
+
+    const signal = new AbortController().signal;
+    const content = slot.Component({ useTabInfo: () => ({ tab: { visible: true, signal, navigation: { params } } }) });
+    const render = client.mount(content);
+    const effectStart = client.effects.length;
+    assert.equal(render().props.git, null);
+    const cleanup = client.effects.slice(effectStart).map(effect => effect());
+    await settled();
+    const floated = render();
+    const floatBody = floated.type(floated.props);
+    assert.deepEqual(groupLabels(floatBody), ["staged", "changes"]);
+    assert.equal(nodes(floatBody).filter(node => node.props?.className === "hud-git-dir-row").length, gitView === "tree" ? 2 : 0);
+    assert.equal(nodes(floatBody).some(node => node.props?.role === "dialog"), false);
+    assert.equal(nodes(floatBody).some(node => node.props?.className === "hud-git-actions"), false);
+    assert.equal(client.intervals.size, 1);
+    cleanup.forEach(dispose => dispose?.());
+    assert.equal(client.intervals.size, 0, "关闭或切走浮窗时停止独立轮询");
+  }
+});
+
+test("官方浮窗不可用时继续在 Git 模块直接展示文件，浮窗中的干净仓库显示空态", () => {
+  const current = "fixture";
+  const client = hudClient({ current, state: { current, byId: { [current]: { cwd: "/repo" } } } });
+  const git = moduleOf(client.panel(), "GitModule");
+  const preferredFloat = { ...git.props, fold: false, showFiles: false };
+  const tree = git.type({
+    ...preferredFloat,
+    git: { isRepo: true, branch: "main", files: [{ path: "edited.txt", status: "M", unstaged: true }] },
+  });
+  assert.equal(moduleOf(tree, "GitFilesPanelTrigger"), undefined);
+  assert.ok(nodes(tree).some(node => node.props?.className === "hud-git-file-row"));
+
+  const float = git.type({
+    ...preferredFloat, filesOnly: true, git: { isRepo: true, branch: "main", files: [] },
+  });
+  assert.ok(nodes(float).some(node => node.children?.includes("gitFilesEmpty")));
 });
 
 /** 取指定选择器的 CSS 规则体（源码里样式是压缩成一行写的）。 */
@@ -82,6 +217,11 @@ function ruleBody(selector) {
   const end = source.indexOf("}", start);
   return source.slice(start + selector.length + 1, end);
 }
+
+test("Git 文件浮窗超出可用高度时滚动，文件行和目录行保持完整高度", () => {
+  assert.match(ruleBody(".hud-git-files-panel"), /overflow(?:-y)?:auto/);
+  assert.match(ruleBody(".hud-git-files-panel > :is(.hud-git-file-row,.hud-git-dir-row)"), /flex-shrink:0/);
+});
 
 test("动作区：三等分铺满模块宽度，按钮内容居中且可收缩", () => {
   const actions = ruleBody(".hud-git-actions");
@@ -119,4 +259,28 @@ test("按钮文案不会换行：短标签在三分之一宽度内单行显示",
   assert.match(source, /t\("gitGraph"\)\),/);
   assert.match(source, /\}, react\.createElement\(Icon, \{ name: "commit" \}\), "commit"\),/);
   assert.match(source, /\}, react\.createElement\(Icon, \{ name: "revert", size: 13 \}\), "revert"\)\)/);
+});
+
+test("本地变更：默认隐藏，开启后才渲染；官方插件可用性按 forge.local 槽位注册判断", () => {
+  const current = "fixture";
+  const client = hudClient({ current, state: { current, byId: { [current]: { cwd: "/repo" } } } });
+  const git = moduleOf(client.panel(), "GitModule");
+  assert.equal(git.props.showLocalChanges, false, "默认隐藏（未从设置拿到开启值时传 false）");
+  const base = { ...git.props, fold: false, showFiles: false, git: { isRepo: true, branch: "main", files: [] } };
+  assert.equal(moduleOf(git.type({ ...base, showLocalChanges: undefined }), "OfficialLocalChanges"), undefined, "未传开关时隐藏");
+  assert.equal(moduleOf(git.type({ ...base, showLocalChanges: false }), "OfficialLocalChanges"), undefined, "关闭时隐藏");
+  assert.ok(moduleOf(git.type({ ...base, showLocalChanges: true }), "OfficialLocalChanges"), "开启后渲染官方本地变更入口");
+
+  const available = vm.runInNewContext([
+    'const SESSION_ENVIRONMENT_ROWS = "conversation.session.panel.environment.row";',
+    extractFunction("readSessionEnvironmentRows"),
+    extractFunction("officialLocalChangesAvailable"),
+    "officialLocalChangesAvailable;",
+  ].join("\n"));
+  const slotsOf = (rows) => ({ entriesOfSlot: () => rows });
+  assert.equal(available(slotsOf([])), false, "无注册行时不可用");
+  assert.equal(available(slotsOf([{ options: { id: "forge.local" }, component: () => null }])), false, "缺少 inject 不可用");
+  assert.equal(available(slotsOf([{ options: { id: "forge.local" }, inject: () => ({}) }])), false, "缺少组件不可用");
+  assert.equal(available(slotsOf([{ options: { id: "forge.local" }, component: () => null, inject: () => ({}) }])), true, "官方插件启用后可用");
+  assert.equal(available(undefined), false, "槽位服务缺失时安全回退为不可用");
 });

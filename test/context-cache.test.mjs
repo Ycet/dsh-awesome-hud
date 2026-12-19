@@ -303,7 +303,7 @@ test("上下文模块折叠：保留标题行与进度条（占用率仍在）�
 	assert.equal(expandButton.props["aria-label"], "expandModule");
 
 	// 折叠状态持久化（v0.21.2 起按会话保存）：默认集在 defaultFoldMap 里，逐字段收敛在 normalizeFoldMap 里。
-	assert.match(source, /return \{ context: false, tasks: false, subagents: false, plans: false, outputs: false, usage: true, git: true, note: true, todo: true, mcp: true, plugins: true \};/);
+	assert.match(source, /return \{ context: false, tasks: false, subagents: false, plans: false, outputs: false, usage: true, git: true, note: true, todo: true \};/);
 	assert.match(source, /for \(const key of FOLD_MODULE_KEYS\) \{\n\t+if \(typeof value\[key\] === "boolean"\) base\[key\] = value\[key\];/);
 	assert.match(source, /const FOLDS_STORAGE_KEY = "dsh-awesome-hud:folds:v2";/);
 	assert.match(source, /fold: folds\.context/);

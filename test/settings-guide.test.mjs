@@ -74,9 +74,11 @@ function createRuntime(primitives = null) {
       const number = Number(value);
       return Number.isFinite(number) ? Math.min(20, Math.max(5, Math.round(number))) : 5;
     },
-    defaultGitSettings: () => ({ view: 'list', showFiles: true }),
+    defaultGitSettings: () => ({ view: 'list', showFiles: true, destination: 'float', showLocalChanges: false }),
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
-    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list', showFiles: raw?.showFiles !== false }),
+    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list', showFiles: raw?.showFiles !== false, destination: raw?.showFiles === false && raw?.destination === 'sidebar' ? 'sidebar' : 'float', showLocalChanges: raw?.showLocalChanges === true }),
+    defaultPlansSettings: () => ({ destination: 'float' }),
+    normalizePlansSettings: raw => ({ destination: raw?.destination === 'sidebar' ? 'sidebar' : 'float' }),
     GIT_VIEW_DEFAULT: 'list',
     OUTPUT_COUNT_MIN: 5,
     OUTPUT_COUNT_MAX: 20,
@@ -157,6 +159,7 @@ function createRuntime(primitives = null) {
       extractFunction('menuAnchorFrom'),
       extractFunction('HudMenu'),
       extractFunction('hudSelectMenuWidth'),
+      extractFunction('measureSelectLabelWidth'),
       extractFunction('selectMenuPlacement'),
       extractFunction('HudSelectGlyph'),
       extractFunction('HudSelect'),
@@ -312,6 +315,7 @@ test('说明页：13 个模块小节，每节按小标题分组并逐行「名�
     const node = rendered[index];
     assert.equal(node.props.id, `hud-guide-section-${section.key}`);
     assert.equal(textOf(byClass(node, 'hud-guide-section-title')[0]), section.title);
+    assert.equal(textOf(byClass(node, 'hud-guide-section-summary')[0]), section.summary, `${section.key} 的简介应与大纲一致`);
     const groups = byClass(node, 'hud-guide-group');
     assert.equal(groups.length, section.groups.length, `${section.key} 的小标题数量与大纲一致`);
     let total = 0;
@@ -342,7 +346,7 @@ test('说明页：13 个模块小节，每节按小标题分组并逐行「名�
     // v0.24.3 增加「更多入口」与「悬停提示」）、
     // Git（7 + 3 + 4）、便笺（9 + 11，v0.22.0 增加「引用到输入框」与「切换便笺」）与计划清单（4 + 4）分多个小标题，允许更多；
     // 其余模块单小节按 12 条克制。
-    const limit = section.key === 'panel' ? 23 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 16 : 12;
+    const limit = section.key === 'panel' ? 23 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 18 : 12;
     assert.ok(total >= 3 && total <= limit, `${section.key} 整节条目总数应为 3–${limit} 条（保持简短）`);
   }
 });
@@ -441,10 +445,7 @@ test('底部栏常驻：未改动时「恢复默认」「保存设置」都置�
   assert.equal(footer()[1].props.disabled, false, '改动后「保存设置」可点');
   footer()[1].props.onClick();
   assert.equal(confirmations.length, 1);
-  // v0.21.2：追加第 8 个参数（置顶模块键）；v0.22.0 第 9 个（产物）；v0.23.1 第 10 个（插件）；v0.23.3 第 11 个（MCP）。
-  assert.equal(confirmations[0].length, 11, '确认时同时提交十一个草稿（含便笺、git 变更、置顶、产物、插件与 MCP 设置）');
-  assert.deepEqual(JSON.parse(JSON.stringify(confirmations[0][9])), { paged: false, pageSize: 5 }, '插件设置默认随确认提交');
-  assert.deepEqual(JSON.parse(JSON.stringify(confirmations[0][10])), { paged: false, pageSize: 5 }, 'MCP 设置默认随确认提交');
+  assert.equal(confirmations[0].length, 10, "确认提交当前设置草稿");
 });
 
 test('guideActiveKey：首屏 / 阈值边界 / 末尾 / 负滚动位置 / 空大纲', () => {
@@ -467,6 +468,7 @@ test('双语：大纲与标签引用的键在 zh / en 字典中都存在且非�
   const keys = ['settingsGuideTab'];
   for (const section of sections) {
     keys.push(section.title);
+    keys.push(section.summary);
     for (const group of section.groups) {
       keys.push(group.title);
       keys.push(...group.items);
@@ -488,7 +490,7 @@ test('双语：大纲与标签引用的键在 zh / en 字典中都存在且非�
 });
 
 test('样式：目录 240px 与设置页左栏对齐、内容区独立滚动、选中标签品牌色下划线', () => {
-  assert.match(clientSource, /\.hud-settings-head\{padding:0 14px;height:58px;align-items:stretch\}/);
+  assert.match(clientSource, /\.hud-settings-head\{flex:none;padding:0 14px;height:40px;align-items:stretch;box-sizing:border-box\}/);
   assert.match(clientSource, /\.hud-settings-tab\[data-active=true\]\{color:var\(--dsw-alias-label-primary\);border-bottom-color:var\(--dsw-alias-state-business-primary\)\}/);
   assert.match(clientSource, /\.hud-settings-body\{flex:1 1 auto;min-height:0;position:relative;display:flex;align-items:stretch\}/);
   assert.match(clientSource, /\.hud-guide-toc\{flex:none;width:240px;box-sizing:border-box;overflow-y:auto/);

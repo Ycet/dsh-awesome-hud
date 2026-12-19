@@ -25,7 +25,7 @@ test('duplicateNote：标题加后缀、副本紧随原条、图片按新 id 复
   assert.match(body, /readNoteImageValue\(scope\.key\)/);
   assert.match(body, /map\[copy\.id\] = sourceImages\.map\(\(entry\) => \(\{ \.\.\.entry \}\)\)/);
   assert.match(body, /writeNoteImageMap\(scope\.key, map\)/);
-  assert.match(body, /publishNoteChange\(scope\.key\)/);
+  assert.match(source, /if \(result\.persisted\) publishNoteChange\(scope\.key\)/);
 });
 
 test('上限保护：达到 maxCount 时不复制，弹出专用提示', () => {

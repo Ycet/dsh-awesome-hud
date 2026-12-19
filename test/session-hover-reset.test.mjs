@@ -48,7 +48,8 @@ function createSessionRuntime() {
     Icon: function Icon() { return null; },
     t: (key) => key,
   });
-  vm.runInContext(`${extractFunction('SessionModule')}\nthis.SessionModule = SessionModule;`, context);
+  vm.runInContext(`const SESSION_ENVIRONMENT_ROWS = "conversation.session.panel.environment.row";\n${extractFunction('readSessionEnvironmentRows')}\n${extractFunction('officialLocalChangesAvailable')}\n${extractFunction('SessionModule')}\nthis.SessionModule = SessionModule;`, context);
+  context.ctx = { slots: { entriesOfSlot: () => [] } };
   const render = () => {
     stateCursor = 0;
     effectCursor = 0;

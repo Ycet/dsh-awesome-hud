@@ -71,6 +71,40 @@ test("说明页文案：句长、标点与禁用词符合 ASD-STE100", () => {
   assert.deepEqual(problems, [], `共 ${problems.length} 处不符合 STE 口径`);
 });
 
+test("说明页文案：各节简介同样符合句长、标点与禁用词口径", () => {
+  const problems = [];
+  for (const section of sections) {
+    const key = section.summary;
+    if (typeof key !== "string" || key.length === 0) {
+      problems.push(`${section.key}：缺少小节简介键`);
+      continue;
+    }
+    const zhText = zh[key];
+    const enText = en[key];
+    if (typeof zhText !== "string" || typeof enText !== "string") {
+      problems.push(`${key}：缺少中英文案`);
+      continue;
+    }
+    const cases = [
+      ["zh", zhText, zhSentences, zhUnits, "。"],
+      ["en", enText, enSentences, enWords, "."],
+    ];
+    for (const [lang, text, toSentences, toLength, period] of cases) {
+      if (!text.endsWith(period)) problems.push(`${key}/${lang}：未以「${period}」结尾 → ${text}`);
+      if (FORBIDDEN_PUNCT.test(text)) problems.push(`${key}/${lang}：含分号或括号 → ${text}`);
+      if (lang === "en" && FORBIDDEN_EN.test(text)) problems.push(`${key}/${lang}：含 STE 禁用情态动词 → ${text}`);
+      if (lang === "zh" && FORBIDDEN_ZH.test(text)) problems.push(`${key}/${lang}：含「建议」→ ${text}`);
+      const sentences = toSentences(text);
+      if (sentences.length > 3) problems.push(`${key}/${lang}：${sentences.length} 句，上限 3 句 → ${text}`);
+      for (const sentence of sentences) {
+        const size = toLength(sentence);
+        if (size > LIMITS[lang]) problems.push(`${key}/${lang}：${size} > ${LIMITS[lang]} → ${sentence}`);
+      }
+    }
+  }
+  assert.deepEqual(problems, [], `共 ${problems.length} 处不符合 STE 口径`);
+});
+
 test("说明页文案：中英字典 guide 键成对，便笺关键键仍在", () => {
   const guideKeys = (dict) => Object.keys(dict).filter((key) => key.startsWith("guide")).sort();
   assert.deepEqual(guideKeys(zh), guideKeys(en), "中英字典的 guide 键必须一一对应");

@@ -63,9 +63,9 @@ function loadFolds(storage) {
 }
 
 const EXPANDED = ["context", "tasks", "subagents", "plans", "outputs"];
-const FOLDED = ["usage", "git", "note", "todo", "mcp", "plugins"];
+const FOLDED = ["usage", "git", "note", "todo"];
 
-test("新默认集：5 个展开、6 个折叠，覆盖全部可折叠模块", () => {
+test("新默认集：5 个展开、4 个折叠，覆盖全部可折叠模块", () => {
   const { defaultFoldMap, FOLD_MODULE_KEYS } = loadFolds(makeStorage());
   const defaults = defaultFoldMap();
   assert.deepEqual(Object.keys(defaults).sort(), [...FOLD_MODULE_KEYS].sort(), "默认集必须覆盖全部模块键");
@@ -76,10 +76,11 @@ test("新默认集：5 个展开、6 个折叠，覆盖全部可折叠模块", (
 test("坏数据逐字段回退默认值，不抛错", () => {
   const { normalizeFoldMap, defaultFoldMap } = loadFolds(makeStorage());
   assert.deepEqual(JSON.parse(JSON.stringify(normalizeFoldMap(null))), JSON.parse(JSON.stringify(defaultFoldMap())));
-  const partial = normalizeFoldMap({ git: false, note: "yes", extra: true });
+  const partial = normalizeFoldMap({ git: false, note: "yes", extra: true, mcp: false, plugins: true });
   assert.equal(partial.git, false, "合法布尔照用");
   assert.equal(partial.note, true, "坏类型回退默认（便笺默认折叠）");
   assert.equal("extra" in partial, false, "未知键丢弃");
+  assert.equal("mcp" in partial || "plugins" in partial, false, "忽略旧版列表模块的折叠设置");
 });
 
 test("读取：没有记录返回空表，旧全局键被删除且不迁移", () => {
@@ -124,10 +125,10 @@ test("按会话隔离：改 A 会话不影响 B 会话", () => {
   const { setFoldsForSession, foldsForSession } = loadFolds(makeStorage());
   let store = { sessions: {}, order: [] };
   store = setFoldsForSession(store, "s1", "git", true);
-  store = setFoldsForSession(store, "s2", "mcp", false);
+  store = setFoldsForSession(store, "s2", "note", false);
   assert.equal(foldsForSession(store, "s1").git, true);
   assert.equal(foldsForSession(store, "s2").git, true, "B 会话仍是默认折叠（git 默认折叠）");
-  assert.equal(foldsForSession(store, "s2").mcp, false, "B 会话自己的改动生效");
+  assert.equal(foldsForSession(store, "s2").note, false, "B 会话自己的改动生效");
   assert.equal(foldsForSession(store, "unknown").git, true, "没有记录用默认集");
 });
 
@@ -155,7 +156,7 @@ test("播种：从新建页创建会话时继承当时的折叠快照", () => {
   assert.equal(folds.context, true, "继承新建页的上下文折叠");
   assert.equal(folds.git, false, "继承新建页的 git 展开");
   assert.equal(folds.note, false, "继承新建页的便笺展开");
-  assert.equal(folds.mcp, true, "未提及的键仍用默认");
+  assert.equal(folds.todo, true, "未提及的键仍用默认");
   assert.deepEqual(JSON.parse(JSON.stringify(store.order)), ["fresh"]);
 });
 
@@ -195,7 +196,7 @@ test("新建页访问状态机：从会话页进入即重置，同一次访问�
   const changed = () => {
     const folds = normalizeFoldMap(defaultFoldMap());
     folds.note = false;
-    folds.mcp = false;
+    folds.git = false;
     return folds;
   };
 

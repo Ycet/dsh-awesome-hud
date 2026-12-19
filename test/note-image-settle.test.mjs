@@ -50,7 +50,9 @@ test("拖动预览与站位保持原样：拖动中各缩略图仍有 translateX
 });
 
 test("卸载时清理落位定时器，避免对已卸载组件 setState", () => {
-  assert.match(source, /if \(imageSettleTimerRef\.current !== null\) globalThis\.clearTimeout\?\.\(imageSettleTimerRef\.current\);\s*\n\s*if \(clearTimerRef\.current !== null\)/);
+  const cleanupStart = source.indexOf("// 卸载时释放 objectURL");
+  const cleanup = source.slice(cleanupStart, source.indexOf("// 其它标签页/窗口", cleanupStart));
+  assert.match(cleanup, /if \(imageSettleTimerRef\.current !== null\) globalThis\.clearTimeout\?\.\(imageSettleTimerRef\.current\);/);
   // 定时器回调先清句柄再复位状态
   assert.match(source, /imageSettleTimerRef\.current = null;\s*\n\s*setImageSettling\(false\);/);
 });

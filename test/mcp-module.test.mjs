@@ -1,4 +1,4 @@
-// dsh-awesome-hud — v0.25.0：MCP 模块行（图标 + 名称 + 失败标签 + 齿轮 + 开关）、合并分页/弹窗、启停分派与齿轮三级跳转
+// dsh-awesome-hud — v0.25.0：MCP 模块行（图标 + 名称 + 失败标签 + 齿轮 + 开关）、列表弹窗、启停分派与齿轮三级跳转
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -55,16 +55,19 @@ function makeWorld(options = {}) {
       },
       useRef: () => ({ current: null }),
       useEffect: () => undefined,
-      createElement: (type, props, ...children) => ({
-        type: typeof type === "string" ? type : type?.name ?? "Component",
-        props: props ?? {},
-        children,
-      }),
+      createElement: (type, props, ...children) => type.name === "HudListDialog"
+        ? type({ ...props, children })
+        : {
+          type: typeof type === "string" ? type : type?.name ?? "Component",
+          props: props ?? {},
+          children,
+        },
     },
     react_dom: { createPortal: (node) => node },
     document: options.document ?? { body: {}, querySelector: () => null },
     ModuleHead: (props) => ({ type: "ModuleHead", props, children: [] }),
     Icon: (props) => ({ type: "Icon", props, children: [] }),
+    isImeComposing: () => false,
     HudSwitch: (props) => ({ type: "HudSwitch", props, children: [] }),
     PluginDefaultArtwork: (props) => ({ type: "PluginDefaultArtwork", props, children: [] }),
     toast: (message, tone) => calls.toast.push({ message, tone }),
@@ -81,16 +84,14 @@ function makeWorld(options = {}) {
   });
   vm.runInContext(
     [
-      extractConst("MCP_PAGE_SIZE_MIN"),
-      extractConst("MCP_PAGE_SIZE_MAX"),
-      extractConst("MCP_PAGE_SIZE_DEFAULT"),
       extractConst("MCP_CONNECTOR_TAB_ID"),
       extractConst("MCP_INSTALLED_TAB_ID"),
       extractConst("MCP_CONNECTOR_TAB_LABELS"),
-      extractFunction("normalizeMcpPageSize"),
       extractFunction("pluginPageNavigationStore"),
       extractFunction("clickConnectorTabInDom"),
       extractFunction("openMcpConnectorPage"),
+      extractFunction("useOverlayDismiss"),
+      extractFunction("HudListDialog"),
       extractFunction("McpModule"),
       "this.McpModule = McpModule;",
     ].join("\n"),
@@ -99,14 +100,17 @@ function makeWorld(options = {}) {
   const render = (props) => {
     cursor = 0;
     return context.McpModule({
-      sessionId: "s1", servers: [], enabled: 0, total: 0, fold: false, paged: false, pageSize: 5,
+      servers: [], enabled: 0, total: 0,
       onState: (body) => calls.state.push(body),
       onMutate: () => {},
-      onFoldChange: () => {},
       ...props,
     });
   };
-  return { calls, render, context };
+  const openList = (props) => {
+    nodes(render(props)).find((node) => node.type === "ModuleHead").props.onOpenDialog();
+    return render(props);
+  };
+  return { calls, render, openList, context };
 }
 
 const nodes = (tree) => {
@@ -140,7 +144,7 @@ const ROWS = [
 
 test("MCP 行渲染：图标（连接器品牌图 / 占位插画）+ 名称 + 失败标签 + 齿轮 + 开关，齿轮在开关左侧", () => {
   const world = makeWorld();
-  const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
   const rows = byClass(tree, "hud-mcp-row");
   assert.equal(rows.length, 4);
   assert.deepEqual(rows.map((row) => row.props["data-kind"]), ["connector", "connector", "server", "server"]);
@@ -185,35 +189,36 @@ test("MCP 行渲染：图标（连接器品牌图 / 占位插画）+ 名称 + �
   assert.equal(gearOf(rows[2]).props["aria-label"], "设置 gpt_imagegen");
 });
 
-test("MCP 分页与全量弹窗作用于合并列表（连接器 + 自定义）", () => {
+test("MCP 点击标题打开合并列表弹窗，旧分页设置不限制条数", () => {
   const world = makeWorld();
   const list = [
     ROWS[0], ROWS[1],
     ...Array.from({ length: 5 }, (_, index) => ({ kind: "server", name: `srv-${index}`, id: `mcp-${index}`, enabled: index % 2 === 0 })),
   ];
-  const tree = world.render({ servers: list, enabled: 4, total: 7, paged: true, pageSize: 5 });
-  assert.equal(byClass(tree, "hud-mcp-row").length, 5, "每页只渲染 5 行");
-  const info = byClass(tree, "hud-plugin-page-info")[0];
-  assert.equal(textOf(info), "1/2");
-  // 「查看全部MCP」入口在翻页按钮上方。
-  const viewAll = nodes(tree).find((node) => node.props?.className === "hud-list-more hud-list-more-center");
-  assert.ok(viewAll);
-  assert.equal(textOf(viewAll), zh.mcpViewAll);
-  viewAll.props.onClick();
-  const opened = world.render({ servers: list, enabled: 4, total: 7, paged: true, pageSize: 5 });
-  const popupBody = nodes(opened).find((node) => String(node.props?.className ?? "").includes("hud-mcp-popup-body"));
-  assert.ok(popupBody, "点击查看全部后渲染全量弹窗");
-  const popupRows = nodes(popupBody).filter((node) => node.props?.className === "hud-mcp-row");
-  assert.equal(popupRows.length, 7, "弹窗里展示合并后的全部行");
-  assert.equal(popupRows.filter((row) => row.props["data-kind"] === "connector").length, 2);
-  // 弹窗里的行同样带齿轮与开关。
-  assert.equal(nodes(popupBody).filter((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear")).length, 7);
-  assert.equal(nodes(popupBody).filter((node) => node.type === "HudSwitch").length, 7);
+  const props = { servers: list, enabled: 4, total: 7, fold: true, paged: true, pageSize: 5 };
+  assert.equal(byClass(world.render(props), "hud-mcp-row").length, 0);
+
+  const opened = world.openList(props);
+  const dialog = nodes(opened).find((node) => node.props?.role === "dialog");
+  assert.equal(dialog.props["aria-label"], zh.mcpPopupTitle);
+  const rows = byClass(dialog, "hud-mcp-row");
+  assert.equal(rows.length, 7);
+  assert.equal(rows.filter((row) => row.props["data-kind"] === "connector").length, 2);
+  assert.ok(rows.every((row) => gearOf(row)));
+  assert.equal(byClass(opened, "hud-module-body").length, 0);
+
+  dialog.props.onKeyDown({ key: "Escape", stopPropagation() {} });
+  assert.equal(nodes(world.render(props)).some((node) => node.props?.role === "dialog"), false);
+});
+
+test("MCP 空列表也能打开弹窗", () => {
+  const world = makeWorld();
+  assert.equal(textOf(byClass(world.openList({}), "hud-row-label")[0]), zh.mcpNone);
 });
 
 test("启停分派：连接器带 kind 与包名，自定义 MCP 传 server；需重启时 toast 提示", async () => {
   const world = makeWorld({ toggleResult: { ok: true, servers: ROWS, enabled: 2, total: 4, needRestart: true } });
-  const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
   const rows = byClass(tree, "hud-mcp-row");
 
   await nodes(rows[0]).find((node) => node.type === "HudSwitch").props.onChange(false);
@@ -228,19 +233,19 @@ test("启停分派：连接器带 kind 与包名，自定义 MCP 传 server；�
 
 test("启停分派：连接器成功且无需重启保持静默；自定义 MCP 展示宿主 message", async () => {
   const silent = makeWorld({ toggleResult: { ok: true, servers: ROWS, enabled: 2, total: 4, needRestart: false } });
-  let tree = silent.render({ servers: ROWS, enabled: 2, total: 4 });
+  let tree = silent.openList({ servers: ROWS, enabled: 2, total: 4 });
   await nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "HudSwitch").props.onChange(true);
   assert.equal(silent.calls.toast.length, 0);
 
   const withMessage = makeWorld({ toggleResult: { ok: true, servers: ROWS, enabled: 2, total: 4, message: "已全局启用" } });
-  tree = withMessage.render({ servers: ROWS, enabled: 2, total: 4 });
+  tree = withMessage.openList({ servers: ROWS, enabled: 2, total: 4 });
   await nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "HudSwitch").props.onChange(false);
   assert.equal(withMessage.calls.toast.at(-1).message, "已全局启用");
 });
 
 test("齿轮 L1：官方连接器调用官方 openBundle 打开插件详情；自定义 MCP 仍定位 server:<行id>", () => {
   const world = makeWorld();
-  let tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  let tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
   const connectorGear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   connectorGear.props.onClick();
   assert.deepEqual(plain(world.calls.bundles), ["@deepseek-ai/dsh-notion"]);
@@ -248,7 +253,7 @@ test("齿轮 L1：官方连接器调用官方 openBundle 打开插件详情；�
   assert.deepEqual(world.calls.views, [], "官方连接器不再走连接器配置子页");
   assert.deepEqual(world.calls.tabs, [], "官方 openBundle 自带已安装标签切换");
 
-  tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
   let gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.deepEqual(world.calls.layout, ["plugins"]);
@@ -259,7 +264,7 @@ test("齿轮 L1：官方连接器调用官方 openBundle 打开插件详情；�
 test("齿轮降级：openBundle 缺失或抛错时，官方连接器走已安装标签的 package 详情页", () => {
   for (const options of [{ noOpenBundle: true }, { openBundleThrows: true }]) {
     const world = makeWorld(options);
-    const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+    const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
     const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
     gear.props.onClick();
     assert.deepEqual(world.calls.layout, ["plugins"]);
@@ -271,7 +276,7 @@ test("齿轮降级：openBundle 缺失或抛错时，官方连接器走已安装
 
 test("齿轮降级：官方连接器缺少 package 导航能力时打开插件列表并提示，不进入连接器配置页", () => {
   const world = makeWorld({ noOpenBundle: true, store: null });
-  const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
   const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.equal(world.calls.openList, 1);
@@ -283,7 +288,7 @@ test("齿轮降级：官方连接器缺少 package 导航能力时打开插件�
 
 test("齿轮 L2：store 只有切标签能力时只切到连接器标签页并归位列表", () => {
   const world = makeWorld({ store: { create: () => ({ actions: { setTab: (tab) => world.calls.tabs.push(tab) } }) } });
-  const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
   const gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.deepEqual(world.calls.tabs, ["connectors"]);
@@ -300,7 +305,7 @@ test("齿轮 L2 兜底：store 完全不可用时按标签栏文本点击「连�
       : null,
   };
   const world = makeWorld({ store: null, document });
-  const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
   const gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.deepEqual(clicked, ["connectors"]);
@@ -309,7 +314,7 @@ test("齿轮 L2 兜底：store 完全不可用时按标签栏文本点击「连�
 
 test("齿轮 L3：所有导航能力都不可用时打开插件页并 toast 提示手动路径", () => {
   const world = makeWorld({ store: null, layout: null });
-  const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
   const gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.equal(world.calls.openList, 1, "仍尝试打开插件页列表");
@@ -319,14 +324,14 @@ test("齿轮 L3：所有导航能力都不可用时打开插件页并 toast 提�
 
 test("齿轮：selectPanel 抛错不影响后续 store 跳转；任何导航失败都不抛出", () => {
   const world = makeWorld({ layoutThrows: true });
-  const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
   const gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   assert.doesNotThrow(() => gear.props.onClick());
   assert.deepEqual(plain(world.calls.views.at(-1)), { kind: "tabPage", tab: "connectors", page: "server:mcp-gpt-image" });
 
   // setTab / setView 都抛错 → 落到 DOM / 提示，并且不抛出。
   const throwing = makeWorld({ store: { create: () => ({ actions: { setTab: () => { throw new Error("boom"); }, setView: () => { throw new Error("boom"); } } }) } });
-  const tree2 = throwing.render({ servers: ROWS, enabled: 2, total: 4 });
+  const tree2 = throwing.openList({ servers: ROWS, enabled: 2, total: 4 });
   const gear2 = nodes(byClass(tree2, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   assert.doesNotThrow(() => gear2.props.onClick());
   assert.equal(throwing.calls.toast.at(-1).message, zh.mcpOpenSettingsManual);

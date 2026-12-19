@@ -34,10 +34,6 @@ test("默认隐藏、删除确认与触屏兜底保持不变", () => {
   assert.match(source, /@media\(hover:none\)\{\.hud-note-bar-title\{padding-right:92px\}\.hud-note-bar-actions\{opacity:1;visibility:visible\}\}/);
 });
 
-test("关闭弹窗仍会把焦点还原到触发元素（可见性由上面的焦点判定兜住）", () => {
-  assert.match(source, /return \(\) => \{ previous\?\.focus\?\.\(\); \};/);
-});
-
 test("v0.22.0：@ 引用按钮排在复制按钮之前，两者与删除同属悬浮操作区", () => {
   const atIndex = source.indexOf('t("noteAddToInput")');
   const copyIndex = source.indexOf('t("noteCopy")');

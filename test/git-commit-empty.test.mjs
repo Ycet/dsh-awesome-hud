@@ -19,7 +19,7 @@ const slice = (from, to, name) => {
 };
 
 test("模块动作区：commit 按钮不再按暂存数量置灰，仍绑定 openCommit", () => {
-  const actions = slice('react.createElement("div", { className: "hud-git-actions" }', 'stagedFiles.length === 0', "动作区");
+  const actions = slice('react.createElement("div", { className: "hud-git-actions" }', 'react.createElement(OfficialLocalChanges', "动作区");
   const commitStart = actions.indexOf('title: t("gitCommitTitle")');
   assert.ok(commitStart > 0, "动作区里应有 commit 按钮");
   const commitButton = actions.slice(Math.max(0, commitStart - 400), commitStart + 200);

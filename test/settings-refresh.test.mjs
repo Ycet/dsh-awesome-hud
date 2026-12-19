@@ -100,9 +100,11 @@ function createHarness(options = {}) {
       const number = Number(value);
       return Number.isFinite(number) ? Math.min(20, Math.max(5, Math.round(number))) : 5;
     },
-    defaultGitSettings: () => ({ view: 'list', showFiles: true }),
+    defaultGitSettings: () => ({ view: 'list', showFiles: true, destination: 'float', showLocalChanges: false }),
     normalizeGitView: value => value === 'tree' ? 'tree' : 'list',
-    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list', showFiles: raw?.showFiles !== false }),
+    normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list', showFiles: raw?.showFiles !== false, destination: raw?.showFiles === false && raw?.destination === 'sidebar' ? 'sidebar' : 'float', showLocalChanges: raw?.showLocalChanges === true }),
+    defaultPlansSettings: () => ({ destination: 'float' }),
+    normalizePlansSettings: raw => ({ destination: raw?.destination === 'sidebar' ? 'sidebar' : 'float' }),
     GIT_VIEW_DEFAULT: 'list',
     OUTPUT_COUNT_MIN: 5,
     OUTPUT_COUNT_MAX: 20,

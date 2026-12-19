@@ -198,7 +198,7 @@ test("从聊天导入：先清空当前便笺（文字 + 图片），再写入�
   assert.match(body, /queueImageWrite\(note\.id, incoming\);/);
   assert.match(body, /const files = content\.files\.filter\(noteImageAcceptable\)\.slice\(0, NOTE_MAX_IMAGES\);/);
   assert.match(body, /if \(content\.skippedFiles > 0\) toast\(interpolate\(t\("noteImportSkippedFiles"\), \{ count: content\.skippedFiles \}\), "warn"\);/);
-  assert.match(body, /publishNoteChange\(scope\.key\);/);
+  assert.match(source, /if \(result\.persisted\) publishNoteChange\(scope\.key\);/);
   // 清空失败时不写入新内容，并提示失败
   assert.match(body, /if \(!emptied\.persisted\) \{[\s\S]{0,120}toast\(t\("noteClearFailed"\)\);/);
 });

@@ -1,8 +1,8 @@
-// dsh-awesome-hud — v0.21.0：便笺内容编辑弹窗（设置开关 / 打开方式 / 布局 / 关闭与保存）
+// dsh-awesome-hud — 便笺编辑浮窗的复用、同步与图片写入。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import { clientSource as source, extractFunction, extractConst } from './helpers/client-harness.mjs';
+import { extractFunction, hudClient } from './helpers/client-harness.mjs';
 
 const cls = (node) => node?.props?.className;
 const byClass = (node, name) => nodes(node).filter((child) => typeof cls(child) === 'string' && cls(child).split(' ').includes(name));
@@ -28,8 +28,12 @@ const NOTE = { id: 'n1', title: '便笺1', text: '第一条', updatedAt: 1 };
  * 「点便笺条 → 弹窗打开 → 改标题 → 关闭」。
  */
 function loadNoteUi(options = {}) {
-  const states = [];
-  const refs = [];
+  let states = [];
+  let refs = [];
+  const instances = new Map();
+  const listeners = new Map();
+  const tabs = new Map();
+  const opens = [];
   const effects = [];
   const toasts = [];
   let stateCursor = 0;
@@ -49,7 +53,7 @@ function loadNoteUi(options = {}) {
     noteDrag: '拖动排序', noteTitlePlaceholder: '便笺标题', noteStorageUnavailable: '保存失败：无法写入本地存储',
     noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片', noteImageReference: '引用',
     noteImageLimit: '便笺最多保存 {count} 张图片', noteImageStorageUnavailable: '当前环境无法持久化图片',
-    noteClear: '清空', noteClearImages: '清空图片', noteClearText: '清空文字', noteClearAll: '清空全部', noteClearConfirm: '确定？', noteUndo: '撤回', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
+    noteClear: '清空', noteClearImages: '清空图片', noteClearText: '清空文字', noteClearAll: '清空全部', noteUndo: '撤回', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
     noteImportEmpty: '输入框里没有内容', noteSendToChat: '添加至聊天', noteConfirmOverwrite: '清空并写入',
     noteModule: '便笺', noteImportSkippedFiles: '跳过 {count} 个附件', noteEditDialogTitle: '编辑便笺',
     closeModal: '关闭',
@@ -57,11 +61,34 @@ function loadNoteUi(options = {}) {
   const context = vm.createContext({
     globalThis: {
       localStorage: local,
-      addEventListener() {},
-      removeEventListener() {},
+      CustomEvent: class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+      dispatchEvent(event) { for (const fn of listeners.get(event.type) ?? []) fn(event); },
       // v0.21.0：图片存储走 globalThis.indexedDB / globalThis.URL。
       indexedDB: options.indexedDB,
       URL: url,
+    },
+    ctx: {
+      get(name) {
+        if (options.native === false) return undefined;
+        if (name === 'sidebarRightTabs') return { get: (kind) => kind === 'awesome-hud-note-editor' };
+        if (name !== 'sidebarRight') return undefined;
+        return {
+          screen: () => ({ sessionId: options.screen?.() ?? 's1' }),
+          openContent(kind, params, placement) {
+            opens.push({ kind, params, placement });
+            const key = placement.key;
+            const tab = tabs.get(key) ?? { actions: { close: () => tabs.delete(key) } };
+            tab.navigation = { params };
+            tab.destination = placement.destination;
+            tabs.set(key, tab);
+          },
+        };
+      },
     },
     localStorage: local,
     Date, JSON, Object, Array, String, Number, Boolean, Set, Map, Math, Promise, console, setTimeout, clearTimeout,
@@ -72,6 +99,8 @@ function loadNoteUi(options = {}) {
     interpolate: (template, values) => String(template).replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? '')),
     toast: (message, kind) => toasts.push({ message, kind }),
     Icon: 'Icon',
+    officialIcon: () => null,
+    HudSelect: 'HudSelect',
     // v0.22.3：模块头的折叠箭头改为官方 chevron 组件，沙箱给出同名桩。
     FoldChevron: (props) => ({ type: 'FoldChevron', props: props ?? {}, children: [] }),
     IME_INPUT_PROPS: {},
@@ -95,7 +124,8 @@ function loadNoteUi(options = {}) {
     useState(init) {
       const index = stateCursor++;
       if (!(index in states)) states[index] = typeof init === 'function' ? init() : init;
-      return [states[index], (next) => { states[index] = typeof next === 'function' ? next(states[index]) : next; }];
+      const instance = states;
+      return [instance[index], (next) => { instance[index] = typeof next === 'function' ? next(instance[index]) : next; }];
     },
     useRef(value) {
       const index = refCursor++;
@@ -115,7 +145,6 @@ function loadNoteUi(options = {}) {
     const NOTE_MAX_IMAGES = 20;
     const NOTE_IMAGE_DB = 'dsh-awesome-hud';
     const NOTE_IMAGE_STORE = 'noteImages';
-    const NOTE_CLEAR_CONFIRM_MS = 2000;
     const NOTE_COUNT_MIN = 5;
     const NOTE_COUNT_MAX = 20;
     const NOTE_COUNT_DEFAULT = 5;
@@ -158,7 +187,13 @@ function loadNoteUi(options = {}) {
     ${extractFunction('useOverlayDismiss')}
     ${extractFunction('NoteConfirmDialog')}
     ${extractFunction('NoteImageLightbox')}
-    ${extractFunction('NoteEditorDialog')}
+    const NOTE_EDITOR_TAB = 'awesome-hud-note-editor';
+    const noteImageWriteQueues = new Map();
+    ${extractFunction('hudContentSidebar')}
+    ${extractFunction('openHudContentTab')}
+    ${extractFunction('openNoteFloat')}
+    ${extractFunction('NoteFloatTab')}
+    this.NoteFloatTab = NoteFloatTab;
     ${extractFunction('noteTokenSegments')}
     ${extractFunction('noteImageRefLabel')}
     ${extractFunction('normalizeNoteImageRefs')}
@@ -174,19 +209,27 @@ function loadNoteUi(options = {}) {
     ${extractFunction('NoteModule')}
     this.NoteModule = NoteModule;
   `, context);
-  const render = (props = {}) => {
+  const renderInstance = (component, props, key) => {
+    if (!instances.has(key)) instances.set(key, { states: [], refs: [] });
+    ({ states, refs } = instances.get(key));
     stateCursor = 0;
     refCursor = 0;
     effects.length = 0;
-    return context.NoteModule({
-      sessionId: 's1', workspaceKey: '/tmp/w', workspaceCandidates: [], sendSessionId: 's1', noteMaxCount: 5,
-      notePopupEdit: false, fold: false, onFold() {}, ...props,
-    });
+    return component(props);
   };
-  const flush = () => { for (const effect of effects.splice(0)) { const cleanup = effect(); if (typeof cleanup === 'function') cleanup(); } };
-  // 只执行 effect、保留 cleanup：用于验证异步图片读取完成前的竞态（图片被清空）。
+  const render = (props = {}) => renderInstance(context.NoteModule, {
+    sessionId: 's1', workspaceKey: '/tmp/w', workspaceCandidates: [], sendSessionId: 's1', noteMaxCount: 5,
+    fold: false, onFold() {}, ...props,
+  }, 'list');
+  const renderFloat = (sessionId = 's1') => {
+    const tab = tabs.get(sessionId);
+    if (!tab) return null;
+    const editor = context.NoteFloatTab({ useTabInfo: () => ({ panel: { isFloating: tab.destination === "float" }, tab }) });
+    return renderInstance(editor.type, editor.props, sessionId + editor.props.key);
+  };
   const runEffects = () => { for (const effect of effects.splice(0)) effect(); };
-  return { render, flush, runEffects, toasts, storage };
+  return { render, renderFloat, runEffects, opens, tabs, storage, pane: context.NoteFloatTab };
+
 }
 
 const storageWithNote = () => ({
@@ -202,269 +245,134 @@ const clickTitle = (tree, index = 0) => {
 };
 const readNotes = (storage) => JSON.parse(storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes;
 
-test('默认关闭：点击便笺条在模块内打开编辑视图，不出现弹窗', () => {
-  const ui = loadNoteUi({ storage: storageWithNote() });
-  let tree = ui.render();
-  assert.equal(byClass(tree, 'hud-note-editor').length, 0);
-  clickTitle(tree);
-  tree = ui.render();
-  assert.equal(byClass(tree, 'hud-note-editor').length, 1, '模块内编辑视图');
-  assert.equal(byClass(tree, 'hud-note-editor-modal').length, 0, '默认不弹窗');
-  assert.equal(byClass(tree, 'hud-note-back').length, 1);
-});
-
-test('开启后：点击便笺条打开弹窗，便笺模块保持列表视图', () => {
-  const ui = loadNoteUi({ storage: storageWithNote() });
-  let tree = ui.render({ notePopupEdit: true });
-  clickTitle(tree);
-  tree = ui.render({ notePopupEdit: true });
-
-  const modal = byClass(tree, 'hud-note-editor-modal');
-  assert.equal(modal.length, 1, '应打开便笺编辑弹窗');
-  assert.equal(modal[0].props.role, 'dialog');
-  assert.equal(modal[0].props['aria-modal'], 'true');
-  const card = byClass(tree, 'hud-note-editor-card');
-  assert.equal(card.length, 1);
-  assert.equal(textOf(byClass(tree, 'hud-modal-title')[0]), '编辑便笺');
-  // 模块仍是列表视图：便笺条还在，内联编辑视图与返回按钮都不出现。
-  assert.equal(byClass(tree, 'hud-note-bar').length, 1);
-  assert.equal(byClass(tree, 'hud-note-list').length, 1);
-  assert.equal(byClass(tree, 'hud-note-editor').length, 0);
-  assert.equal(byClass(tree, 'hud-note-back').length, 0);
-  // 弹窗正文：标题输入 + 固定高度正文 + 三个动作按钮；无拖动柄。
-  assert.equal(byClass(tree, 'hud-note-title-input').length, 1);
-  const area = byClass(tree, 'hud-note-area')[0];
-  assert.equal(area.props.value, '第一条');
-  assert.equal(area.props.style, undefined);
-  assert.equal(byClass(tree, 'hud-note-editor-content').length, 1);
-  assert.equal(byClass(tree, 'hud-note-area-fixed').length, 1);
-  assert.equal(byClass(tree, 'hud-note-resize').length, 0, '弹窗内不显示高度拖动柄');
-  const buttons = nodes(byClass(tree, 'hud-note-buttons')[0]).filter((node) => node.type === 'button');
-  assert.deepEqual(buttons.map(textOf), ['清空', '从聊天导入', '添加至聊天']);
-});
-
-test('弹窗编辑：标题与正文输入即时写回存储', () => {
-  const ui = loadNoteUi({ storage: storageWithNote() });
-  let tree = ui.render({ notePopupEdit: true });
-  clickTitle(tree);
-  tree = ui.render({ notePopupEdit: true });
-  byClass(tree, 'hud-note-title-input')[0].props.onChange({ target: { value: '新标题' } });
-  tree = ui.render({ notePopupEdit: true });
-  byClass(tree, 'hud-note-area')[0].props.onChange({ target: { value: '新内容' } });
-  const notes = readNotes(ui.storage);
-  assert.equal(notes[0].title, '新标题');
-  assert.equal(notes[0].text, '新内容');
-});
-
-test('关闭按钮与点击弹窗外侧都能关闭；关闭后仍停在列表视图', () => {
-  const ui = loadNoteUi({ storage: storageWithNote() });
-  let tree = ui.render({ notePopupEdit: true });
-  clickTitle(tree);
-  tree = ui.render({ notePopupEdit: true });
-  // 关闭按钮。
-  const close = byClass(tree, 'hud-modal-close')[0];
-  assert.ok(close, '右上角应有关闭按钮');
-  close.props.onClick();
-  tree = ui.render({ notePopupEdit: true });
-  assert.equal(byClass(tree, 'hud-note-editor-modal').length, 0);
-  assert.equal(byClass(tree, 'hud-note-list').length, 1);
-
-  // 点击遮罩（弹窗外侧）。v0.21.1：必须在遮罩上按下并在遮罩上松开才关闭。
-  clickTitle(tree);
-  tree = ui.render({ notePopupEdit: true });
-  const modal = byClass(tree, 'hud-note-editor-modal')[0];
-  const overlay = {};
-  modal.props.onPointerDown({ target: overlay, currentTarget: overlay });
-  modal.props.onPointerUp({ target: overlay, currentTarget: overlay });
-  modal.props.onClick({ target: overlay, currentTarget: overlay });
-  tree = ui.render({ notePopupEdit: true });
-  assert.equal(byClass(tree, 'hud-note-editor-modal').length, 0);
-  assert.equal(byClass(tree, 'hud-note-list').length, 1);
-});
-
-test('关闭弹窗时标题为空自动补「便笺n」', () => {
-  const ui = loadNoteUi({ storage: storageWithNote() });
-  let tree = ui.render({ notePopupEdit: true });
-  clickTitle(tree);
-  tree = ui.render({ notePopupEdit: true });
-  byClass(tree, 'hud-note-title-input')[0].props.onChange({ target: { value: '  ' } });
-  tree = ui.render({ notePopupEdit: true });
-  byClass(tree, 'hud-modal-close')[0].props.onClick();
-  ui.render({ notePopupEdit: true });
-  assert.equal(readNotes(ui.storage)[0].title, '便笺1');
-});
-
-test('新建路径：添加便笺与从聊天创建都直接打开弹窗', async () => {
-  const ui = loadNoteUi({
-    storage: storageWithNote(),
-    composerHasContent: true,
-    composerContent: { text: '聊天内容', files: [], skippedFiles: 0 },
+test('客户端通过 DSH 右侧面板服务注册便笺浮窗内容', () => {
+  const definitions = new Map();
+  const client = hudClient({
+    extraServices: { sidebarRightTabs: { register: (definition) => definitions.set(definition.kind, definition) } },
+    effectFilter: (label) => /awesome-hud-note-editor tab/.test(label),
   });
-  let tree = ui.render({ notePopupEdit: true });
-  const add = nodes(tree).find((node) => node.type === 'button' && textOf(node) === '添加便笺');
-  add.props.onClick();
-  tree = ui.render({ notePopupEdit: true });
-  assert.equal(byClass(tree, 'hud-note-editor-modal').length, 1, '添加便笺后直接弹窗');
-  assert.equal(byClass(tree, 'hud-note-bar').length, 2);
-
-  // 关闭后走「从聊天创建」。
-  byClass(tree, 'hud-modal-close')[0].props.onClick();
-  tree = ui.render({ notePopupEdit: true });
-  const fromChat = nodes(tree).find((node) => node.type === 'button' && textOf(node) === '从聊天创建');
-  fromChat.props.onClick();
-  await new Promise((resolve) => setImmediate(resolve));
-  tree = ui.render({ notePopupEdit: true });
-  assert.equal(byClass(tree, 'hud-note-editor-modal').length, 1, '从聊天创建后直接弹窗');
-  const area = byClass(tree, 'hud-note-area')[0];
-  assert.equal(area.props.value, '聊天内容');
+  const kind = 'awesome-hud-note-editor';
+  assert.equal(definitions.get(kind)?.title(), 'noteEditDialogTitle');
+  assert.equal(client.slotEntries.find(({ meta }) => meta.name === 'sidebar.right.pane.tab' && meta.key === kind)?.Component.name, 'NoteFloatTab');
 });
 
-
-/**
- * 复现“IndexedDB 读早于写”的假库：get 始终返回旧工作区记录（不含新便笺），
- * put 只记录。修复前，新建便笺的图片加载 effect 会读到空记录并把图片清空。
- */
-function staleImageDb() {
-  const puts = [];
-  const request = (result) => {
-    const req = { result, onsuccess: null, onerror: null };
-    setTimeout(() => req.onsuccess?.(), 0);
-    return req;
-  };
-  const db = {
-    objectStoreNames: { contains: () => true },
-    createObjectStore() {},
-    transaction: () => ({
-      onabort: null,
-      objectStore: () => ({
-        get: (key) => request({ key, updatedAt: 1, images: {} }),
-        put: (record) => { puts.push(record); return request(record.key); },
-        delete: () => request(true),
-      }),
-    }),
-  };
-  return {
-    puts,
-    open() {
-      const req = { result: db, onsuccess: null, onerror: null, onupgradeneeded: null };
-      setTimeout(() => req.onsuccess?.(), 0);
-      return req;
-    },
-  };
-}
-
-const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
-const composerWithImage = () => ({
-  storage: storageWithNote(),
-  composerHasContent: true,
-  composerContent: { text: '聊天内容', files: [{ type: 'image/png', name: 'a.png', size: 1024 }], skippedFiles: 0 },
-  indexedDB: staleImageDb(),
-});
-const clickCreateFromChat = (tree) => {
-  const button = nodes(tree).find((node) => node.type === 'button' && textOf(node) === '从聊天创建');
-  assert.ok(button, '应有「从聊天创建」按钮');
-  button.props.onClick();
-};
-
-test('弹窗中的便笺被删除、或开关被关闭时，弹窗自动收起', () => {
+test('当前会话反复点击便笺时复用同一浮窗，列表保留且修改分别保存', () => {
   const ui = loadNoteUi({ storage: storageWithNote() });
-  let tree = ui.render({ notePopupEdit: true });
-  clickTitle(tree);
-  tree = ui.render({ notePopupEdit: true });
-  // 删除按钮 → 行内二次确认 → 确认。
-  const bar = byClass(tree, 'hud-note-bar')[0];
-  const actions = byClass(bar, 'hud-note-bar-actions')[0];
-  const trash = actions.children
-    .flatMap((node) => (node.type === 'fragment' ? node.children : [node]))
-    .find((node) => node.type === 'button' && node.props['aria-label'] === '删除便笺');
-  trash.props.onClick();
-  tree = ui.render({ notePopupEdit: true });
-  const confirmBar = byClass(tree, 'hud-note-bar')[0];
-  const confirmButtons = byClass(confirmBar, 'hud-note-bar-actions')[0].children
-    .flatMap((node) => (node.type === 'fragment' ? node.children : [node]))
-    .filter((node) => node.type === 'button');
-  confirmButtons[1].props.onClick();
-  tree = ui.render({ notePopupEdit: true });
-  assert.equal(byClass(tree, 'hud-note-editor-modal').length, 0, '被删除的便笺关闭弹窗');
+  const list = ui.render();
+  ui.runEffects();
+  clickTitle(list);
+  const firstTab = ui.tabs.get('s1');
+  const addButton = nodes(ui.render()).find((node) => node.type === 'button' && textOf(node) === '添加便笺');
+  addButton.props.onClick();
+  assert.equal(ui.tabs.get('s1'), firstTab);
+  assert.equal(byClass(ui.render(), 'hud-note-bar').length, 2);
 
-  // 重新打开一条便笺后关闭设置开关（props 变为 false）。
-  const ui2 = loadNoteUi({ storage: storageWithNote() });
-  let t2 = ui2.render({ notePopupEdit: true });
-  clickTitle(t2);
-  t2 = ui2.render({ notePopupEdit: true });
-  assert.equal(byClass(t2, 'hud-note-editor-modal').length, 1);
-  t2 = ui2.render({ notePopupEdit: false });
-  ui2.flush();
-  t2 = ui2.render({ notePopupEdit: false });
-  assert.equal(byClass(t2, 'hud-note-editor-modal').length, 0, '开关关闭后回到列表');
-  assert.equal(byClass(t2, 'hud-note-list').length, 1);
+  clickTitle(ui.render(), 0);
+  let editor = ui.renderFloat();
+  ui.runEffects();
+  assert.equal(byClass(editor, 'hud-note-area')[0].props.value, '第一条');
+  byClass(editor, 'hud-note-title-input')[0].props.onChange({ target: { value: '第一条改名' } });
+  assert.equal(textOf(byClass(ui.render(), 'hud-note-bar-title')[0]), '第一条改名');
+  clickTitle(ui.render(), 1);
+  editor = ui.renderFloat();
+  assert.equal(byClass(editor, 'hud-note-area')[0].props.value, '');
+  assert.equal(byClass(editor, 'hud-note-resize').length, 0);
+  clickTitle(ui.render(), 0);
+  assert.equal(byClass(ui.renderFloat(), 'hud-note-title-input')[0].props.value, '第一条改名');
+  assert.equal(readNotes(ui.storage)[0].title, '第一条改名');
+  assert.equal(ui.tabs.size, 1);
+  assert.equal(ui.tabs.get('s1'), firstTab);
+  assert.deepEqual(ui.opens.map(({ kind, placement }) => [kind, placement.destination, placement.key]),
+    Array.from({ length: 5 }, () => ['awesome-hud-note-editor', 'float', 's1']));
 });
 
-test('整条便笺可点：拖动条与操作按钮不触发打开', () => {
+test('同工作区切换会话后使用该会话的浮窗', () => {
+  let current = 's1';
+  const ui = loadNoteUi({ storage: storageWithNote(), screen: () => current });
+  clickTitle(ui.render());
+  current = 's2';
+  clickTitle(ui.render({ sessionId: current, sendSessionId: current }));
+  assert.notEqual(ui.tabs.get('s1'), ui.tabs.get('s2'));
+  assert.equal(byClass(ui.renderFloat('s2'), 'hud-note-area')[0].props.value, '第一条');
+});
+
+test('无 DSH 浮窗服务时仍可在模块内编辑', () => {
+  const ui = loadNoteUi({ storage: storageWithNote(), native: false });
+  clickTitle(ui.render());
+  const editor = ui.render();
+  assert.equal(byClass(editor, 'hud-note-area')[0].props.value, '第一条');
+  byClass(editor, 'hud-note-back')[0].props.onClick();
+  assert.equal(byClass(ui.render(), 'hud-note-bar').length, 1);
+});
+
+test('便笺条的拖动条不触发打开，整行可打开浮窗', () => {
   const ui = loadNoteUi({ storage: storageWithNote() });
-  let tree = ui.render({ notePopupEdit: true });
-  const bar = byClass(tree, 'hud-note-bar')[0];
-  // 点在拖动条上：不打开。
-  bar.props.onClick({ target: { closest: (selector) => (selector === '.hud-note-grip' ? { selector } : null) } });
-  tree = ui.render({ notePopupEdit: true });
-  assert.equal(byClass(tree, 'hud-note-editor-modal').length, 0);
-  // 点在标题空白区（不命中拖动条与操作区）：打开。
+  const bar = byClass(ui.render(), 'hud-note-bar')[0];
+  bar.props.onClick({ target: { closest: (selector) => selector === '.hud-note-grip' ? {} : null } });
+  assert.equal(ui.tabs.size, 0);
   bar.props.onClick({ target: { closest: () => null } });
-  tree = ui.render({ notePopupEdit: true });
-  assert.equal(byClass(tree, 'hud-note-editor-modal').length, 1);
+  assert.equal(ui.tabs.size, 1);
 });
 
-test('从聊天创建：弹窗中的图片不会被异步图片加载清空', async () => {
-  const ui = loadNoteUi(composerWithImage());
-  let tree = ui.render({ notePopupEdit: true });
-  clickCreateFromChat(tree);
-  await tick();
-  tree = ui.render({ notePopupEdit: true });
-  assert.equal(byClass(tree, 'hud-note-editor-modal').length, 1, '应打开弹窗');
-  assert.equal(byClass(tree, 'hud-note-thumb').length, 1, '创建后先展示内存图片');
-  // 执行图片加载 effect：修复前会读到旧记录并把图片清空。
+test('删除正在编辑的便笺时关闭浮窗', () => {
+  const ui = loadNoteUi({ storage: storageWithNote() });
+  clickTitle(ui.render());
+  ui.renderFloat();
   ui.runEffects();
-  await tick();
-  tree = ui.render({ notePopupEdit: true });
-  assert.equal(byClass(tree, 'hud-note-thumb').length, 1, '图片不能被加载 effect 清空');
-  assert.equal(byClass(tree, 'hud-note-area')[0].props.value, '聊天内容');
-});
-
-test('从聊天创建：内联编辑视图同样保留图片', async () => {
-  const ui = loadNoteUi(composerWithImage());
-  let tree = ui.render();
-  clickCreateFromChat(tree);
-  await tick();
-  tree = ui.render();
-  assert.equal(byClass(tree, 'hud-note-editor').length, 1, '应打开内联编辑视图');
-  assert.equal(byClass(tree, 'hud-note-thumb').length, 1);
+  const list = ui.render();
+  nodes(list).find((node) => node.type === 'button' && node.props['aria-label'] === '删除便笺').props.onClick();
+  nodes(ui.render()).find((node) => node.type === 'button' && node.props['aria-label'] === '删除便笺').props.onClick();
+  assert.equal(ui.renderFloat(), null);
   ui.runEffects();
-  await tick();
-  tree = ui.render();
-  assert.equal(byClass(tree, 'hud-note-thumb').length, 1, '内联视图的图片同样不能被清空');
+  assert.equal(ui.tabs.size, 0);
 });
 
-test('源码接线：新建便笺在打开编辑视图前交接内存图片', () => {
-  assert.match(source, /const pendingImagesRef = react\.useRef\(null\);/);
-  assert.match(source, /pendingImagesRef\.current = \{ noteId: note\.id, images: fresh \};/);
-  assert.match(source, /if \(pending !== null && pending\.noteId === noteId\) \{/);
-  assert.match(source, /if \(prev !== pending\.images\) releaseImages\(prev\);/);
+test('从聊天创建直接打开浮窗，图片写入结束后仍可读取附件', async () => {
+  const ui = loadNoteUi({
+    storage: storageWithNote(), composerHasContent: true,
+    composerContent: { text: '聊天内容', files: [{ type: 'image/png', name: 'a.png', size: 1024 }], skippedFiles: 0 },
+  });
+  const list = ui.render();
+  nodes(list).find((node) => node.type === 'button' && textOf(node) === '从聊天创建').props.onClick();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(byClass(ui.renderFloat(), 'hud-note-area')[0].props.value, '聊天内容');
+  ui.runEffects();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(byClass(ui.renderFloat(), 'hud-note-thumb').length, 1);
+  clickTitle(ui.render());
+  ui.runEffects();
+  assert.equal(byClass(ui.renderFloat(), 'hud-note-thumb').length, 0);
 });
 
-test('源码接线：设置项、NoteModule prop、固定高度样式与「无 Esc」约定', () => {
-  assert.match(source, /settingsNotePopup: "在弹窗页面中进行便笺内容编辑",/);
-  assert.match(source, /settingsNotePopup: "Edit note content in a dialog",/);
-  assert.match(source, /const popupEdit = props\.notePopupEdit === true;/);
-  assert.match(source, /notePopupEdit: normalizeNoteSettings\(noteSettings\)\.popupEdit,/);
-  assert.match(source, /function NoteEditorDialog\(props\) \{/);
-  assert.match(source, /className: "hud-modal hud-note-editor-modal",/);
-  assert.match(source, /\.hud-note-editor-card\{width:min\(560px,calc\(100vw - 40px\)\)\}/);
-  assert.match(source, /\.hud-note-editor-content\{[^}]+height:calc\(min\(240px,50vh\) \+ var\(--hud-note-dialog-strip-height\) \+ 6px\)/);
-  // 弹窗外壳不绑定 Esc（按约定仅关闭按钮与点击外侧）。
-  const dialogStart = source.indexOf('function NoteEditorDialog(props) {');
-  const dialogBody = source.slice(dialogStart, source.indexOf('function NoteModule(props) {', dialogStart));
-  assert.doesNotMatch(dialogBody, /"Escape"/);
-  // 弹窗关闭时补名（与内联关闭一致）。
-  const closeStart = source.indexOf('const closePopup = () => {');
-  assert.match(source.slice(closeStart, closeStart + 600), /assignAutoTitle\(note\.id\)/);
+test('停靠后便笺仍按 DSH 面板位置显示对应布局', () => {
+  const ui = loadNoteUi({ storage: storageWithNote() });
+  clickTitle(ui.render());
+  const tab = ui.tabs.get('s1');
+  for (const [isFloating, expected] of [[false, 'sidebar'], [true, 'float']]) {
+    const editor = ui.pane({ useTabInfo: () => ({ panel: { isFloating }, tab }) });
+    assert.equal(editor.props.editorPlacement, expected);
+  }
+});
+
+test('列表按打开方式设置展示便笺，编辑器内切换沿用所在位置', () => {
+  const ui = loadNoteUi({ storage: storageWithNote() });
+  const listProps = { noteDestination: 'sidebar' };
+  clickTitle(ui.render(listProps));
+  const tab = ui.tabs.get('s1');
+  assert.equal(tab.destination, 'sidebar');
+  const add = nodes(ui.render(listProps)).find(node => node.type === 'button' && textOf(node) === '添加便笺');
+  add.props.onClick();
+  assert.equal(ui.tabs.get('s1'), tab);
+  assert.equal(tab.destination, 'sidebar');
+  assert.equal(byClass(ui.renderFloat(), 'hud-note-pane')[0].props['data-placement'], 'sidebar');
+
+  // 在 DSH 中手动改为浮窗后，编辑器内切换沿用浮窗。
+  tab.destination = 'float';
+  const next = nodes(ui.renderFloat()).find(node => node.props?.['aria-label'] === 'noteSwitchNext');
+  next.props.onClick();
+  assert.equal(ui.opens.at(-1).placement.destination, 'float');
+  assert.equal(tab.navigation.params.noteId, 'n1');
+  clickTitle(ui.render(listProps));
+  assert.equal(ui.tabs.get('s1'), tab);
+  assert.equal(tab.destination, 'sidebar');
 });

@@ -139,23 +139,8 @@ test("便笺取消字数上限：不再有 maxLength / slice，底部也不再�
   assert.ok(!/noteCountText|hud-note-count|noteCountChars|noteCountImages/.test(source), "便笺底部不再渲染字数");
 });
 
-test("便笺按钮区：固定两行（清空在上独占一行，另两个各占一半），中英一致", () => {
-  assert.match(source, /\.hud-note-buttons\{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap;min-width:0;flex:1 1 100%\}/);
-  assert.match(source, /\.hud-note-buttons\[data-stacked\]\{flex-wrap:wrap\}/);
-  // 堆叠布局：清空在上独占一行，另外两个各占一半宽度（两行都铺满便笺宽度，与输入框左右边线对齐）
-  assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-note-clear\{order:-1;flex:1 0 100%;justify-content:center\}/);
-  assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-note-import,\.hud-note-buttons\[data-stacked\] \.hud-note-send\{flex:1 1 0;min-width:0;justify-content:center;padding-left:8px;padding-right:8px\}/);
-  // 铺满后按钮必须 border-box + 单行：否则 padding/边框会把整宽按钮顶出便笺右边界，英文文案会被折成两行
-  assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-btn-small\{box-sizing:border-box;white-space:nowrap\}/);
-  // v0.19.0：不再按可用宽度实测切换，恒定堆叠（中英界面布局一致）
-  assert.match(source, /"data-stacked": ""/);
-  assert.equal(/scrollWidth/.test(source), false, "不再按自然宽度测量按钮");
-  assert.equal(/setStacked/.test(source), false, "不再有堆叠状态");
-  // 清空按钮带稳定类名，供堆叠规则选中；按钮顺序仍是 清空 → 从聊天导入 → 添加至聊天
-  assert.match(source, /className: "hud-btn-small hud-note-clear"/);
-  assert.match(source, /armed \? "hud-btn-small hud-note-clear-confirm"/);
-  assert.match(source, /className: "hud-btn-small hud-note-import"/);
-  assert.match(source, /className: "hud-btn-small hud-note-send"/);
+test("内联便笺操作顺序为清空、导入、添加至聊天", () => {
+  assert.match(source, /className: "hud-note-transfer"/);
   const actions = source.indexOf('className: "hud-note-buttons"');
   const clear = source.indexOf('t("noteClear")', actions);
   const importFromChat = source.indexOf('t("noteImportFromChat")', actions);
@@ -260,11 +245,11 @@ test("缩略图栏与灯箱：结构、交互与悬停保持标记", () => {
   assert.match(lightbox, /role: "dialog",\n\t+"aria-modal": "true"/);
   assert.match(lightbox, /"aria-modal": "true"/);
   assert.match(lightbox, /event\.key === "Escape"/);
-  assert.match(lightbox, /onClick: props\.onClose/);
+  assert.match(lightbox, /className: "hud-note-lightbox-close",[\s\S]{0,300}props\.onClose\(\)/);
 });
 
 test("只有图片没有文字时，「清空」与「添加至聊天」都保持可用", () => {
   // 置灰条件同时看文字与图片
-  assert.match(source, /disabled: note\.text === "" && images\.length === 0,\s*\n\s*"aria-label": t\("noteClear"\)/);
+  assert.match(source, /label: t\("noteClear"\),\s*disabled: note\.text === "" && images\.length === 0,/);
   assert.match(source, /disabled: note\.text === "" && images\.length === 0,\s*\n\s*onClick: \(\) => \{ void onAddToChat\(\); \}/);
 });

@@ -34,7 +34,7 @@ function makeSandbox(controls, extra = {}) {
     const index = cursor;
     cursor += 1;
     if (index >= slots.length) {
-      // controls.expandedSlot 指定「展开状态」落在第几个 useState 槽位（PlansModule 的首槽是 openId）。
+      // controls.expandedSlot 指定「展开状态」落在第几个 useState 槽位（PlansModule 的首槽是 hoverTip）。
       const expandedSlot = controls.expandedSlot ?? 0;
       const value = index === expandedSlot ? controls.expanded === true : (typeof initial === "function" ? initial() : initial);
       slots[index] = value;
@@ -197,8 +197,8 @@ test("计划清单：超过 3 条默认只渲染 3 条，展开后全部渲染�
     plan: "body",
   }));
 
-  // v0.25.1：PlansModule 的 useState 依次是 openId、hoverTip、expanded。
-  const controls = { expandedSlot: 2 };
+  // PlansModule 的 useState 依次是 hoverTip 和 expanded。
+  const controls = { expandedSlot: 1 };
   const context = makeSandbox(controls, {
     planStatusMeta: () => ({ kind: "pending", label: "待审批" }),
   });
@@ -216,7 +216,7 @@ test("计划清单：超过 3 条默认只渲染 3 条，展开后全部渲染�
   more.props.onClick();
   assert.equal(controls.next, true, "点击展开全部");
 
-  const openControls = { expanded: true, expandedSlot: 2 };
+  const openControls = { expanded: true, expandedSlot: 1 };
   const openContext = makeSandbox(openControls, {
     planStatusMeta: () => ({ kind: "pending", label: "待审批" }),
   });

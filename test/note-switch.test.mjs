@@ -7,7 +7,7 @@ const zh = dictionaries[0].zh;
 const en = dictionaries[0].en;
 
 test("便笺切换：标题右侧两个按钮，禁用条件与文案齐备", () => {
-  // 切换按钮已抽成共用 helper，紧跟标题输入框使用（内联视图与弹窗同源）。
+  // 切换按钮已抽成共用 helper，紧跟标题输入框使用（内联视图与浮窗同源）。
   const helper = source.indexOf("const renderNoteSwitch = () =>");
   assert.ok(helper > 0, "找不到 renderNoteSwitch");
   assert.ok(source.indexOf('className: "hud-note-switch"', helper) > helper);
@@ -23,16 +23,18 @@ test("便笺切换：标题右侧两个按钮，禁用条件与文案齐备", ()
   assert.equal(en.noteSwitchNext, "Next note");
 });
 
-test("便笺切换：弹窗编辑同样有上一条 / 下一条，共用清空范围和撤回", () => {
-  const popup = source.indexOf("const renderPopupEditor = ");
-  assert.ok(popup > 0, "找不到弹窗编辑渲染");
+test("便笺切换：浮窗编辑同样有上一条 / 下一条，共用清空范围和撤回", () => {
+  const popup = source.indexOf("const renderPaneEditor = ");
+  assert.ok(popup > 0, "找不到浮窗编辑渲染");
   const body = source.slice(popup, popup + 700);
-  // v0.22.0：弹窗标题行与内联编辑一致，都是「标题 + 切换按钮」。
+  // v0.22.0：撤回和切换按钮都在标题行。
   assert.match(body, /className: "hud-note-editor-head"/);
-  assert.match(body, /renderNoteTitleInput\(note\),\s*renderUndo\(note\),\s*renderNoteSwitch\(\)/, "弹窗标题行要有切换按钮");
-  assert.match(body, /renderNoteButtons\(note\)/, "弹窗复用同一套动作按钮（含清空分裂）");
+  assert.match(body, /renderNoteTitleInput\(note\),\s*renderUndo\(note\),\s*renderNoteSwitch\(\)/, "浮窗标题行要有切换按钮");
+  assert.match(body, /renderNoteButtons\(note\)/, "浮窗复用同一套动作按钮（含清空分裂）");
 
-  // 内联编辑视图与弹窗都走同一个 renderNoteSwitch / renderNoteButtons，避免两处逻辑漂移。
+  assert.match(source, /className: "hud-note-switch-btn hud-note-undo"/);
+
+  // 内联编辑视图与浮窗都走同一个 renderNoteSwitch / renderNoteButtons，避免两处逻辑漂移。
   const helper = source.indexOf("const renderNoteSwitch = () =>");
   assert.ok(helper > 0, "切换按钮应抽成共用 helper");
   const inline = source.indexOf("const renderEditor = ");
@@ -53,8 +55,8 @@ test("便笺切换：按列表顺序循环，离开前给空标题补默认名",
 });
 
 test("HUD 设置页：顶部标签栏加高，上下留白更宽", () => {
-  assert.match(source, /\.hud-settings-head\{padding:0 14px;height:58px;align-items:stretch\}/);
-  assert.match(source, /@media\(max-height:640px\)\{\.hud-settings-head\{height:50px\}\.hud-guide-toc/);
+  assert.match(source, /\.hud-settings-head\{flex:none;padding:0 14px;height:40px;align-items:stretch;box-sizing:border-box\}/);
+  assert.match(source, /@media\(max-height:640px\)\{\.hud-settings-head\{height:36px\}\.hud-guide-toc/);
 });
 
 test("说明页提供中英文切换便笺说明", () => {

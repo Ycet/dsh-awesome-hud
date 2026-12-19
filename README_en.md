@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.25.10)](#️-upgrade-notes-v011x--v02510)
+- [⬆️ Upgrade Notes (v0.11.x → v0.26.0)](#️-upgrade-notes-v011x--v0260)
 - [📄 License](#-license)
 
 ---
@@ -133,11 +133,11 @@ Context menu:
 The title shows the current branch and the current changed file count. The count pill is green when the changes area is empty and yellow while any file remains unstaged, including a file that also has staged changes; it is hidden without changes, and write operations still replace it with the working hint. Files come in a staged group and an unstaged group with counts, in list or file-tree view: the state letter, the file name, the grey relative directory and the `+added / -removed` counts in a fixed right column, so a long name or directory is shortened and the counts never overflow the panel.
 
 - **Local Changes** Open the native changes view from below the Git action buttons.
-- **Inline file lists** Install and enable Change Requests and Worktrees to see **Show changed files directly in the Git module** in Git settings. The switch defaults to on. Disabling the official plugin hides the switch and restores the file lists.
+- **Changed file placement** defaults to **Inline**, which displays files inside the Git module. Select **Floating panel** or **Sidebar**, then click **View changed files** below **Local Changes** to open the staged and unstaged groups in that native DSH view. All three placements follow the **Changed files view** setting for list or file-tree layout. If the native view is unavailable, files appear inline.
 - **Branch button**: switch to an existing branch or create a new one; a hover on another branch shows a delete button that asks for a second confirm (the current branch has none, and Git refuses an unmerged branch);
 - **Init repository**: outside a repository the button reads this; a click makes the repository and writes a `.gitignore`;
 - **Hover actions**: the leftmost `@` quotes the file or folder into the chat input; staged files can then leave the index, and unstaged files can be reverted or staged (a folder row applies this to its whole subtree);
-- **Hover info**: a 0.2-second hover on a file row shows its name, absolute path, edit time and staged or unstaged state in four lines; a folder row shows its name, absolute path and staged or unstaged state in three lines. The card sits outside the HUD panel and never covers it; after leaving, it closes with a delay and stays open for text selection when the pointer moves onto it;
+- **Hover info**: a 0.2-second hover on a file row shows its name, absolute path, edit time and staged or unstaged state in four lines; a folder row shows its name, absolute path and staged or unstaged state in three lines. In inline mode, the card sits outside the HUD panel and closes after a short delay. Move the pointer onto the card to select text. In the floating panel or sidebar, the card opens above or below the row and closes as soon as the pointer leaves it.
 - **Context menu**: stage, revert and add to the `.gitignore` in the repository root sit at the top, followed by add to chat and copy name / relative path / absolute path (the same icons the Outputs module uses); **file rows** also offer open in a floating panel and open in the default application, exactly like the Outputs module (the floating panel goes through the official `sidebarRight`, the default application through the plugin host's `workspace/open-file` launch chain with the official call as the fallback, and the label shows the associated application), while folder rows do not;
 - **Diff**: a left click opens the diff in the right sidebar;
 - **Add to chat**: a right click on a file writes it into the chat input as an `@` reference, in both the staged and the unstaged group; a deleted file, a file outside the workspace, or a page without a chat input greys it out;
@@ -180,7 +180,7 @@ Subagents appear newest first and indent by level. The first three are visible b
 
 ### Plan list module
 
-A spinner marks plans pending approval, a green circled check marks executed plans, and a grey circle with a slash marks discarded plans. Three rows appear by default, with counts below. Click a row to view the full Markdown plan. Hover to quote it into the composer with `@`, or wait 200 ms to see its name, creation time, and state.
+A spinner marks plans pending approval, a green circled check marks executed plans, and a grey circle with a slash marks discarded plans. Three rows appear by default, with counts below. Click a row to view the full Markdown plan in a native DSH floating panel. Hover to quote it into the composer with `@`, or wait 200 ms to see its name, creation time, and state.
 
 ![Plan list module](docs/module-plan-list.png)
 
@@ -196,23 +196,14 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 - **Order**: drag the handle at the left of a note bar to change the order; reordering note images requires a clear horizontal drag of more than 8px, and an image moves only when its center crosses the midpoint of a slot, so a slight slip does not switch places;
 - **New note**: “Add note” starts an empty note in the editor; “Create from chat” starts a note from the input text and images;
 - **Composer shortcut**: the new-session and session composers show a note icon left of the model selector. Hover for 200ms to see “Create note from chat.” When the input contains text or images, clicking the button opens the HUD note editor and keeps the input intact. If the Notes module is hidden, the HUD prompts you to enable it. The button is visible by default and can be hidden under HUD Settings → Notes.
-- **Image numbers and quotes**: in both inline and dialog editors, each image shows its current order number at the top left. Hovering hides the number and reveals Quote below delete on the right. A click inserts orange 图n text at the caret or over the selection; reordering or removing images updates every reference number, and a removed image leaves plain text;
+- **Image numbers and quotes**: in the editor, each image shows its current order number at the top left. Hovering hides the number and reveals Quote below delete on the right. A click inserts orange 图n text at the caret or over the selection; reordering or removing images updates every reference number, and a removed image leaves plain text;
 - **Copy images** Hover over a thumbnail and click the copy icon below Quote. In the full-size preview, click **Copy image** at the right end of the toolbar.
 - **Delete**: the button turns into cancel and confirm, and a confirm deletes; clicking cancel releases focus from the action area so the hover bar does not stay visible after the pointer leaves; “Delete all” asks for a confirmation too;
-- **Editor**: opens inside the module by default and the back button returns to the list; the `‹` `›` buttons right of the title cycle through the previous and the next note in list order; the title can change (an empty title is numbered), images paste in and reorder by drag (same 8px horizontal threshold and center-crossing rule), and the bottom handle sets the height shared by all notes;
-- **With the chat**: “Import” clears the note first and writes the input content; “Send to chat” clears the input first and writes the note, adding images in note order, which differs from the append-only `@` button; Choose **Clear images**, **Clear text**, or **Clear all**, then select the red confirmation button. Use **Undo** or press `Cmd+Z` / `Ctrl+Z` in the editor to restore cleared content or a deleted image and its references.
+- **Editor**: click a note to edit it in a DSH floating panel. Click another note in the same session to switch within that panel. The `‹` `›` buttons next to the title also cycle through notes in list order. You can rename notes, paste images, and drag images to reorder them.
+- **With the chat**: “Import” clears the note first and writes the input content; “Send to chat” clears the input first and writes the note, adding images in note order, which differs from the append-only `@` button; Open the **Clear** menu and choose **Clear images**, **Clear text**, or **Clear all** to apply the action immediately. Use **Undo** or press `Cmd+Z` / `Ctrl+Z` in the editor to restore cleared content or a deleted image and its references.
 - **Image preview**: a click on a note image zooms it; the wheel or a trackpad pinch zooms between 25% and 400%, a drag pans a zoomed image, and the arrow keys switch images or Esc closes;
-- **Dialog editing**: turn it on in settings and a click on a note bar edits it in a dialog while the module stays a list.
 
 ![Notes module](docs/module-notes.png)
-
-Note editor (default):
-
-![Note editor](docs/module-notes_edit_01.png)
-
-Note editor (dialog mode):
-
-![Note editor (dialog mode)](docs/module-notes_edit_02.png)
 
 ### To-do module
 
@@ -222,15 +213,11 @@ A to-do list shared per workspace: a check marks an item done and a second click
 
 ### MCP module
 
-Shares its rows with the official Plugins - Connectors page: installed official connectors (Feishu, WeCom, DingTalk, Tencent Meeting, Notion, Tencent Docs, Linear) come first, and custom MCP servers follow (`@deepseek-ai/dsh-mcp-manager/server` rows and legacy `dsh-mcp-client` rows). Each row shows an icon, a name, a gear and a switch: connectors use their package icon and custom servers use the generic placeholder artwork, while a server that fails to start shows a red Failed tag whose tooltip gives the host reason cut to 80 characters. A click on the switch starts or stops a row without a page refresh; connectors go through the official plugin manager bundle switch and report when DSH needs a restart. For the gear to the left of the switch, an official connector uses the official plugin navigation to open its page under Plugins - Installed - plugin detail (`openBundle`; if that fails it falls back to the Installed tab with the `package` view, then to the plugin list with a manual hint, never to the connector settings page), while a custom MCP server still opens its settings page under Plugins - Connectors with the existing fallbacks. The header count covers both groups. HUD settings - MCP offers **Paged display** (off by default) plus **MCP servers per page** (2-20, 5 by default, locked while paging is off); with paging on, **View in dialog** sits above the page controls and opens the installed MCP dialog over the merged list, where servers and connectors can still be toggled.
-
-![MCP module](docs/module-mcp.png)
+Shares its rows with the official Plugins - Connectors page: installed official connectors (Feishu, WeCom, DingTalk, Tencent Meeting, Notion, Tencent Docs, Linear) come first, and custom MCP servers follow (`@deepseek-ai/dsh-mcp-manager/server` rows and legacy `dsh-mcp-client` rows). Each row shows an icon, a name, a gear and a switch: connectors use their package icon and custom servers use the generic placeholder artwork, while a server that fails to start shows a red Failed tag whose tooltip gives the host reason cut to 80 characters. A click on the switch starts or stops a row without a page refresh; connectors go through the official plugin manager bundle switch and report when DSH needs a restart. For the gear to the left of the switch, an official connector uses the official plugin navigation to open its page under Plugins - Installed - plugin detail (`openBundle`; if that fails it falls back to the Installed tab with the `package` view, then to the plugin list with a manual hint, never to the connector settings page), while a custom MCP server still opens its settings page under Plugins - Connectors with the existing fallbacks. The header count covers both groups. Click the MCP header or its up-right arrow to open the full list and manage servers and connectors.
 
 ### Plugins module
 
-Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. Compatible stable updates add a yellow **Update** tag. Compatible prereleases add a **Prerelease update** tag. Each tag clears when the installed version reaches the version it refers to. A red **Issue** tag appears when DSH reports an incompatibility, missing files, or a startup failure. The module sits at the bottom of the panel, shows on both the session page and the blank session page and starts folded. At each DSH startup, HUD checks registry-installed third-party plugins once in the background. HUD settings - Plugins offers **Paged display** (off by default) plus **Plugins per page** (2-20, 5 by default, locked while paging is off); with paging on, the bottom shows previous / next buttons and a current / total page label, and **View in dialog** above them opens the installed plugins dialog. The header count turns yellow when a stable or prerelease update is available. In both the list and dialog, plugins with Update, Prerelease update, or Issue tags follow dsh-awesome-hud. Plugins keep their plugin manager order within each group and return to their original place when all status tags clear. Click the update icon next to the switch to open the DSH update dialog on the current page. When both a stable and a prerelease update are available, the button opens the stable update.
-
-![Plugins module](docs/module-plugins.png)
+Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. Compatible stable updates add a yellow **Update** tag. Compatible prereleases add a **Prerelease update** tag. Each tag clears when the installed version reaches the version it refers to. A red **Issue** tag appears when DSH reports an incompatibility, missing files, or a startup failure. Click the Plugins header or its up-right arrow to open the full list on the session or blank session page. At each DSH startup, HUD checks registry-installed third-party plugins once in the background. The header count turns yellow when a stable or prerelease update is available. In the dialog, plugins with Update, Prerelease update, or Issue tags follow dsh-awesome-hud. Plugins keep their plugin manager order within each group and return to their original place when all status tags clear. Click the update icon next to the switch to open the DSH update dialog on the current page. When both a stable and a prerelease update are available, the button opens the stable update.
 
 ---
 
@@ -239,11 +226,11 @@ Lists the installed third-party plugins (official plugins are excluded). The tit
 Click the gear at the top right of the Session module to open the settings dialog. The dialog has three tabs: **“HUD settings”**, **“Usage guide”** and **“Changelog”** (the guide is the built-in manual with a heading and one-line entries per topic; the changelog groups the changes by version and, from v0.24.2 on, into New features, Experience, Behavior changes, Bug fixes and Other changes, and its version list marks the current version as Current).
 
 - **Left pane**: tick modules to show or hide them, drag a handle to set the panel order, and a pin on each card pins that module (one at a time);
-- **Right pane**: seven cards — HUD panel general settings (panel style: card or sidebar, card by default; panel side: left or right; the two default open states), Context, Usage, Outputs, Git changes, Notes and Plugins;
+- **Right pane**: six cards — HUD panel general settings (panel style: card or sidebar, card by default; panel side: left or right; the two default open states), Context, Usage, Outputs, Git changes and Notes;
 - **Save**: “Save settings” turns active after a change; closing the dialog or Esc discards; “Reset to defaults” opens its menu at the pointer;
 - **Disabled rows**: an unavailable setting is greyed and its hint turns red to give the reason.
 
-HUD settings page:
+HUD settings page (previous layout)
 
 ![HUD settings dialog](docs/hud-settings.png)
 
@@ -275,7 +262,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.25.10
+dsh plugin --profile web add dsh-awesome-hud@0.26.0
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -287,7 +274,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.10
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.10"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.26.0"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -305,7 +292,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.10/dsh-awesome-hud-0.25.10.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.26.0/dsh-awesome-hud-0.26.0.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -318,7 +305,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.10
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.26.0
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -400,10 +387,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.25.10)
+## ⬆️ Upgrade Notes (v0.11.x → v0.26.0)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.26.0** Click the Plugins or MCP header to open its full list. Both headers use the native DSH up-right arrow. The pagination and page-size controls for both modules have been removed from HUD settings. Git changes can appear inline, in a floating panel, or in the sidebar. Inline is the default. Hover cards in the floating panel and sidebar close as soon as the pointer leaves the row. Plan rows open the full plan in a native DSH floating panel.
 
 **v0.25.10** Hides leftover Timeline tasks until the new turn creates or updates tasks. Git graph shows full commit messages on hover. Saving or restoring the commit prompt shows a green confirmation.
 

@@ -28,20 +28,17 @@ async function openMcp(primitives) {
   await settled();
   const mcp = moduleOf(client.panel(), 'McpModule');
   assert.ok(mcp, '会话页应渲染 MCP 模块');
-  return { client, mcp };
-}
-
-/** 取出 MCP 模块展开后每行的 HudSwitch 元素。 */
-function switchElements(mcp) {
-  return nodes(mcp.type({ ...mcp.props, fold: false })).filter(node => node.type?.name === 'HudSwitch');
+  const render = client.mount(mcp);
+  const head = moduleOf(render(), 'ModuleHead');
+  const trigger = head.type(head.props);
+  trigger.props.onClick();
+  const tree = render();
+  return { tree, trigger, switches: nodes(tree).filter(node => node.type?.name === 'HudSwitch') };
 }
 
 test('MCP 启停开关复用 HUD 设置右栏的 HudSwitch（同一几何与类名）', async () => {
-  const { mcp } = await openMcp();
-  const tree = nodes(mcp.type({ ...mcp.props, fold: false }));
-  assert.equal(tree.some(node => node.props?.className === 'hud-switch'), false, '不再渲染自定义 hud-switch');
-
-  const toggles = switchElements(mcp);
+  const { tree, switches: toggles } = await openMcp();
+  assert.equal(nodes(tree).some(node => node.props?.className === 'hud-switch'), false, '不再渲染自定义 hud-switch');
   assert.equal(toggles.length, 2);
   assert.deepEqual(toggles.map(node => node.props.checked), [true, false]);
   assert.deepEqual(toggles.map(node => node.props.label), ['alpha', 'beta']);
@@ -59,17 +56,17 @@ test('MCP 启停开关复用 HUD 设置右栏的 HudSwitch（同一几何与类�
 });
 
 test('MCP 开关点击后把取反值交给启停接口', async () => {
-  const { mcp } = await openMcp();
+  const { switches: [toggle] } = await openMcp();
   const seen = [];
-  const button = switchElements(mcp)[0].type({ ...switchElements(mcp)[0].props, onChange: next => seen.push(next) });
+  const button = toggle.type({ ...toggle.props, onChange: next => seen.push(next) });
   button.props.onClick();
   assert.deepEqual(seen, [false]);
 });
 
 test('官方 Switch 可用时 MCP 与设置页一样交给官方组件渲染', async () => {
   const Official = () => null;
-  const { mcp } = await openMcp({ Switch: Official });
-  const rendered = switchElements(mcp)[0].type({ ...switchElements(mcp)[0].props });
+  const { switches: [toggle] } = await openMcp({ Switch: Official });
+  const rendered = toggle.type(toggle.props);
   assert.equal(rendered.type, Official);
   assert.equal(rendered.props.checked, true);
   assert.equal(rendered.props.label, 'alpha');
@@ -85,4 +82,16 @@ test('旧 .hud-switch 样式已删除，面板只保留 .hud-official-switch 一
   assert.match(css, /\.hud-official-switch-thumb\{/);
   assert.equal(clientSource.includes('"hud-switch"'), false);
   assert.match(clientSource, /checked: row\.enabled === true/);
+});
+
+test('MCP 标题整行是弹窗按钮，使用官方右上箭头并提供旧端回退', async () => {
+  const IconRightUpOutlineRegular = () => null;
+  const { trigger, tree } = await openMcp({ IconRightUpOutlineRegular });
+  assert.equal(trigger.type, 'button');
+  assert.equal(trigger.props['aria-haspopup'], 'dialog');
+  assert.equal(trigger.props['aria-expanded'], undefined);
+  assert.ok(nodes(trigger).some(node => node.type === IconRightUpOutlineRegular));
+  assert.ok(moduleOf(tree, 'HudListDialog'));
+  const fallback = await openMcp();
+  assert.ok(nodes(fallback.trigger).some(node => node.children?.includes('↗')));
 });

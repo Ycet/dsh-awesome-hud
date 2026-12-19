@@ -2,7 +2,7 @@
 //  1) 唯一实现 useOverlayDismiss：必须「在遮罩上按下 + 在遮罩上松开」才关闭
 //  2) 在输入框里按下拖动选中、指针移到弹窗外再松手（click 落在遮罩上）不得关闭
 //  3) 关闭按钮 / Esc 等既有入口不受影响
-//  4) 便笺编辑弹窗、便笺确认弹窗、设置弹窗、git graph 弹窗统一接线
+//  4) 便笺确认弹窗、设置弹窗、git graph 弹窗统一接线
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
@@ -54,39 +54,6 @@ const clickOverlay = (overlay) => {
   overlay.props.onClick({ target, currentTarget: target });
 };
 
-test("便笺编辑弹窗：在输入框里拖选文字、指针移到弹窗外松手，不关闭", () => {
-  const context = loadDialogs(["NoteEditorDialog"]);
-  let closed = 0;
-  const tree = context.NoteEditorDialog({
-    title: "编辑便笺",
-    onClose: () => { closed += 1; },
-    children: [],
-  });
-  const overlay = byClass(tree, "hud-note-editor-modal")[0];
-  assert.ok(overlay, "遮罩存在");
-  const input = { kind: "textarea" };
-  // 按下发生在输入框（弹窗内），松手时 click 被派发到共同祖先 = 遮罩
-  overlay.props.onPointerDown({ target: input, currentTarget: overlay });
-  overlay.props.onClick({ target: overlay, currentTarget: overlay });
-  assert.equal(closed, 0, "从弹窗内开始的选择不得关闭弹窗");
-});
-
-test("便笺编辑弹窗：遮罩按下 + 遮罩松开才关闭；下压在遮罩、松手在卡片不关闭", () => {
-  const context = loadDialogs(["NoteEditorDialog"]);
-  let closed = 0;
-  const render = () => context.NoteEditorDialog({ title: "编辑便笺", onClose: () => { closed += 1; }, children: [] });
-  let overlay = byClass(render(), "hud-note-editor-modal")[0];
-  const card = { kind: "card" };
-  overlay.props.onPointerDown({ target: overlay, currentTarget: overlay });
-  overlay.props.onPointerUp({ target: card, currentTarget: overlay });
-  overlay.props.onClick({ target: overlay, currentTarget: overlay });
-  assert.equal(closed, 0, "松手落在卡片上（拖回弹窗内）不得关闭");
-
-  overlay = byClass(render(), "hud-note-editor-modal")[0];
-  clickOverlay(overlay);
-  assert.equal(closed, 1, "在遮罩上按下并松开才关闭");
-});
-
 test("便笺确认弹窗与关闭按钮：遮罩语义一致，关闭按钮照常关闭", () => {
   const context = loadDialogs(["NoteConfirmDialog"]);
   let closed = 0;
@@ -111,9 +78,9 @@ test("便笺确认弹窗与关闭按钮：遮罩语义一致，关闭按钮照�
   assert.equal(closed, 2, "关闭按钮仍然直接关闭");
 });
 
-test("接线：五个点遮罩关闭的弹窗都改用同一套安全判定（设置 / 便笺确认 / 便笺编辑 / git graph / commit）", () => {
-  // 设置弹窗 / 便笺确认 / 便笺编辑：直接展开同一个 hook 的返回值
-  assert.equal((source.match(/\.\.\.overlayDismiss,/g) ?? []).length, 3, "三处直接展开 overlayDismiss");
+test("接线：设置、便笺确认、git graph 和 commit 弹窗使用同一套遮罩安全判定", () => {
+  // 设置弹窗 / 便笺确认：直接展开同一个 hook 的返回值
+  assert.equal((source.match(/\.\.\.overlayDismiss,/g) ?? []).length, 2, "两处直接展开 overlayDismiss");
   // v0.21.1：git graph 与 commit 弹窗各自绑定自己的关闭回调
   assert.match(source, /const commitOverlayDismiss = useOverlayDismiss\(closeCommit\);/);
   assert.match(source, /\.\.\.commitOverlayDismiss,/);

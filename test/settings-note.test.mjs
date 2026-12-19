@@ -15,25 +15,28 @@ import {
 import { Config } from "../lib/index.js";
 import { clientSource as source, extractConst } from "./helpers/client-harness.mjs";
 
-test("设置模型：便笺上限默认 5、区间 5–20，弹窗编辑默认关闭，输入框按钮默认开启", () => {
-  assert.deepEqual([...NOTE_SETTING_KEYS], ["maxCount", "popupEdit", "composerButton"]);
+test("设置模型：便笺上限默认 5，编辑器默认使用浮窗，旧字段仍可读取", () => {
+  assert.deepEqual([...NOTE_SETTING_KEYS], ["maxCount", "popupEdit", "composerButton", "destination"]);
   assert.equal(NOTE_COUNT_DEFAULT, 5);
   assert.equal(NOTE_POPUP_EDIT_DEFAULT, false);
-  assert.deepEqual(JSON.parse(JSON.stringify(defaultSettings().note)), { maxCount: 5, popupEdit: false, composerButton: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(defaultSettings().note)), { maxCount: 5, popupEdit: false, composerButton: true, destination: "float" });
   assert.equal(normalizeNoteMaxCount(3), 5);
   assert.equal(normalizeNoteMaxCount(21), 20);
   assert.equal(normalizeNoteMaxCount("7"), 7);
   assert.equal(normalizeNoteMaxCount(undefined), 5);
-  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings(null))), { maxCount: 5, popupEdit: false, composerButton: true });
-  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings({ maxCount: 99 }))), { maxCount: 20, popupEdit: false, composerButton: true });
-  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings({ maxCount: 7, popupEdit: true }))), { maxCount: 7, popupEdit: true, composerButton: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings(null))), { maxCount: 5, popupEdit: false, composerButton: true, destination: "float" });
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings({ maxCount: 99 }))), { maxCount: 20, popupEdit: false, composerButton: true, destination: "float" });
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeNoteSettings({ maxCount: 7, popupEdit: true }))), { maxCount: 7, popupEdit: true, composerButton: true, destination: "float" });
   // 非布尔一律回 false（坏数据不会打开弹窗）。
   assert.equal(normalizeNoteSettings({ popupEdit: 1 }).popupEdit, false);
   assert.equal(normalizeNoteSettings({ popupEdit: "true" }).popupEdit, false);
   assert.equal(normalizeNoteSettings({ composerButton: "false" }).composerButton, true);
-  assert.deepEqual(JSON.parse(JSON.stringify(normalizeSettings({ note: { maxCount: 12, popupEdit: true } }).note)), { maxCount: 12, popupEdit: true, composerButton: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeSettings({ note: { maxCount: 12, popupEdit: true } }).note)), { maxCount: 12, popupEdit: true, composerButton: true, destination: "float" });
   assert.equal(noteSettingsOf({ note: { maxCount: 8, popupEdit: true } }).popupEdit, true);
   assert.equal(isDefaultSettings(defaultSettings()), true);
+  assert.equal(isDefaultSettings({ ...defaultSettings(), note: { destination: "sidebar" } }), false);
+  assert.equal(normalizeNoteSettings({ popupEdit: true }).destination, "float");
+  assert.equal(normalizeNoteSettings({ destination: "inline" }).destination, "float");
   assert.equal(isDefaultSettings({ ...defaultSettings(), note: { maxCount: 9, popupEdit: false } }), false);
   assert.equal(isDefaultSettings({ ...defaultSettings(), note: { maxCount: 5, popupEdit: true } }), false);
   assert.equal(isDefaultSettings({ ...defaultSettings(), note: { composerButton: false } }), false);
@@ -43,6 +46,10 @@ test("宿主 schema：便笺设置默认值与白名单校验", () => {
   assert.equal(Config.dict.note.dict.maxCount.meta.default, 5);
   assert.equal(Config.dict.note.dict.popupEdit.meta.default, false);
   assert.equal(Config.dict.note.dict.composerButton.meta.default, true);
+  assert.equal(Config.dict.note.dict.destination.meta.default, "float");
+  assert.deepEqual(sanitizeNotePatch({ destination: "sidebar" }), { patch: { destination: "sidebar" }, changed: false });
+  assert.deepEqual(sanitizeNotePatch({ destination: "float" }), { patch: { destination: "float" }, changed: false });
+  assert.equal(sanitizeNotePatch({ maxCount: 8, destination: "inline" }), null);
   assert.deepEqual(JSON.parse(JSON.stringify(sanitizeNotePatch({ maxCount: 8 }))), { patch: { maxCount: 8 }, changed: false });
   // v0.21.0：popupEdit 可单独下发。
   assert.deepEqual(JSON.parse(JSON.stringify(sanitizeNotePatch({ popupEdit: true }))), { patch: { popupEdit: true }, changed: false });
@@ -66,29 +73,29 @@ test("宿主设置接口：GET 返回 note，POST 合并 note 并回显", async 
   const start = hostSource.indexOf("const settingsHandler =");
   const end = hostSource.indexOf("\n\n\tctx.effect", start);
   const {
-    normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizeGitPatch,
-    modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, gitSettingsOf, normalizeModuleOrder, defaultModuleOrder, sanitizePinnedPatch, pinnedOf, normalizePinned,
+    normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizeGitPatch, sanitizePlansPatch,
+    modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, gitSettingsOf, plansSettingsOf, normalizePlansSettings, normalizeModuleOrder, defaultModuleOrder, sanitizePinnedPatch, pinnedOf, normalizePinned,
   } = await import("../lib/settings.js");
   const context = vm.createContext({
-    normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizeGitPatch,
-    modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, gitSettingsOf, normalizeModuleOrder, defaultModuleOrder,
+    normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizeGitPatch, sanitizePlansPatch,
+    modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, gitSettingsOf, plansSettingsOf, normalizePlansSettings, normalizeModuleOrder, defaultModuleOrder,
     sanitizePinnedPatch, pinnedOf, normalizePinned,
     outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
     pluginsSettingsOf, sanitizePluginsPatch, normalizePluginsSettings, defaultPluginsSettings,
     defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; const gitFilesReset = Promise.resolve(); const resetGitFilesIfForgeDisabled = async git => git; const officialForgeEnabled = async () => undefined; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   const initial = await context.handler(true, null);
-  assert.deepEqual(JSON.parse(JSON.stringify(initial.note)), { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false, composerButton: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(initial.note)), { maxCount: NOTE_COUNT_DEFAULT, popupEdit: false, composerButton: true, destination: "float" });
   const saved = await context.handler(false, { note: { maxCount: 9, popupEdit: true } });
-  assert.deepEqual(JSON.parse(JSON.stringify(saved.note)), { maxCount: 9, popupEdit: true, composerButton: true }, "POST 保存并回显");
-  await context.handler(false, { note: { composerButton: false } });
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.note)), { maxCount: 9, popupEdit: true, composerButton: true, destination: "float" }, "POST 保存并回显");
+  await context.handler(false, { note: { composerButton: false, destination: "sidebar" } });
   const restored = await context.handler(true, null);
-  assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 9, popupEdit: true, composerButton: false }, "进程内降级可读回");
-  // 单独改弹窗编辑时保留条数上限和输入框按钮设置。
-  const toggled = await context.handler(false, { note: { popupEdit: false } });
-  assert.deepEqual(JSON.parse(JSON.stringify(toggled.note)), { maxCount: 9, popupEdit: false, composerButton: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.note)), { maxCount: 9, popupEdit: true, composerButton: false, destination: "sidebar" }, "进程内降级可读回");
+  // 单独切回浮窗，保留条数上限、输入框按钮和旧设置。
+  const toggled = await context.handler(false, { note: { destination: "float" } });
+  assert.deepEqual(JSON.parse(JSON.stringify(toggled.note)), { maxCount: 9, popupEdit: true, composerButton: false, destination: "float" });
   await assert.rejects(context.handler(false, { note: { maxCount: 3 } }), /缺少合法的设置内容/, "非法上限整体拒绝");
   await assert.rejects(context.handler(false, { note: { popupEdit: "yes" } }), /缺少合法的设置内容/, "非法开关整体拒绝");
 });
@@ -102,11 +109,7 @@ test("客户端接线：设置卡片、数字步进器、确认前校验与恢�
   assert.match(source, /value: noteDraft\.maxCount,/);
   assert.match(source, /min: NOTE_COUNT_MIN,/);
   assert.match(source, /max: NOTE_COUNT_MAX,/);
-  // v0.21.0：新增「在弹窗页面中进行便笺内容编辑」开关（默认关闭），改动时保留其它便笺字段。
-  assert.match(source, /checked: noteDraft\.popupEdit === true,/);
-  assert.match(source, /setNoteDraft\(\(prev\) => \(\{ \.\.\.prev, popupEdit: next === true \}\)\)/);
-  assert.match(source, /settingsNotePopup: "在弹窗页面中进行便笺内容编辑",/);
-  assert.match(source, /settingsNotePopup: "Edit note content in a dialog",/);
+  assert.doesNotMatch(source, /settingsNotePopup|noteDraft\.popupEdit/);
   assert.match(source, /disabled: !edited,\n\t+onClick: confirmSettings,/);
   assert.match(source, /t\("settingsConfirm"\)/);
   // v0.21.0：恢复默认改为三项菜单；右栏范围包含便笺设置。
@@ -115,11 +118,11 @@ test("客户端接线：设置卡片、数字步进器、确认前校验与恢�
   assert.match(source.slice(resetStart, resetStart + 600), /setNoteDraft\(defaultNoteSettings\(\)\);/);
   assert.match(source, /const resetAllSettings = \(\) => \{/);
   // 面板设置菜单把草稿一并提交给 updateSettings。
-  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, pluginsDraft, mcpDraft\);/);
+  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, plansDraft\);/);
   // 说明页与 README 用同一套 5–20 文案依据。
   // v0.21.2：说明页改为「名称：说明」一行一条，仍要写清范围与超限表现。
   // v0.21.2：说明页只讲用户能看到的功能与设置，超限现状这类边界不再写进说明页。
-  assert.match(source, /guideNoteLimit: "条数上限：在设置里调整，范围 5 到 20，默认 5。标题右侧只显示当前条数，达到上限时标黄。"/);
+  assert.match(source, /guideNoteLimit: "条数上限：可在设置中调整为 5 到 20 条，默认 5 条。达到上限时标题旁的数字会标黄。"/);
   // v0.20.1：保存时不再因工作区超限而拒绝（只保留新建时的上限检查）。
   const confirmStart = source.indexOf("const confirmSettings = () => {");
   const confirmBody = source.slice(confirmStart, source.indexOf("};", confirmStart));

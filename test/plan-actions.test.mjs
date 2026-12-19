@@ -9,6 +9,8 @@ import {
   extractConst,
   extractFunction,
   hudClient,
+  moduleOf,
+  settled,
 } from "./helpers/client-harness.mjs";
 
 const { zh } = hudClient().dictionaries[0];
@@ -28,7 +30,7 @@ const nodes = (tree) => {
 const byClass = (tree, className) => nodes(tree).filter((node) => node.props?.className === className);
 const buttonsWith = (tree, label) => nodes(tree).filter((node) => node.type === "button" && (node.props?.["aria-label"] === label || node.props?.title === label));
 
-/** 顺序槽位式 useState：PlansModule 的槽位依次是 openId / expanded。 */
+/** 顺序槽位式 useState：PlansModule 的槽位依次是 hoverTip / expanded。 */
 function makeWorld(options = {}) {
   const slots = [];
   let cursor = 0;
@@ -154,4 +156,122 @@ test("计划清单：左侧图标区分三种状态，右侧使用官方右上�
   assert.deepEqual(rows.map((row) => row.children[0].props["aria-label"]), [zh.plansPending, zh.plansApproved, zh.plansDiscarded]);
   assert.ok(rows.every((row) => row.children.at(-1).children[0].type === "IconRightUpOutlineRegular"));
   assert.match(source, /\.hud-activity-item:hover \.hud-activity-actions,\.hud-activity-item:focus-within \.hud-activity-actions\{opacity:1\}/);
+});
+
+test("计划清单行通过官方浮窗打开 Markdown 详情，并跟踪当前计划状态", async () => {
+  const current = "fixture";
+  const plan = planItem(1);
+  const definitions = new Map();
+  const opened = [];
+  const client = hudClient({
+    current,
+    state: { current, byId: { [current]: { cwd: "/repo" } } },
+    effectFilter: (label) => /styles|dictionaries|awesome-hud-plan tab/.test(label),
+    respond: ({ url }) => url.endsWith("/plans") ? { ok: true, plans: [{ ...plan, status: "approved" }] } : { ok: true },
+    extraServices: {
+      sidebarRightTabs: {
+        get: (kind) => definitions.get(kind),
+        register: (definition) => { definitions.set(definition.kind, definition); },
+      },
+      sidebarRight: {
+        screen: () => ({ sessionId: current }),
+        openContent: (kind, params, options) => opened.push({ kind, params, options }),
+      },
+    },
+  });
+  client.panel();
+  client.effects.filter(effect => String(effect).includes("const refreshPlans")).forEach(effect => effect());
+  await settled();
+  const plans = moduleOf(client.panel(), "PlansModule");
+  const tree = plans.type({ ...plans.props, fold: false, plans: [plan] });
+  byClass(tree, "hud-plan-row")[0].props.onClick();
+  assert.equal(opened.length, 1);
+  const [{ kind, params, options }] = opened;
+  assert.equal(options.destination, "float");
+  assert.equal(options.key, JSON.stringify([current, plan.id]));
+  assert.equal(params.plan, plan);
+  assert.equal(nodes(tree).some(node => node.props?.role === "dialog"), false);
+
+  const tab = { visible: true, signal: new AbortController().signal, navigation: { params } };
+  const slotProps = { useTabInfo: () => ({ tab }) };
+  const titleSlot = client.slotEntries.find(({ meta }) => meta.name === "sidebar.right.pane.tab.title" && meta.key === kind);
+  assert.deepEqual(titleSlot.Component(slotProps).children, [plan.title]);
+  const bodySlot = client.slotEntries.find(({ meta }) => meta.name === "sidebar.right.pane.tab" && meta.key === kind);
+  const render = client.mount(bodySlot.Component(slotProps));
+  const effectStart = client.effects.length;
+  const before = render();
+  assert.equal(byClass(before, "hud-chip")[0].children[0], "plansPending");
+  assert.ok(nodes(before).some(node => node.type === "p" && nodes(node).some(part => part.children.includes("正文 1"))));
+  const cleanup = client.effects[effectStart]();
+  await settled();
+  assert.equal(byClass(render(), "hud-chip")[0].children[0], "plansApproved");
+  cleanup();
+});
+
+test("计划清单默认打开方式跟随设置：侧栏展示时以 sidebar 打开", async () => {
+  const current = "fixture";
+  const plan = planItem(1);
+  const definitions = new Map();
+  const opened = [];
+  const client = hudClient({
+    current,
+    state: { current, byId: { [current]: { cwd: "/repo" } } },
+    effectFilter: (label) => /styles|dictionaries|awesome-hud-plan tab/.test(label),
+    respond: ({ url }) => {
+      if (url.endsWith("/settings")) return { ok: true, plans: { destination: "sidebar" } };
+      if (url.endsWith("/plans")) return { ok: true, plans: [{ ...plan, status: "approved" }] };
+      return { ok: true };
+    },
+    extraServices: {
+      sidebarRightTabs: {
+        get: (kind) => definitions.get(kind),
+        register: (definition) => { definitions.set(definition.kind, definition); },
+      },
+      sidebarRight: {
+        screen: () => ({ sessionId: current }),
+        openContent: (kind, params, options) => opened.push({ kind, params, options }),
+      },
+    },
+  });
+  client.panel();
+  // 手动执行初始化读取（含 settings 与计划列表轮询），随后重新取得面板：模块级缓存已写入宿主返回的 plans.destination=sidebar。
+  client.effects.filter(effect => /getSettings|refreshPlans/.test(String(effect))).forEach(effect => effect());
+  await settled();
+  await settled();
+  const panel = client.panel();
+  client.effects.filter(effect => String(effect).includes("const refreshPlans")).forEach(effect => effect());
+  await settled();
+  const plans = moduleOf(panel, "PlansModule");
+  assert.ok(plans, "面板应渲染 PlansModule");
+  assert.equal(plans.props.destination, "sidebar");
+  const tree = plans.type({ ...plans.props, fold: false, plans: [plan] });
+  byClass(tree, "hud-plan-row")[0].props.onClick();
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].options.destination, "sidebar");
+  assert.equal(opened[0].options.key, JSON.stringify([current, plan.id]));
+});
+
+test("计划清单默认打开方式默认浮窗：未配置时 destination 为 float", async () => {
+  const current = "fixture";
+  const plan = planItem(1);
+  const definitions = new Map();
+  const client = hudClient({
+    current,
+    state: { current, byId: { [current]: { cwd: "/repo" } } },
+    effectFilter: (label) => /styles|dictionaries|awesome-hud-plan tab/.test(label),
+    respond: ({ url }) => url.endsWith("/plans") ? { ok: true, plans: [plan] } : { ok: true },
+    extraServices: {
+      sidebarRightTabs: {
+        get: (kind) => definitions.get(kind),
+        register: (definition) => { definitions.set(definition.kind, definition); },
+      },
+      sidebarRight: { screen: () => ({ sessionId: current }), openContent() {} },
+    },
+  });
+  client.panel();
+  await settled();
+  client.effects.filter(effect => String(effect).includes("const refreshPlans")).forEach(effect => effect());
+  await settled();
+  const plans = moduleOf(client.panel(), "PlansModule");
+  assert.equal(plans.props.destination, "float");
 });

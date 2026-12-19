@@ -31,7 +31,7 @@ function loadNoteUi(options = {}) {
     noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片', noteImageReference: '引用',
     noteImageCopy: '复制图片', noteImageCopied: '已复制图片', noteImageCopyFailed: '复制图片失败',
     noteImageLimit: '便笺最多保存 {count} 张图片', noteImageStorageUnavailable: '当前环境无法持久化图片',
-    noteClear: '清空', noteClearImages: '清空图片', noteClearText: '清空文字', noteClearAll: '清空全部', noteClearConfirm: '确定？', noteUndo: '撤回', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
+    noteClear: '清空', noteClearImages: '清空图片', noteClearText: '清空文字', noteClearAll: '清空全部', noteUndo: '撤回', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
     noteImportEmpty: '输入框里没有内容', noteSendToChat: '添加至聊天', noteConfirmOverwrite: '清空并写入',
     noteModule: '便笺', noteImportSkippedFiles: '跳过 {count} 个附件',
   };
@@ -57,6 +57,8 @@ function loadNoteUi(options = {}) {
     toast: (message, kind) => toasts.push({ message, kind }),
     copyNoteImage: options.copyNoteImage ?? (async () => true),
     Icon: 'Icon',
+    officialIcon: (name) => name === 'IconUndoOutlineRegular' ? options.undoIcon ?? null : null,
+    HudSelect: 'HudSelect',
     // v0.22.3：模块头的折叠箭头改为官方 chevron 组件，沙箱给出同名桩。
     FoldChevron: (props) => ({ type: 'FoldChevron', props: props ?? {}, children: [] }),
     IME_INPUT_PROPS: {},
@@ -102,7 +104,6 @@ function loadNoteUi(options = {}) {
     const NOTE_MAX_IMAGES = 20;
     const NOTE_IMAGE_DB = 'dsh-awesome-hud';
     const NOTE_IMAGE_STORE = 'noteImages';
-    const NOTE_CLEAR_CONFIRM_MS = 2000;
     const NOTE_COUNT_MIN = 5;
     const NOTE_COUNT_MAX = 20;
     const NOTE_COUNT_DEFAULT = 5;
@@ -143,7 +144,8 @@ function loadNoteUi(options = {}) {
     ${extractFunction('noteCountBadge')}
     ${extractFunction('NoteConfirmDialog')}
     ${extractFunction('useOverlayDismiss')}
-    ${extractFunction('NoteEditorDialog')}
+    const noteImageWriteQueues = new Map();
+    const openNoteFloat = () => false;
     ${extractFunction('NoteImageLightbox')}
     ${extractFunction('noteRelativeAge')}
     ${extractConst('NOTE_MENU_ICON_SHAPES')}
@@ -236,10 +238,8 @@ test('编辑视图：返回 + 可编辑标题 + 图片区 + 共用高度 + 三�
   assert.equal(area.props.value, '第一条');
   assert.equal(area.props.style.height, '220px');
   const buttons = nodes(byClass(tree, 'hud-note-buttons')[0]).filter((node) => node.type === 'button');
-  assert.equal(buttons.length, 3);
-  assert.equal(textOf(buttons[0]), '清空');
-  assert.equal(textOf(buttons[1]), '从聊天导入');
-  assert.equal(textOf(buttons[2]), '添加至聊天');
+  assert.equal(byClass(tree, 'hud-note-clear')[0].props.label, '清空');
+  assert.deepEqual(buttons.map(textOf), ['从聊天导入', '添加至聊天']);
 });
 
 test('编辑视图：标题与正文输入即保存（写回 localStorage 的对应便笺）', () => {
@@ -341,7 +341,7 @@ test('v0.25.3 图片拖动：轻微拖动不进入拖动、不换位，普通点
     const strip = { scrollLeft: 0, children: rects.map((rect) => ({ getBoundingClientRect: () => rect })), getBoundingClientRect: () => ({ left: 100, top: 0, width: 204, height: 64, right: 304, bottom: 64 }) };
     return strip;
   };
-  const presets = [doc, { noteId: 'n1' }, null, images];
+  const presets = [doc, { noteId: 'n1' }, images];
   const pointerDown = (ui, tree, index, clientX) => {
     const strip = byClass(tree, 'hud-note-images')[0];
     assert.ok(strip, '编辑视图应渲染缩略图栏');
@@ -417,13 +417,13 @@ test('v0.25.3 图片拖动：轻微拖动不进入拖动、不换位，普通点
 
   // 4) 编辑弹窗复用同一图片区：弹窗打开时同样渲染图片缩略图，拖动阈值逻辑共用。
   const popup = loadNoteUi({ storage });
-  let popupTree = popup.render({ notePopupEdit: true }, [doc, null, 'n1', images]);
+  let popupTree = popup.render({ editorNoteId: 'n1' }, [doc, null, images]);
   assert.ok(byClass(popupTree, 'hud-note-thumb').length === 3, '弹窗编辑路径也使用同一图片区');
   const popupStrip = byClass(popupTree, 'hud-note-images')[0];
   popupStrip.props.ref.current = fakeStrip();
   byClass(popupTree, 'hud-note-thumb')[1].props.onPointerDown({ button: 0, pointerId: 1, clientX: 230, clientY: 32, target: { closest: () => null }, preventDefault() {} });
   move(popup, 230 + 7);
-  popupTree = popup.render();
+  popupTree = popup.render({ editorNoteId: 'n1' });
   assert.deepEqual(byClass(popupTree, 'hud-note-thumb').map((node) => node.props.key), ['a', 'b', 'c'], '弹窗内轻微抖动不换位');
   assert.equal(byClass(popupTree, 'hud-note-thumb').some((node) => node.props['data-dragging'] === true), false);
   up(popup);
@@ -514,7 +514,7 @@ test('便笺缩略图在引用下方复制所选图片，内联视图和弹窗�
   for (const popup of [false, true]) {
     const selected = [];
     const ui = loadNoteUi({ copyNoteImage: async (image) => { selected.push(image.id); return true; } });
-    const editor = ui.render({ notePopupEdit: popup }, [doc, popup ? null : { noteId: 'n1' }, popup ? 'n1' : null, REF_IMAGES]);
+    const editor = ui.render({ editorNoteId: popup ? 'n1' : undefined }, [doc, popup ? null : { noteId: 'n1' }, REF_IMAGES]);
     const thumb = byClass(editor, 'hud-note-thumb')[1];
     assert.equal(thumb.children.at(-2).props.className, 'hud-note-thumb-ref');
     const copy = thumb.children.at(-1);
@@ -540,7 +540,7 @@ test('便笺图片引用：序号、橙色镜像与按当前光标插入；内�
   const doc = { notes: [note], height: 180, legacy: false, nextNumber: 2 };
   const storage = { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [note], nextNumber: 2 } }) };
   const ui = loadNoteUi({ storage });
-  let tree = ui.render({}, [doc, { noteId: 'n1' }, null, REF_IMAGES]);
+  let tree = ui.render({}, [doc, { noteId: 'n1' }, REF_IMAGES]);
   assert.deepEqual(byClass(tree, 'hud-note-thumb-index').map(textOf), ['1', '2', '3'], '缩略图左上角按实际顺序显示序号');
   assert.equal(byClass(tree, 'hud-note-thumb-index')[0].props['aria-hidden'], 'true');
   const refButtons = byClass(tree, 'hud-note-thumb-ref');
@@ -564,7 +564,7 @@ test('便笺图片引用：序号、橙色镜像与按当前光标插入；内�
 
   // 弹窗模式走同一份序号与引用渲染。
   const popup = loadNoteUi({ storage });
-  const popupTree = popup.render({ notePopupEdit: true }, [doc, null, 'n1', REF_IMAGES]);
+  const popupTree = popup.render({ editorNoteId: 'n1' }, [doc, null, REF_IMAGES]);
   assert.deepEqual(byClass(popupTree, 'hud-note-thumb-index').map(textOf), ['1', '2', '3']);
   assert.equal(byClass(popupTree, 'hud-note-thumb-ref').length, 3);
   assert.match(source, /\.hud-note-thumb:hover \.hud-note-thumb-index,[\s\S]{0,180}?opacity:0;visibility:hidden/);
@@ -583,9 +583,9 @@ test('便笺内联和弹窗编辑：中文选词期间同步候选字并保留�
   const storage = { [key]: JSON.stringify({ '/tmp/w': { v: 4, ...doc } }) };
   for (const popup of [false, true]) {
     const ui = loadNoteUi({ storage });
-    const props = { notePopupEdit: popup };
+    const props = { editorNoteId: popup ? 'n1' : undefined };
     const areaClass = popup ? 'hud-note-area hud-note-area-fixed' : 'hud-note-area';
-    let tree = ui.render(props, [doc, popup ? null : { noteId: 'n1' }, popup ? 'n1' : null, REF_IMAGES]);
+    let tree = ui.render(props, [doc, popup ? null : { noteId: 'n1' }, REF_IMAGES]);
     const area = { value: note.text };
     byClass(tree, areaClass)[0].props.onCompositionStart({ currentTarget: area });
     area.value = 'kan ' + note.text;
@@ -611,7 +611,7 @@ test('便笺内联和弹窗编辑：纯文字使用原生滚动，含高亮时�
       const note = { ...plain, text: highlighted ? plain.text + '@file /skill' : plain.text };
       const doc = { notes: [note], height: 180 };
       const ui = loadNoteUi();
-      const tree = ui.render({ notePopupEdit: popup }, [doc, popup ? null : { noteId: note.id }, popup ? note.id : null, []]);
+      const tree = ui.render({ editorNoteId: popup ? note.id : undefined }, [doc, popup ? null : { noteId: note.id }, []]);
       const { onScroll, ref } = byClass(tree, areaClass)[0].props;
       assert.equal(byClass(tree, 'hud-note-mirror').length, highlighted ? 1 : 0);
       if (!highlighted) {
@@ -650,7 +650,7 @@ test('支持滚动时间轴时，弹窗和内联高亮编辑器不挂 JS 滚动�
   const doc = { notes: [note], height: 180 };
   for (const popup of [false, true]) {
     const ui = loadNoteUi({ nativeScroll: true });
-    const tree = ui.render({ notePopupEdit: popup }, [doc, popup ? null : { noteId: 'n1' }, popup ? 'n1' : null, REF_IMAGES]);
+    const tree = ui.render({ editorNoteId: popup ? 'n1' : undefined }, [doc, popup ? null : { noteId: 'n1' }, REF_IMAGES]);
     assert.equal(byClass(tree, 'hud-note-editorbox')[0].props['data-native-scroll'], true);
     assert.equal(byClass(tree, 'hud-note-mirror-text').length, 1);
     assert.equal(byClass(tree, 'hud-note-ref').length, 1);
@@ -671,7 +671,7 @@ test('便笺图片重排：引用重编号并保留正文滚动位置', () => {
   const doc = { notes: [note], height: 180, legacy: false, nextNumber: 2 };
   const storage = { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [note] } }) };
   const ui = loadNoteUi({ storage });
-  let tree = ui.render({}, [doc, { noteId: 'n1' }, null, REF_IMAGES]);
+  let tree = ui.render({}, [doc, { noteId: 'n1' }, REF_IMAGES]);
   const area = {
     scrollTop: 318, scrollLeft: 0, selectionStart: 2, selectionEnd: 2,
     setSelectionRange() { this.scrollTop = 0; },
@@ -716,7 +716,7 @@ test('便笺删除图片：快捷键可恢复原图顺序和引用，并写回�
   const doc = { notes: [note], height: 180, legacy: false, nextNumber: 2 };
   const storage = { 'dsh-awesome-hud:notes': JSON.stringify({ '/tmp/w': { v: 4, height: 180, notes: [note] } }) };
   const ui = loadNoteUi({ storage });
-  let tree = ui.render({}, [doc, { noteId: 'n1' }, null, REF_IMAGES]);
+  let tree = ui.render({}, [doc, { noteId: 'n1' }, REF_IMAGES]);
   byClass(tree, 'hud-note-thumb-remove')[0].props.onClick({ stopPropagation() {} });
   tree = ui.render();
   const stored = JSON.parse(ui.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes[0];
@@ -735,40 +735,32 @@ test('便笺删除图片：快捷键可恢复原图顺序和引用，并写回�
   assert.deepEqual(Array.from(images.n1, (image) => image.id), ['a', 'b', 'c']);
 });
 
-test('便笺清空三种范围都需再次确认，执行后可通过编辑器按钮撤回', () => {
+test('从便笺下拉菜单选择范围立即清空，支持撤回', () => {
   const key = 'dsh-awesome-hud:notes';
   const note = { id: 'n1', title: '便笺1', text: '看图1', updatedAt: 1, imageRefs: [{ imageId: 'a', start: 1, length: 2 }] };
   const doc = { notes: [note], height: 180 };
   const storage = { [key]: JSON.stringify({ '/tmp/w': { v: 4, ...doc } }) };
   const labels = ['清空图片', '清空文字', '清空全部'];
-  for (const popup of [false, true]) {
+  for (const placement of [undefined, "float", "sidebar"]) {
     for (let index = 0; index < labels.length; index++) {
       const ui = loadNoteUi({ storage });
-      const props = { notePopupEdit: popup };
-      let tree = ui.render(props, [doc, popup ? null : { noteId: 'n1' }, popup ? 'n1' : null, REF_IMAGES]);
-      const choices = () => nodes(byClass(tree, 'hud-note-clear-group')[0]).filter((node) => node.type === 'button');
-      byClass(tree, 'hud-btn-small hud-note-clear')[0].props.onClick();
-      tree = ui.render(props);
-      assert.deepEqual(choices().map(textOf), labels);
-      choices()[index].props.onClick();
-      tree = ui.render(props);
-      const confirmed = byClass(tree, 'hud-btn-small hud-note-clear-confirm');
-      assert.equal(confirmed.length, 1);
-      assert.equal(textOf(confirmed[0]), '确定？');
-      assert.match(confirmed[0].props['aria-label'], new RegExp(labels[index]));
-      assert.equal(ui.storage.get(key), storage[key], '第一次选择范围不改内容');
-      confirmed[0].props.onClick();
+      const props = { editorNoteId: placement ? 'n1' : undefined, editorPlacement: placement };
+      let tree = ui.render(props, [doc, placement ? null : { noteId: 'n1' }, REF_IMAGES]);
+      const clear = byClass(tree, 'hud-note-clear')[0].props;
+      assert.deepEqual(Array.from(clear.options, (option) => option.label), labels);
+      assert.equal(ui.storage.get(key), storage[key], '打开菜单前后保持原内容');
+      clear.onAction(clear.options[index].value);
       tree = ui.render(props);
       assert.equal(byClass(tree, 'hud-note-thumb').length, index === 1 ? 3 : 0);
-      const area = () => byClass(tree, popup ? 'hud-note-area hud-note-area-fixed' : 'hud-note-area')[0];
+      const area = () => byClass(tree, placement ? 'hud-note-area hud-note-area-fixed' : 'hud-note-area')[0];
       assert.equal(area().props.value, index === 0 ? note.text : '');
       assert.equal(byClass(tree, 'hud-note-ref').length, 0);
-      byClass(tree, 'hud-btn-small hud-note-undo')[0].props.onClick();
+      byClass(tree, 'hud-note-switch-btn hud-note-undo')[0].props.onClick();
       tree = ui.render(props);
       assert.equal(area().props.value, note.text);
       assert.equal(byClass(tree, 'hud-note-thumb').length, 3);
       assert.deepEqual(byClass(tree, 'hud-note-ref').map(textOf), ['图1']);
-      assert.equal(byClass(tree, 'hud-note-editor-content').length, popup ? 1 : 0);
+      assert.equal(byClass(tree, 'hud-note-editor-content').length, placement ? 1 : 0);
     }
   }
 });
@@ -778,9 +770,9 @@ test('引用图片后聚焦插入点，原生时间轴尚未更新时也能滚�
   const doc = { notes: [note], height: 180 };
   for (const popup of [false, true]) {
     const ui = loadNoteUi({ nativeScroll: true });
-    const props = { notePopupEdit: popup };
+    const props = { editorNoteId: popup ? 'n1' : undefined };
     const areaClass = popup ? 'hud-note-area hud-note-area-fixed' : 'hud-note-area';
-    let tree = ui.render(props, [doc, popup ? null : { noteId: 'n1' }, popup ? 'n1' : null, REF_IMAGES]);
+    let tree = ui.render(props, [doc, popup ? null : { noteId: 'n1' }, REF_IMAGES]);
     let focused = false;
     let selection = [];
     const start = note.text.length;
@@ -830,4 +822,50 @@ test('输入框快捷按钮请求桥：匹配当前便笺后展开模块、消�
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(other.requests.length, 1);
   assert.equal(other.storage.has('dsh-awesome-hud:notes'), false);
+});
+
+test('便笺编辑器的撤回在切换按钮左侧，底部清空单独放在左侧', () => {
+  const UndoIcon = () => null;
+  const note = { id: 'n1', title: '开发笔记', text: '@test.md', updatedAt: 1 };
+  const ui = loadNoteUi({ undoIcon: UndoIcon });
+  for (const editorPlacement of ['float', 'sidebar']) {
+    const editor = ui.render({ editorNoteId: note.id, editorPlacement }, [{ notes: [note] }, null, []]);
+    const [head, , footer] = byClass(editor, 'hud-note-pane')[0].children;
+    const [title, undoGroup, switchGroup] = head.children;
+    assert.equal(title.props.value, note.title);
+    assert.equal(undoGroup.props.className, switchGroup.props.className);
+    const undo = undoGroup.children[0];
+    assert.equal(undo.props.className, 'hud-note-switch-btn hud-note-undo');
+    assert.equal(undo.props['aria-label'], '撤回');
+    assert.equal(undo.props.disabled, true);
+    assert.equal(undo.children[0].type, UndoIcon);
+    const [clear, transfer] = byClass(footer, 'hud-note-buttons')[0].children;
+    assert.equal(clear.props.className, 'hud-note-clear');
+    assert.equal(clear.props.label, '清空');
+    assert.equal(transfer.props.className, 'hud-note-transfer');
+    assert.deepEqual(transfer.children.map(textOf), ['从聊天导入', '添加至聊天']);
+    assert.equal(byClass(footer, 'hud-note-switch-btn hud-note-undo').length, 0);
+  }
+});
+
+test('便笺正文保留 Skill 和文件高亮，点击只用于编辑', () => {
+  const note = { id: 'n1', title: '开发笔记', text: '/review @test.md', updatedAt: 1 };
+  for (const editorPlacement of ['float', 'sidebar']) {
+    const ui = loadNoteUi();
+    let closed = 0;
+    const editor = ui.render({ editorNoteId: note.id, editorPlacement, onCloseEditor: () => { closed += 1; } },
+      [{ notes: [note] }, null, []]);
+    const tokens = byClass(editor, 'hud-note-token');
+    assert.deepEqual(tokens.map(textOf), ['/review', '@test.md']);
+    assert.ok(tokens.every((token) => token.props['data-openable'] === undefined));
+    const input = byClass(editor, 'hud-note-area hud-note-area-fixed')[0];
+    assert.equal(input.props.onPointerMove, undefined);
+    for (const selectionStart of [2, 11]) {
+      const area = { value: note.text, selectionStart, selectionEnd: selectionStart };
+      input.props.ref(area);
+      input.props.onClick({ currentTarget: area, button: 0, detail: 1 });
+    }
+    assert.equal(closed, 0);
+    assert.equal(input.props.value, note.text);
+  }
 });

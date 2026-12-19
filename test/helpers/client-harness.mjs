@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../../lib/client.js', import.meta.url), 'ut
 export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSessions = [], current, windows = false, fullscreen = false,
   storage = {}, workspaceApi = {}, extraServices = {}, primitives = null, querySelector = () => null,
   // v0.19.0：便笺图片走 IndexedDB / URL.createObjectURL，测试可按需注入这两个平台对象。
-  globals = {}, reactOverrides = {},
+  globals = {}, reactOverrides = {}, reactDomOverrides = {},
   // v0.21.2：默认只执行样式/词典两类 effect；传 () => true 可按 DSH 真实语义执行 apply 期间的全部副作用，
   // 用来抓「apply 里某处抛错 → 后续 slot 注册全部丢失 → HUD 入口按钮消失」这类回归。
   effectFilter = (label) => /styles|dictionaries/.test(label ?? ''),
@@ -84,7 +84,7 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
     setInterval: fn => { const id = intervals.size + 1; intervals.set(id, fn); return id; }, clearInterval: id => intervals.delete(id),
     getComputedStyle: () => ({ getPropertyValue: name => name === '--dsh-windows-titlebar-height' ? '40px' : fullscreen ? '0px' : '40px' }),
   };
-  const reactDom = { createPortal: (node) => node };
+  const reactDom = { createPortal: (node) => node, ...reactDomOverrides };
   vm.runInNewContext(source, {
     window, document, URLSearchParams, setTimeout, clearTimeout, ...globals,
     MutationObserver: class {
@@ -113,7 +113,22 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
     effects.length = 0;
     return element.type(element.props);
   };
-  return { styles, calls, effects, intervals, services, persisted, dictionaries, rootAttributes, rootStyleValues, root, button, panel, slotEntries,
+  // 事件触发后，保留单个组件的 state 槽位供测试重渲染。
+  const mount = element => {
+    const values = [];
+    return () => {
+      let index = 0;
+      const originalUseState = react.useState;
+      react.useState = initial => {
+        const slot = index++;
+        if (slot === values.length) values.push(typeof initial === 'function' ? initial() : initial);
+        return [values[slot], next => { values[slot] = typeof next === 'function' ? next(values[slot]) : next; }];
+      };
+      try { return element.type(element.props); }
+      finally { react.useState = originalUseState; }
+    };
+  };
+  return { styles, calls, effects, intervals, services, persisted, dictionaries, rootAttributes, rootStyleValues, root, button, panel, mount, slotEntries,
     // 模拟「发送首条消息后进入真实会话」：同时更新列表 current 与主视图绑定。
     setSession: (id) => { state.current = id; binding.key = id; },
     runPolls: () => effects.filter(fn => /call\("(?:git|mcp)"/.test(String(fn))).map(fn => fn()),

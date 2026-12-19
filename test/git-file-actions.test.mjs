@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { resolveChangesReview } from '../lib/index.js';
+import { hudClient, moduleOf, nodes } from './helpers/client-harness.mjs';
 
 const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
 const clip = (a, b) => source.slice(source.indexOf(a), source.indexOf(b, source.indexOf(a)));
@@ -78,7 +79,7 @@ test('官方「本地变更」定位仓库根相对路径，同一标签页切�
     },
   };
   const context = vm.createContext({ ctx: { get: (key) => services[key] } });
-  vm.runInContext(clip('function setOfficialGitDiffScope', 'function useOfficialLocalChangesAvailable'), context);
+  vm.runInContext(clip('function setOfficialGitDiffScope', '/** 读取官方会话面板的行样式作用域'), context);
   assert.equal(context.openOfficialGitFileDiff(sessionId, 'sub/同名 file.txt', 'staged'), true);
   assert.deepEqual(choices, { scope: 'staged', navigated: -1, lens: 'all' });
   choices.navigated = 1;
@@ -116,6 +117,33 @@ test('悬停文件/文件夹行 0.2s 后在 HUD 面板外侧显示信息卡（v0
   assert.match(source, /role: "tooltip"/);
   // 滚动/缩放时隐藏，避免提示停在已经移走的行上方。
   assert.match(source, /window\.addEventListener\("scroll", hide, true\)/);
+});
+
+test('原生 Git 文件列表移开即隐藏悬停框，内联列表仍延迟隐藏', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const current = 'fixture';
+  const client = hudClient({ current, state: { current, byId: { [current]: { cwd: '/repo' } } } });
+  const git = moduleOf(client.panel(), 'GitModule');
+  const snapshot = { isRepo: true, branch: 'main', files: [{ path: 'file.txt', status: 'M', unstaged: true }] };
+  const anchor = {
+    getBoundingClientRect: () => ({ left: 1024, right: 1260, top: 160, bottom: 188 }),
+    closest: () => ({ getBoundingClientRect: () => ({ left: 990, right: 1280, top: 80, bottom: 600 }) }),
+  };
+  const tip = (tree) => nodes(tree).find(node => node.props?.role === 'tooltip');
+  const row = (tree) => nodes(tree).find(node => node.props?.className === 'hud-git-file-btn');
+  for (const filesOnly of [true, false]) {
+    const render = client.mount({ ...git, props: { ...git.props, fold: false, git: snapshot, filesOnly } });
+    row(render()).props.onMouseEnter({ currentTarget: anchor });
+    assert.equal(tip(render()), undefined);
+    t.mock.timers.tick(200);
+    const hovered = render();
+    assert.ok(tip(hovered), '停留 200ms 后显示悬停框');
+    assert.equal(tip(hovered).props.style.pointerEvents, filesOnly ? 'none' : undefined);
+    row(hovered).props.onMouseLeave();
+    assert.equal(Boolean(tip(render())), !filesOnly);
+    t.mock.timers.tick(200);
+    assert.equal(tip(render()), undefined);
+  }
 });
 
 test('git graph 悬停提示：提交带分支/标签时一并展示（v0.17.0）', () => {

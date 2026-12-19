@@ -114,16 +114,12 @@ test("NoteModule renders the clear / import / add buttons in order", () => {
   assert.ok(send > importFromChat);
   // 文字与图片都为空时才置灰（只有图片同样可清空）
   assert.match(source, /disabled: note\.text === "" && images\.length === 0/);
-  assert.match(source, /className: "hud-btn-small hud-note-clear"/);
-  assert.match(source, /armed \? "hud-btn-small hud-note-clear-confirm"/);
+  assert.match(source, /className: "hud-note-clear"/);
+  assert.match(source, /onAction: \(kind\) => onClear\(note.id, kind\)/);
 });
 
-test("NoteModule implements the requested confirmation cancellation and synchronization", () => {
-  assert.match(source, /const NOTE_CLEAR_CONFIRM_MS = 2000;/);
-  assert.match(source, /globalThis\.setTimeout\(\(\) => \{/);
-  assert.match(source, /globalThis\.addEventListener\?\.\("pointerdown", onPointerDown, true\)/);
-  assert.match(source, /globalThis\.addEventListener\?\.\("keydown", onKeyDown, true\)/);
-  assert.match(source, /if \(event\.key !== "Escape"\) return;/);
+test("清空直接保存并同步便笺，不保留二次确认状态", () => {
+  assert.doesNotMatch(source, /NOTE_CLEAR_CONFIRM_MS|clearConfirming|noteClearConfirm/);
   assert.match(source, /globalThis\.addEventListener\?\.\(NOTE_CHANGE_EVENT, onNoteChange\)/);
   assert.match(source, /globalThis\.addEventListener\?\.\("storage", onStorage\)/);
   assert.match(source, /publishNoteChange\(scope\.key\)/);
@@ -131,13 +127,8 @@ test("NoteModule implements the requested confirmation cancellation and synchron
   assert.match(source, /toast\(t\("noteClearFailed"\)\)/);
 });
 
-test("clear confirmation styling is theme-aware and uses the error color", () => {
-  assert.match(source, /\.hud-note-clear-confirm\{border-color:var\(--dsw-alias-state-error-primary\);color:var\(--dsw-alias-state-error-primary\)\}/);
-  assert.match(source, /\.hud-note-clear-confirm:hover:not\(:disabled\)\{background:color-mix\(in srgb,var\(--dsw-alias-state-error-primary\) 10%,var\(--hud-surface-bg\)\)\}/);
-  // v0.19.0：按钮区固定两行，且容器铺满便笺内容宽度（不再收缩到内容宽、右对齐）
-  assert.match(source, /\.hud-note-buttons\{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap;min-width:0;flex:1 1 100%\}/);
-  assert.match(source, /\.hud-note-buttons\[data-stacked\] \.hud-note-clear\{order:-1;flex:1 0 100%;justify-content:center\}/);
-  // 外层容器只占位，不应再对收缩后的容器做右对齐（否则两行按钮会被推到右边、左边留空）
-  assert.match(source, /\.hud-note-actions\{display:flex;align-items:center;gap:6px;flex-wrap:wrap\}/);
-  assert.ok((source.match(/noteClear:/g) ?? []).length >= 2, "Chinese and English clear labels must exist");
+test("便笺清空菜单使用恢复默认的样式，在底栏左侧", () => {
+  assert.match(source, /className: actionMenu \? "hud-settings-btn" : "hud-select-trigger"/);
+  assert.match(source, /className: actionMenu \? "hud-git-menu hud-context-menu" : "hud-select-menu"/);
+  assert.match(source, /\.hud-note-buttons\{display:flex;align-items:center;justify-content:space-between;/);
 });

@@ -6,8 +6,10 @@ import { hudClient, moduleOf, nodes, settled } from './helpers/client-harness.mj
  * v0.21.4：MCP 行的启停开关改用 HudSwitch（与 HUD 设置右栏同一组件）。
  * 测试先把组件渲染成回退按钮，再取它的 onClick。
  */
-function mcpSwitch(module) {
-  const element = nodes(module.type({ ...module.props, fold: false })).find(node => node.type?.name === 'HudSwitch');
+function mcpSwitch(client, module) {
+  const render = client.mount(module);
+  moduleOf(render(), 'ModuleHead').props.onOpenDialog();
+  const element = moduleOf(render(), 'HudSwitch');
   assert.ok(element, 'MCP 行必须渲染 HudSwitch');
   return element.type({ ...element.props });
 }
@@ -95,7 +97,7 @@ test('新建页全局 MCP 初次加载、轮询和启停不依赖代理会话', 
   assert.equal(client.calls.filter(call => call.url.endsWith('/mcp')).length, 2);
   const mcp = moduleOf(client.panel(), 'McpModule');
   assert.equal(mcp.props.servers[0].name, 'server');
-  const toggle = mcpSwitch(mcp);
+  const toggle = mcpSwitch(client, mcp);
   await toggle.props.onClick();
   const request = client.calls.find(call => call.url.endsWith('/mcp/toggle'));
   assert.equal(request.payload.server, 'server');
@@ -223,7 +225,7 @@ test('MCP 启停后，早于点击发出的旧轮询响应不得把开关回滚'
   // 同一次渲染内先启动旧轮询，再点击开关：两者共享同一个启停序号。
   const rendered = client.panel();
   const module = moduleOf(rendered, 'McpModule');
-  const toggle = mcpSwitch(module);
+  const toggle = mcpSwitch(client, module);
   client.runPolls(); // 旧轮询进入在途（响应被挂起）
   await toggle.props.onClick();
   await settled();

@@ -22,10 +22,10 @@ function fixture() {
   const actions = [];
   const names = ['confirmEdit', 'cancelEdit', 'stopEdit', 'addTodo', 'commitEdit', 'createBranch',
     'cancelBranchAdd', 'cancelBranchCreate', 'closeMenu', 'closeBranchMenu', 'closeGraph',
-    'cancelConfirm', 'closeCommit', 'cancelClearConfirmation', 'cancelAiConfirmation', 'setClearOpen', 'setOpenId', 'openMenu', 'setDeleteConfirmId', 'setDeleteConfirmPath', 'submitManualAdd', 'closeAddRow',
+    'cancelConfirm', 'closeCommit', 'cancelAiConfirmation', 'setClearOpen', 'setOpenId', 'openMenu', 'setDeleteConfirmId', 'setDeleteConfirmPath', 'submitManualAdd', 'closeAddRow',
     // v0.21.0：官方样式下拉菜单的开合 / 设置弹窗重置菜单。
     'setOpen', 'setResetMenu'];
-  const context = vm.createContext({ branchCreateOpenRef: { current: true },
+  const context = vm.createContext({ branchCreateOpenRef: { current: true }, actionMenu: false,
     // v0.17.0 起设置弹窗的键盘监听器通过 props.onClose 关闭；补一个等价的桩函数供通用用例调用。
     props: { onClose: () => actions.push({ name: 'props.onClose', args: [] }) },
     ...Object.fromEntries(names.map(name => [name, (...args) => actions.push({ name, args })])) });
@@ -137,6 +137,19 @@ test('所有键盘回调：输入法选词/取消不触发 HUD 操作；普通 E
     if (body.includes('"Escape"')) assert.equal(f.actions.length, 1, body);
     else assert.equal(f.actions.length, 0, body);
   }
+});
+
+test('操作下拉菜单按 Escape 关闭后把焦点还给触发器', () => {
+  const f = fixture();
+  const index = source.indexOf('const onKeyDown = (event) =>', source.indexOf('function HudSelect(props)'));
+  let focused = false;
+  f.context.actionMenu = true;
+  f.context.triggerRef = { current: { focus: () => { focused = true; } } };
+  const event = keyboard({}, 'Escape');
+  f.callback(index)(event);
+  assert.deepEqual(f.actions, [{ name: 'setOpen', args: [false] }]);
+  assert.equal(event.stopped, true);
+  assert.equal(focused, true);
 });
 
 test('composition 状态按控件隔离，失焦后可正常回车提交', () => {

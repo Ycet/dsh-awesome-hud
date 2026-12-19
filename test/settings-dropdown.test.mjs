@@ -18,15 +18,25 @@ const OPTIONS = [
  * 下拉菜单运行时：Host 持有受控 value，验证「选择 → onChange → 触发器标签更新」。
  * primitives 传 null 走本地回退；传 { Menu } 走官方原语路径。
  */
-function createRuntime(primitives = null) {
+function createRuntime(primitives = null, measureLabel = null) {
   const slots = [];
   const refs = [];
   const changes = [];
   let cursor = 0;
+  // 模拟浏览器 Canvas 文本测量：按 13px 字体每字符 7px 估算，用于验证菜单按最长选项加宽。
+  const mockDocument = { body: {}, activeElement: null, addEventListener() {}, removeEventListener() {} };
+  if (measureLabel !== null) {
+    mockDocument.createElement = () => ({
+      getContext: () => ({
+        font: '',
+        measureText: text => ({ width: measureLabel(text) }),
+      }),
+    });
+  }
   const context = vm.createContext({
     primitives,
     isImeComposing: () => false,
-    document: { body: {}, activeElement: null, addEventListener() {}, removeEventListener() {} },
+    document: mockDocument,
     window: { innerWidth: 1280, innerHeight: 800 },
     globalThis: { addEventListener() {}, removeEventListener() {}, innerWidth: 1280, innerHeight: 800 },
   });
@@ -53,6 +63,7 @@ function createRuntime(primitives = null) {
   context.react_dom = { createPortal: node => node };
   vm.runInContext(
     `const HUD_MENU_WIDTH = 200;
+     const RESET_MENU_WIDTH = 248;
      const HUD_MENU_ITEM_HEIGHT = 29;
      const HUD_MENU_DIVIDER_HEIGHT = 9;
      const HUD_MENU_PADDING = 12;
@@ -67,6 +78,7 @@ function createRuntime(primitives = null) {
      ${extractFunction('officialControl')}
      ${extractFunction('viewportSize')}
      ${extractFunction('hudSelectMenuWidth')}
+     ${extractFunction('measureSelectLabelWidth')}
      ${extractFunction('selectMenuPlacement')}
      ${extractFunction('HudSelectGlyph')}
      ${extractFunction('HudSelect')}
@@ -76,6 +88,8 @@ function createRuntime(primitives = null) {
          value,
          options: props.options,
          label: props.label ?? 'settingsUsageFolded',
+         onAction: props.action ? props.onChange : undefined,
+         disabled: props.disabled,
          onChange: (next) => { props.onChange?.(next); setValue(next); },
        });
      }
@@ -115,7 +129,7 @@ const nodes = (root) => {
 };
 const byClass = (root, name) => nodes(root).filter(node => typeof cls(node) === 'string' && cls(node).split(' ').includes(name));
 const textOf = (node) => (typeof node === 'string' ? node : (node?.children ?? []).flat(Infinity).map(textOf).join(''));
-const triggerOf = (tree) => nodes(tree).find(node => node.type === 'button' && node.props?.className === 'hud-select-trigger');
+const triggerOf = (tree) => nodes(tree).find(node => node.type === 'button' && (node.props?.className === 'hud-select-trigger' || node.props?.['data-kind'] === 'reset'));
 const itemsOf = (tree) => nodes(tree).filter(node => node.type === 'button' && node.props?.role === 'menuitemradio');
 
 test('触发器：受控标签、menu 语义与官方尺寸类名；未打开时不渲染菜单', () => {
@@ -199,6 +213,30 @@ test('菜单落点：右对齐触发器、下方 4px；底部放不下时翻到�
   assert.equal(clamped.left, 1280 - 180 - 8);
 });
 
+test('英文长选项：菜单宽度按最长选项文字撑开且不超过 320px 上限', () => {
+  // 每个字符按 7px 估算，"OpenCode Go monthly quota"（25 字符）≈ 175px。
+  const runtime = createRuntime(null, text => String(text).length * 7);
+  let tree = runtime.render({
+    initial: 'deepseek',
+    options: [
+      { value: 'none', label: 'None (default)' },
+      { value: 'deepseek', label: 'DeepSeek balance' },
+      { value: 'oc-1m', label: 'OpenCode Go monthly quota' },
+    ],
+  });
+  triggerOf(tree).props.onClick({ preventDefault() {}, stopPropagation() {} });
+  tree = runtime.render();
+  const menu = byClass(tree, 'hud-select-menu')[0];
+  // 175 实测 + 菜单内边距 8 + 条目内边距 16 + 间距 6 + 对勾 14 + 余量 2 = 221。
+  assert.equal(menu.props.style.width, 221, '菜单应加宽到能完整展示最长选项');
+  // 每个选项都带 title，极端截断时可悬停查看全文。
+  assert.deepEqual(itemsOf(tree).map(item => item.props.title), ['None (default)', 'DeepSeek balance', 'OpenCode Go monthly quota']);
+  // 超过上限时封顶 320px。
+  assert.equal(runtime.menuWidth(120, 400), 320);
+  // 实测值为 0（无法测量）时退回最小宽度 180px。
+  assert.equal(runtime.menuWidth(120, 0), 180);
+});
+
 test('官方 Menu 原语存在时也不使用：本地下拉可打开且层级高于设置弹窗', () => {
   const OfficialMenu = function OfficialMenu() {};
   const runtime = createRuntime({ Menu: OfficialMenu });
@@ -226,8 +264,8 @@ test('源码接线：Esc 捕获关闭、键盘方向键、本地浮层与样式�
   // v0.21.0 修复：不再调用官方 Menu 原语（避免浮层被设置弹窗遮住）。
   assert.doesNotMatch(source, /officialControl\("Menu"\)/);
   assert.doesNotMatch(source, /selectedId: props\.value,/);
-  // 触发器：官方 36px / 14px / 12px 圆角 / 模块底色。
-  assert.match(source, /\.hud-select-trigger\{box-sizing:border-box;display:inline-flex;align-items:center;gap:12px;height:36px;min-width:0;max-width:220px;padding:0 14px;border:0;border-radius:var\(--dsw-radius-md,12px\);background:var\(--dsw-alias-bg-module-platform,var\(--hud-surface-bg\)\);/);
+  // 触发器：30px 高度 / 10px 水平内边距 / 8px 圆角。
+  assert.match(source, /\.hud-select-trigger\{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;height:30px;min-width:0;max-width:220px;padding:0 10px;border:0;border-radius:var\(--dsw-radius-sm,8px\);background:var\(--dsw-alias-bg-module-platform,var\(--hud-surface-bg\)\);/);
   // 菜单：4px 内边距 / 16px 圆角 / 官方材质与阴影。
   assert.match(source, /\.hud-select-menu\{position:fixed;z-index:2147483005;box-sizing:border-box;padding:4px;/);
   assert.match(source, /border-radius:var\(--dsw-radius-lg,16px\);background:var\(--dsw-menu-surface-fill,var\(--hud-surface-bg\)\)/);
@@ -237,4 +275,40 @@ test('源码接线：Esc 捕获关闭、键盘方向键、本地浮层与样式�
   // 选中对勾 14px；不可用项置灰且不可点。
   assert.match(source, /react\.createElement\(HudSelectGlyph, \{ kind: "check", size: 14, className: "hud-select-check" \}\)/);
   assert.match(source, /\.hud-select-item:disabled\{color:var\(--dsw-alias-label-tertiary\);cursor:not-allowed;opacity:\.7\}/);
+});
+
+test('清空操作菜单复用恢复默认样式，选择一次即执行', () => {
+  const runtime = createRuntime();
+  const options = [
+    { value: 'images', label: '清空图片', disabled: true },
+    { value: 'text', label: '清空文字' },
+    { value: 'all', label: '清空全部' },
+  ];
+  let tree = runtime.render({ action: true, label: '清空', options });
+  const trigger = () => triggerOf(tree);
+  assert.equal(trigger().props.className, 'hud-settings-btn');
+  assert.equal(trigger().props['data-kind'], 'reset');
+  assert.equal(byClass(tree, 'hud-select-chevron').length, 0);
+  trigger().props.onClick({ currentTarget: { getBoundingClientRect: () => ({ left: 135, right: 211, top: 739, bottom: 769, width: 76 }) } });
+  tree = runtime.render();
+  assert.deepEqual(runtime.changes, []);
+  const menu = byClass(tree, 'hud-context-menu')[0];
+  assert.equal(menu.props.className, 'hud-git-menu hud-context-menu');
+  assert.equal(menu.props.style.width, 248);
+  assert.equal(menu.props.style.left, 135);
+  assert.ok(menu.props.style.top < 739, '贴近底部时菜单在按钮上方打开');
+  const items = nodes(tree).filter(node => node.props?.role === 'menuitem');
+  assert.deepEqual(items.map(textOf), ['清空图片', '清空文字', '清空全部']);
+  assert.ok(items.every(item => item.props.className === 'hud-git-menu-item' && item.props['aria-checked'] === undefined));
+  items[0].props.onClick();
+  assert.deepEqual(runtime.changes, []);
+  items[1].props.onClick();
+  tree = runtime.render();
+  assert.deepEqual(runtime.changes, ['text']);
+  assert.equal(trigger().props['aria-expanded'], false);
+  assert.equal(textOf(trigger()), '清空');
+  tree = runtime.render({ action: true, label: '清空', options, disabled: true });
+  assert.equal(trigger().props.disabled, true);
+  trigger().props.onClick({});
+  assert.equal(triggerOf(runtime.render()).props['aria-expanded'], false);
 });
