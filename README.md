@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.25.9）](#️-升级说明v011x--v0259)
+- [⬆️ 升级说明（v0.11.x → v0.25.10）](#️-升级说明v011x--v02510)
 - [📄 许可证](#-许可证)
 
 ---
@@ -275,7 +275,7 @@ hud设置页面：
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.25.9
+dsh plugin --profile web add dsh-awesome-hud@0.25.10
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -287,7 +287,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.9
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.9"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.10"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -305,7 +305,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.9/dsh-awesome-hud-0.25.9.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.10/dsh-awesome-hud-0.25.10.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -318,7 +318,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.9
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.10
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -400,10 +400,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.25.9）
+## ⬆️ 升级说明（v0.11.x → v0.25.10）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.25.10** 新一轮开始时隐藏上轮残留的时间线任务，直到本轮创建或更新任务。Git graph 悬停框展示完整提交信息，保存或恢复提交提示词时显示绿色提示。
 
 **v0.25.9** 修复便笺正文滚动卡顿。编辑弹窗和内联视图复用 DSH 官方补全菜单，`/` 展示全部可用技能，单击技能或文件引用可在侧栏预览。
 

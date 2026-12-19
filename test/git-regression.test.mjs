@@ -167,6 +167,11 @@ test('提交：多行提交信息完整写入，CRLF 统一为 LF', { timeout: 3
     assert.equal(committed.status, 200, JSON.stringify(committed));
     const log = await gitIn(root, ['log', '-1', '--pretty=format:%B']);
     assert.equal(log, `${message}\n`);
+    const graph = await call('git/graph', { offset: 0 });
+    assert.equal(graph.status, 200);
+    assert.equal(graph.commits[0].subject, message.split('\n')[0]);
+    assert.equal(graph.commits[0].message, message);
+    assert.deepEqual(Array.from(graph.commits[0].files, (file) => file.path), ['tracked.txt']);
 
     // 宿主接口也可能收到 CRLF：写入提交对象前统一归一为 LF，不残留 \r
     await writeFile(join(root, 'tracked.txt'), 'three\n');

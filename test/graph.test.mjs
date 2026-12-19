@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRefs, parseNameStatusLine, parseGitLogOutput, layoutGraph, slicePage, nextLoadMoreVisible, GRAPH_MORE_SHOW_PX, GRAPH_MORE_HIDE_PX } from "../lib/graph.js";
+import { parseRefs, parseGitLogOutput, layoutGraph, slicePage, nextLoadMoreVisible, GRAPH_MORE_SHOW_PX, GRAPH_MORE_HIDE_PX } from "../lib/graph.js";
 
 test("parseRefs：HEAD -> 分支 / 标签 / 远程分支", () => {
 	assert.deepEqual(parseRefs("HEAD -> dev"), [
@@ -18,46 +18,35 @@ test("parseRefs：HEAD -> 分支 / 标签 / 远程分支", () => {
 	assert.deepEqual(parseRefs(""), []);
 });
 
-test("parseNameStatusLine：普通/重命名/非法行", () => {
-	assert.deepEqual(parseNameStatusLine("M\tpath/to/file.js"), { status: "M", path: "path/to/file.js", oldPath: null });
-	assert.deepEqual(parseNameStatusLine("A\tnew.txt"), { status: "A", path: "new.txt", oldPath: null });
-	assert.deepEqual(parseNameStatusLine("R100\told.ts\tnew.ts"), { status: "R", path: "new.ts", oldPath: "old.ts" });
-	assert.deepEqual(parseNameStatusLine("D\tgone.js"), { status: "D", path: "gone.js", oldPath: null });
-	assert.equal(parseNameStatusLine("not-a-status"), null);
-	assert.equal(parseNameStatusLine(""), null);
-	assert.equal(parseNameStatusLine("M"), null);
-	assert.equal(parseNameStatusLine("  M\tpath"), null);
-});
-
-test("parseGitLogOutput：保留全部字段并在头行后追加文件清单", () => {
+test("parseGitLogOutput：保留多行正文和文件清单，文件名可以包含换行和制表符", () => {
+	const message = "修复弹窗\n\n正文开始\nA\t不是文件\n\n末行";
 	const text = [
-		"a".repeat(40) + "\u001f" + "b".repeat(40) + " " + "d".repeat(40) + "\u001fHEAD -> dev\u001f修复弹窗\u001f2 hours ago",
-		"M\tlib/client.js",
-		"A\tassets/copy.svg",
-		"R100\told.ts\tlib/graph.ts",
+		"", "a".repeat(40), "b".repeat(40) + " " + "d".repeat(40), "HEAD -> dev", "修复弹窗", "2 hours ago", message + "\n",
+		"\nM", "lib/client.js", "A", "assets/copy.svg", "R100", "old\t.ts", "lib/graph\n.ts",
+		"", "b".repeat(40), "", "", "首个提交", "3 days ago", "首个提交\n",
+		"\nD", "gone.js",
+		"", "not-a-hash", "", "", "非法", "now", "忽略\n", "\nA", "after-illegal.js",
+		"", "d".repeat(40), "", "", "", "now", "",
 		"",
-		"b".repeat(40) + "\u001f\u001f\u001f首个提交\u001f3 days ago",
-		"D\tgone.js",
-		"",
-		"not-a-hash\u001f\u001f\u001f非法\u001fnow",
-		"A\tafter-illegal.js",
-		"",
-		"",
-	].join("\n");
+	].join("\0");
 	const commits = parseGitLogOutput(text);
-	assert.equal(commits.length, 2);
+	assert.equal(commits.length, 3);
 	assert.equal(commits[0].hash, "a".repeat(40));
 	assert.deepEqual(commits[0].parents, ["b".repeat(40), "d".repeat(40)]);
 	assert.deepEqual(commits[0].refs, [{ text: "HEAD", kind: "head" }, { text: "dev", kind: "branch" }]);
 	assert.equal(commits[0].subject, "修复弹窗");
+	assert.equal(commits[0].message, message);
 	assert.equal(commits[0].date, "2 hours ago");
 	assert.deepEqual(commits[0].files, [
 		{ status: "M", path: "lib/client.js", oldPath: null },
 		{ status: "A", path: "assets/copy.svg", oldPath: null },
-		{ status: "R", path: "lib/graph.ts", oldPath: "old.ts" },
+		{ status: "R", path: "lib/graph\n.ts", oldPath: "old\t.ts" },
 	]);
 	// 非法提交头行终止文件归属：after-illegal.js 不得挂到任意提交
 	assert.deepEqual(commits[1].files, [{ status: "D", path: "gone.js", oldPath: null }]);
+	assert.equal(commits[1].message, "首个提交");
+	assert.equal(commits[2].message, "");
+	assert.deepEqual(commits[2].files, []);
 });
 
 test("layoutGraph：线性链单泳道", () => {

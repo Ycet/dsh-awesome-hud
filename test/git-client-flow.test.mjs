@@ -7,6 +7,27 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { clientSource, extractArrowHandler, extractFunction as extractRaw } from './helpers/client-harness.mjs';
 
+test('保存和恢复 Git 提交提示词均显示成功 toast', async () => {
+  const toasts = [];
+  const source = extractRaw('CommitPromptSection');
+  const sourceStart = source.indexOf('const save = async (value) => {');
+  const handler = source.slice(sourceStart, source.indexOf('return react.createElement', sourceStart));
+  const context = {
+    saving: false, defaultPrompt: '默认提示词',
+    call: async (_route, { prompt }) => ({ custom: prompt, default: '默认提示词' }),
+    t: (key) => key,
+    setSaving() {}, setNote() {}, setInfo() {}, setDraft() {},
+    toast: (message, kind) => toasts.push({ message, kind }),
+  };
+  const save = vm.runInNewContext(`${handler}\nsave;`, context);
+  await save('自定义提示词');
+  await save('');
+  assert.deepEqual(toasts, [
+    { message: 'gitPromptSaved', kind: 'success' },
+    { message: 'gitPromptRestored', kind: 'success' },
+  ]);
+});
+
 /** 通用桩环境：记录 call / toast / onGit，并提供处理器需要的闭包变量。 */
 function createStub(extra = {}) {
   const calls = [];

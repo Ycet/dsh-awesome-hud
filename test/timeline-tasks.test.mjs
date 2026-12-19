@@ -549,6 +549,56 @@ test("来源守卫：只经逐键投影读面读取 timeline，不依赖列表 s
   assert.equal(source.includes("@deepseek-ai/dsh-timeline"), false, "不得 import 官方时间线包源码");
 });
 
+test("HudPanel：上一轮的时间线内容保持隐藏，本轮创建或更新任务时恢复", () => {
+  const turnStart = (time) => ({ type: "event", event: { type: "turn/start", time } });
+  const turnEnd = (kind, time) => ({ type: "event", event: { ...end(kind).event, time } });
+  const doneTree = {
+    id: "old", title: "上一轮", createdAt: 110, lastTaskUpdate: 140,
+    tasks: [{ id: "old-task", title: "旧任务", status: "done", updatedAt: 140 }],
+  };
+  const oldView = { trees: [doneTree], activeTreeId: doneTree.id };
+  const { client, session, face, setEntries } = mountPanel({
+    timelineView: oldView,
+    todos: [{ content: "旧待办", status: "pending" }],
+  });
+  const tasks = () => moduleOf(client.panel(), "TasksModule");
+  const firstStart = turnStart(100);
+  const firstEnd = turnEnd("completed", 150);
+  const secondStart = turnStart(200);
+  setEntries([firstStart]);
+  assert.equal(tasks().props.todos[0].content, "旧任务", "本轮达到 100% 时仍在展示");
+  setEntries([firstStart, firstEnd]);
+  session.running = false;
+  assert.equal(Boolean(tasks()), false);
+  session.running = true;
+  assert.equal(Boolean(tasks()), false, "运行状态先到达时仍隐藏已完成的上一轮");
+  setEntries([firstStart, firstEnd, secondStart]);
+  assert.equal(Boolean(tasks()), false, "新回合开始时不显示残留内容");
+  face.set({ ...oldView, reports: [{ id: "report" }] });
+  assert.equal(Boolean(tasks()), false, "新增报告不会唤回残留内容");
+
+  const resumed = {
+    ...doneTree,
+    tasks: [...doneTree.tasks, { id: "resumed", title: "续做任务", status: "active", updatedAt: 210 }],
+  };
+  face.set({ ...oldView, trees: [resumed] });
+  assert.equal(tasks().props.todos.at(-1).content, "续做任务", "本轮更新同一棵树也可恢复");
+  setEntries([firstStart, firstEnd, secondStart, turnEnd("interrupted", 215)]);
+  session.running = false;
+  assert.equal(tasks().props.todos.at(-1).content, "续做任务", "本轮任务中断时继续显示");
+
+  const thirdStart = turnStart(220);
+  setEntries([thirdStart]);
+  session.running = true;
+  assert.equal(Boolean(tasks()), false, "上轮中断的任务也不在新回合中冒出");
+  const fresh = { id: "new", title: "本轮", createdAt: 225, tasks: [] };
+  face.set({ trees: [resumed, fresh], activeTreeId: fresh.id });
+  assert.equal(Boolean(tasks()), false, "仅建空树时仍不显示旧任务");
+  const newTree = { ...fresh, tasks: [{ id: "new-task", title: "新任务", status: "active", updatedAt: 230 }] };
+  face.set({ trees: [resumed, newTree], activeTreeId: newTree.id });
+  assert.equal(tasks().props.todos[0].content, "新任务");
+});
+
 test("页面内容：说明页包含时间线来源与进度条说明，更新日志包含时间线兼容条目", () => {
   const sections = vm.runInNewContext(`${extractConst("GUIDE_SECTIONS")}\nGUIDE_SECTIONS;`);
   const tasks = [...sections].find((section) => String(section.key) === "tasks");
@@ -561,8 +611,8 @@ test("页面内容：说明页包含时间线来源与进度条说明，更新�
   assert.match(en.guideTasksProgress, /Progress/);
 
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
-  const latest = entries[0];
-  const itemsOf = (title) => Array.from(latest.groups.find((group) => group.title === title)?.items ?? [], String);
+  const timelineRelease = entries.find((entry) => entry.version === "v0.25.9");
+  const itemsOf = (title) => Array.from(timelineRelease.groups.find((group) => group.title === title)?.items ?? [], String);
   assert.ok(itemsOf("changelogGroupFeature").includes("changelog0259Timeline"), "更新日志新增功能应包含时间线兼容");
   assert.ok(!itemsOf("changelogGroupUi").includes("changelog0259TimelineProgress"), "更新日志 UI 调整不再包含时间线进度条条目");
   assert.match(zh.changelog0259Timeline, /时间线/);

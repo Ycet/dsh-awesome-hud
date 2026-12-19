@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.25.9)](#️-upgrade-notes-v011x--v0259)
+- [⬆️ Upgrade Notes (v0.11.x → v0.25.10)](#️-upgrade-notes-v011x--v02510)
 - [📄 License](#-license)
 
 ---
@@ -275,7 +275,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.25.9
+dsh plugin --profile web add dsh-awesome-hud@0.25.10
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -287,7 +287,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.25.9
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.9"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.25.10"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -305,7 +305,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.9/dsh-awesome-hud-0.25.9.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.25.10/dsh-awesome-hud-0.25.10.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -318,7 +318,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.9
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.25.10
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -400,10 +400,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.25.9)
+## ⬆️ Upgrade Notes (v0.11.x → v0.25.10)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.25.10** Hides leftover Timeline tasks until the new turn creates or updates tasks. Git graph shows full commit messages on hover. Saving or restoring the commit prompt shows a green confirmation.
 
 **v0.25.9** Fixed stuttering when scrolling the note body. Both editors use native DSH autocomplete. Type `/` to list all available skills or click a skill or file reference to preview it in the sidebar.
 

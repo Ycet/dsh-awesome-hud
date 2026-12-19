@@ -302,7 +302,7 @@ test("标题行 hook：已在活动状态后悬停立即显示用时；悬停时
 
 test("客户端接线：默认静态、悬停传入会话模块状态，活动状态即时刷新并保留失败/状态快照", () => {
 	assert.match(clientSource, /const refreshSessionFailure = singleFlight\(async \(\) => \{/);
-	assert.match(clientSource, /setSessionFailure\(\{ \.\.\.sessionActivitySnapshotOf\(body, Date\.now\(\)\)/);
+	assert.match(clientSource, /setSessionFailure\(\{\s+\.\.\.sessionActivitySnapshotOf\(body, Date\.now\(\)\)/);
 	assert.match(clientSource, /sessionActivityRefreshRef\.current = refreshSessionFailure;/);
 	assert.match(clientSource, /sessionActivityRefreshRef\.current\?\.\(\)/);
 	assert.match(clientSource, /function useSessionStatusLabel\(statusKey, statusText, sessionId, activity, translate, hovered\)/);

@@ -96,4 +96,6 @@ test("GitGraphView 接线：提交悬停改用上下定位函数，提示节点�
   assert.doesNotMatch(snippet, /hudOutsideTipStyle/);
   assert.match(source, /className: "hud-git-tip",\s*\n\s*style: tip\.style,\s*\n\s*"data-placement": tip\.placement \?\? "below",\s*\n\s*role: "tooltip",\s*\n\s*onMouseEnter: cancelTipClose,\s*\n\s*onMouseLeave: scheduleTipClose,/);
   assert.match(source, /\.hud-git-tip\{[^}]*box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain\}/);
+  assert.match(source, /className: "hud-git-tip-subject" \}, tip\.commit\.message \|\| tip\.commit\.subject\)/);
+  assert.match(source, /\.hud-git-tip-subject\{white-space:pre-wrap\}/);
 });

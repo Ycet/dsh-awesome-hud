@@ -57,30 +57,32 @@ test("任务模块仅在同一轮正常结束且所有任务完成时隐藏", ()
 });
 
 test("流式增量只读取新增事件，窗口跳号时重新读取本轮结果", () => {
-  const start = { type: "event", event: { type: "turn/start" } };
-  const end = { type: "event", event: { type: "turn/end", data: { reason: { kind: "completed" } } } };
+  const start = { type: "event", event: { type: "turn/start", time: 100 } };
+  const end = { type: "event", event: { type: "turn/end", time: 200, data: { reason: { kind: "completed" } } } };
   let window = { revision: 1, entries: [start] };
   const hook = vm.runInNewContext([
     extractFunction("sessionEventSourceOf"),
-    extractFunction("taskTurnEndReason"),
-    extractFunction("useTaskTurnEndReason"),
-    "useTaskTurnEndReason;",
+    extractFunction("taskTurnOf"),
+    extractFunction("useTaskTurn"),
+    "useTaskTurn;",
   ].join("\n"), { react: {
     useCallback: (fn) => fn,
     useMemo: (fn) => fn(),
     useSyncExternalStore: (_subscribe, read) => read,
   } });
   const read = hook({ binding: () => ({ eventSource: { getSnapshot: () => window } }) }, "tasks");
-  assert.equal(read(), null);
+  const firstTurn = read();
+  assert.deepEqual({ ...firstTurn }, { startedAt: 100, endedAt: null, reason: null });
   window = {
     revision: 2, change: { kind: "append", entries: [{ type: "transient" }] },
     get entries() { assert.fail("流式增量不应展开整个事件窗口"); },
   };
-  assert.equal(read(), null);
+  assert.equal(read(), firstTurn);
   window = { revision: 3, change: { kind: "append", entries: [end] } };
-  assert.equal(read(), "completed");
-  window = { revision: 5, change: { kind: "append", entries: [] }, entries: [start, end, start] };
-  assert.equal(read(), null);
+  assert.deepEqual({ ...read() }, { startedAt: 100, endedAt: 200, reason: "completed" });
+  const next = { type: "event", event: { type: "turn/start", time: 300 } };
+  window = { revision: 5, change: { kind: "append", entries: [] }, entries: [start, end, next] };
+  assert.deepEqual({ ...read() }, { startedAt: 300, endedAt: null, reason: null });
 });
 
 /** 用真实实现跑 TasksModule：只给渲染必需的最小依赖。 */
