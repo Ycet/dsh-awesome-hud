@@ -4,7 +4,7 @@
 //   1. 设置模型：顶层 pinned 默认未置顶、收敛/白名单、isDefaultSettings 口径；
 //   2. 旧字段迁移：context.pinned=true → 上下文置顶，保存过一次后不再复活；
 //   3. host schema：pinned 是字符串、context 段已无 pinned；
-//   4. 客户端镜像：normalizePinned / pinnedOfSettings 与 host 同规则（两份实现逐项对比）；
+//   4. 客户端产物的 normalizePinned / pinnedOfSettings 与宿主结果一致；
 //   5. 纯函数：pinButtonState 四态、moveKeyToFront / restoreKeyAt；
 //   6. 设置弹窗与面板接线：置顶按钮、置顶卡锁定首位、滚动区去重、固定区限高；
 //   7. 官方图钉图标（含内置资产兜底）；
@@ -19,19 +19,14 @@ import {
   normalizePinned, pinnedOfSettings, sanitizePinnedPatch, pinnedOf,
   defaultContextSettings, normalizeContextSettings, sanitizeContextPatch, contextSettingsOf,
 } from "../lib/settings.js";
-import { clientSource, extractFunction, hudClient, moduleOf, nodes, settled } from "./helpers/client-harness.mjs";
+import { clientSettingRules, clientSource, extractFunction, hudClient, moduleOf, nodes, settled } from "./helpers/client-harness.mjs";
 import { apply } from "../lib/index.js";
 
 const hostSource = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
 
 /** 在独立 vm 上下文里跑客户端那两个「置顶键收敛」纯函数（真实源码）。 */
 function loadClientPinHelpers() {
-  const context = vm.createContext({ MODULE_KEYS: [...MODULE_KEYS] });
-  vm.runInContext(`${extractFunction("normalizePinned")}\n${extractFunction("pinnedOfSettings")}`, context);
-  return {
-    normalizePinned: (value) => vm.runInContext(`this.out = normalizePinned(${JSON.stringify(value)}); this.out`, context),
-    pinnedOfSettings: (raw) => vm.runInContext(`this.out = pinnedOfSettings(${JSON.stringify(raw ?? null)}); this.out`, context),
-  };
+  return clientSettingRules("normalizePinned", "pinnedOfSettings");
 }
 
 /** 跨 realm 的对象/数组转成本域普通值，便于 deepEqual 比较。 */
@@ -39,9 +34,9 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 
 /** 在独立 vm 上下文里跑设置弹窗的三个纯函数（真实源码）。 */
 function loadDialogPinHelpers() {
-  const context = vm.createContext({ MODULE_KEYS: [...MODULE_KEYS] });
+  const context = vm.createContext({ MODULE_KEYS: [...MODULE_KEYS], ...clientSettingRules("defaultModuleOrder", "normalizeModuleOrder") });
   vm.runInContext(
-    `${extractFunction("defaultModuleOrder")}\n${extractFunction("normalizeModuleOrder")}\n${extractFunction("pinButtonState")}\n${extractFunction("moveKeyToFront")}\n${extractFunction("restoreKeyAt")}`,
+    `${extractFunction("pinButtonState")}\n${extractFunction("moveKeyToFront")}\n${extractFunction("restoreKeyAt")}`,
     context,
   );
   return {

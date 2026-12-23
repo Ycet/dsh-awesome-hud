@@ -185,7 +185,7 @@ test("宿主 handoff 失败分流：无存活 agent / 服务缺失 / 无 fork / 
 });
 
 test("宿主：handoff 已进入路由方法白名单与接口注释表", () => {
-  assert.match(hostSource, /method === "handoff"/);
+  assert.match(hostSource, /async "handoff"\(/);
   assert.match(hostSource, /\/\/        handoff     → \{ok, subagentId, handoffSubagentIds\}/);
   assert.match(hostSource, /\/\/        subagents   → \{entries:\[\{id,mode,activity,depth,parentId,label\?\}\], handoffSubagentIds:\[\.\.\.\]\}/);
 });

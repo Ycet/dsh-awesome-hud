@@ -180,27 +180,15 @@ test("从聊天导入：读取输入框文字与图片；非图片附件计入 s
   assert.equal(content.skippedFiles, 1, "非图片附件跳过并计数");
 });
 
-test("从聊天导入：先清空当前便笺（文字 + 图片），再写入输入框内容", () => {
-  const importStart = source.indexOf("const runImportFromChat = async () => {");
-  const body = source.slice(importStart, importStart + 3200);
-  assert.match(body, /const content = await readComposerForNote\(targetSessionId\);/);
-  // 源内容为空时直接返回，不清空便笺
+test("从聊天导入先暂存图片，提交正文后再删除原图", () => {
+  const body = source.slice(source.indexOf("const runImportFromChat ="), source.indexOf("const onImportFromChat ="));
   const emptyGuard = body.indexOf('toast(t("noteImportEmpty"))');
-  const clearStart = body.indexOf('persistDoc(withNotePatch(note.id, { text: "", imageRefs: [], mentionKinds: [] }))');
-  assert.ok(emptyGuard >= 0, "源为空要提示");
-  assert.ok(clearStart > emptyGuard, "空源必须在清空便笺之前返回");
-  // 两段式：先清空（释放旧图片 → 写空文字 → 清掉该便笺的图片桶）→ 再写入（文字 → 图片）
-  assert.match(body, /releaseImages\(imagesRef\.current\);/);
-  assert.match(body, /const emptied = persistDoc\(withNotePatch\(note\.id, \{ text: "", imageRefs: \[\], mentionKinds: \[\] \}\)\);/);
-  assert.match(body, /queueImageWrite\(note\.id, \[\]\);/);
-  assert.match(body, /const written = persistDoc\(withNotePatch\(note\.id, \{ text: content\.text, imageRefs: \[\], mentionKinds: \[\] \}\)\);/);
-  assert.match(body, /setImages\(incoming\);/);
-  assert.match(body, /queueImageWrite\(note\.id, incoming\);/);
-  assert.match(body, /const files = content\.files\.filter\(noteImageAcceptable\)\.slice\(0, NOTE_MAX_IMAGES\);/);
-  assert.match(body, /if \(content\.skippedFiles > 0\) toast\(interpolate\(t\("noteImportSkippedFiles"\), \{ count: content\.skippedFiles \}\), "warn"\);/);
-  assert.match(source, /if \(result\.persisted\) publishNoteChange\(scope\.key\);/);
-  // 清空失败时不写入新内容，并提示失败
-  assert.match(body, /if \(!emptied\.persisted\) \{[\s\S]{0,120}toast\(t\("noteClearFailed"\)\);/);
+  const stage = body.indexOf('writeNoteImageMap(scope.key, { ...map, [newKey]');
+  const commit = body.indexOf('persistDoc(next, true).persisted');
+  const cleanup = body.indexOf('removeNoteImageEntry(oldKey)');
+  assert.ok(emptyGuard >= 0 && stage > emptyGuard && commit > stage && cleanup > commit);
+  assert.match(body, /imageKey: newKey/);
+  assert.match(body, /if \(!imported\) \{[\s\S]*?toast\(t\("noteClearFailed"\)\)/);
 });
 
 test("确认弹窗的触发条件：输入框非空才确认覆盖；便笺非空才确认导入", () => {
@@ -233,11 +221,10 @@ test("便笺列表视图：空态、两行功能按钮与编辑视图按钮禁�
   const panel = harness.panel();
   const element = nodes(panel).find((node) => node?.type?.name === "NoteModule");
   const rendered = element.type({ ...element.props, fold: false, sendSessionId: "", noteMaxCount: 5 });
-  // 空列表：空文案 + 「删除全部便笺」置灰
-  assert.equal(byClass(rendered, "hud-note-empty").length, 1, "空列表显示空文案");
+  // 空列表：显示空态；没有可删除的便笺时不再渲染「删除全部便笺」按钮。
+  assert.equal(byClass(rendered, "hud-note-empty").length, 1, "空列表显示空态");
   const deleteAll = nodes(rendered).find((node) => typeof cls(node) === "string" && cls(node).includes("hud-note-delete-all"));
-  assert.equal(deleteAll.type, "button");
-  assert.equal(deleteAll.props.disabled, true, "空列表时「删除全部便笺」置灰");
+  assert.equal(deleteAll, undefined, "空列表不渲染删除全部按钮");
   // 第一行两个按钮（从聊天创建 / 添加便笺）各占一半
   const row = byClass(rendered, "hud-note-list-actions")[0];
   const buttons = row.children.filter((child) => child?.type === "button");

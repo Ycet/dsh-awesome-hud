@@ -12,7 +12,7 @@ const coordination = source.slice(
 );
 
 /** 可控的计时器：手动 flush，复现「侧栏动画中途读数 → 复查」的时序。 */
-function setup({ width = 1200, hudOpen = true } = {}) {
+function setup({ width = 1200, hudOpen = true, otherPhaseWidth = 0 } = {}) {
 	const timers = new Map();
 	const observers = new Set();
 	const listeners = new Set();
@@ -49,10 +49,10 @@ function setup({ width = 1200, hudOpen = true } = {}) {
 		document: {
 			body: {},
 			querySelector: (selector) => {
-				// 会话区宽度：refreshHudNarrow 的唯一宽度来源。
-				if (selector === "[data-phase]") {
-					return { getBoundingClientRect: () => ({ width: phaseWidth }) };
+				if (selector === "[data-conversation-scroll]") {
+					return { closest: () => ({ getBoundingClientRect: () => ({ width: phaseWidth }) }) };
 				}
+				if (selector === "[data-phase]") return { getBoundingClientRect: () => ({ width: otherPhaseWidth }) };
 				// 左侧抽屉未展开、侧栏头部没有 collapse 按钮：都返回空。
 				return null;
 			},
@@ -74,7 +74,7 @@ function setup({ width = 1200, hudOpen = true } = {}) {
 		get hudOpen() { return hudOpen; },
 		get hudOpenState() { return vm.runInContext("officialPanelOpen", context); },
 		get narrow() { return vm.runInContext("hudNarrow", context); },
-		get pending() { return vm.runInContext("hudNarrowPending", context); },
+		get pending() { return vm.runInContext("hudNarrowTimer !== null", context); },
 		get visible() { return context.isHudVisible(); },
 		setWidth(value) { phaseWidth = value; },
 		/** 只改侧栏服务状态（等价于用户点了右侧栏开关）。 */
@@ -109,6 +109,37 @@ test("侧栏动画中途的瞬时窄宽度不采信：复查到宽屏后仍按�
 	env.flush(260);
 	assert.equal(env.narrow, false, "动画中间值不得让 HUD 卡在窄窗态");
 	assert.equal(env.pending, false);
+	assert.equal(env.visible, true);
+});
+
+test("时间线进度条等高频 DOM 更新不会提前确认窄窗并隐藏整个 HUD", () => {
+	const env = setup();
+	const watcher = env.context.attachSidebarWatcher(env.ctx);
+	try {
+		env.setWidth(1020);
+		env.notify();
+		assert.equal(env.pending, true);
+
+		// 进度条及会话正文可以在确认窗口内连续变动，这些通知都早于计时器到期。
+		for (let index = 0; index < 8; index += 1) {
+			env.notify();
+			assert.equal(env.visible, true, "不能触发整块 HUD 退场");
+		}
+
+		env.setWidth(1200);
+		env.notify();
+		env.flush();
+		assert.equal(env.narrow, false);
+		assert.equal(env.visible, true);
+	} finally {
+		watcher.dispose();
+	}
+});
+
+test("窄窗检测只测量会话框，忽略其他带 data-phase 的窄元素", () => {
+	const env = setup({ width: 1200, otherPhaseWidth: 720 });
+	env.context.refreshHudNarrow();
+	env.flush(260);
 	assert.equal(env.visible, true);
 });
 

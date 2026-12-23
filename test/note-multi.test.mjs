@@ -24,7 +24,7 @@ function loadNoteStorage(initial = {}) {
     const NOTE_DEFAULT_HEIGHT = 180;
     function t(key) { return key; }
     function interpolate(template, values) { return String(template).replace(/\\{(\\w+)\\}/g, function (match, key) { return String(values && values[key] != null ? values[key] : ""); }); }
-    function migrateWorkspaceScope() { return { migrated: false }; }
+    function migrateWorkspaceStorage() { return { migrated: false }; }
     ${extractFunction("loadJsonStorage")}
     ${extractFunction("defaultNoteTitle")}
     ${extractFunction("newNoteId")}

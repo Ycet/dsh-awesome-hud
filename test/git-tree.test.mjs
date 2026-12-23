@@ -101,7 +101,7 @@ test("Host 批量接口：paths 白名单、去重上限与单路径兼容", () 
   assert.match(hostSource, /function sanitizeGitPaths\(payload\)/);
   assert.match(hostSource, /if \(raw === undefined\) return \{ paths: \[sanitizeGitPath\(payload\?\.path\)\], batch: false \};/);
   assert.match(hostSource, /const \{ paths \} = sanitizeGitPaths\(payload\);\n\t+return withGitWrite[^\n]*\n(?:[^\n]*\n)?\t+for \(const path of paths\) fileOfSnapshot\(before, path\);/);
-  assert.match(hostSource, /const \{ paths \} = sanitizeGitPaths\(payload\);\n\t+return withGitWrite[^\n]*\n(?:[^\n]*\n)?\t+for \(const path of paths\) \{/);
+  assert.match(hostSource, /const files = paths\.map\(\(path\) => \{\s+const file = fileOfSnapshot\(before, path\);/);
   assert.match(hostSource, /const \{ paths, batch \} = sanitizeGitPaths\(payload\);/);
   assert.match(hostSource, /return \{ skippedRevert: skipped\.map\(\(item\) => item\.path\) \};/);
 });

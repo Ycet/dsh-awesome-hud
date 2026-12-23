@@ -96,7 +96,7 @@ test("successful creation toasts, closes the menu and refreshes snapshot plus gr
 
   assert.match(client, /call\("git\/create-branch", \{ sessionId: props\.sessionId, cwd: props\.cwd, deferSnapshot: true, branch: name, commit: hash \}\)/);
   assert.match(client, /toast\(interpolate\(t\("gitBranchCreatedHere"\), \{ branch: name, commit: hash\.slice\(0, 7\) \}\), "success"\)/);
-  assert.match(client, /props\.onGit\?\.\(body\);/);
+  assert.match(client, /emitGitResult\(body\);/);
   assert.match(client, /const succeeded = await onCreateBranch\(menu\.commit, name\);[\s\S]{0,90}if \(succeeded === true\) closeMenu\(false\);/);
   // 失败：保持输入行展开并保留文本，冲突走结构化文件清单提示
   assert.match(client, /失败时不关闭菜单：输入行保持展开且文本保留/);

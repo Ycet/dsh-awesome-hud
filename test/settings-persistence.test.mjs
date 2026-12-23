@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { extractFunction } from "./helpers/client-harness.mjs";
+import { clientSettingRules } from "./helpers/client-harness.mjs";
 import {
   normalizeSettings,
   sanitizeModulesPatch,
@@ -98,6 +98,7 @@ function loadUseHudModules(options = {}) {
     useCallback(fn) { return fn; },
   };
   const context = vm.createContext({
+    ...clientSettingRules('normalizePinned', 'pinnedOfSettings'),
     react,
     // v0.18.2：hook 每次挂载都会重新 GET；首帧种子来自模块级「最近一次成功快照」。
     getSettings: () => initialPromise,
@@ -166,7 +167,7 @@ function loadUseHudModules(options = {}) {
   const end = source.indexOf("// —— 会话模块", start);
   // v0.21.2：置顶键的收敛/迁移与 hook 同域执行（真实源码，不在测试里重复实现）。
   vm.runInContext(
-    `${extractFunction('normalizePinned')}\n${extractFunction('pinnedOfSettings')}\n${source.slice(start, end)}; this.hook = useHudModules;`,
+    `${source.slice(start, end)}; this.hook = useHudModules;`,
     context,
   );
   const result = context.hook();

@@ -18,22 +18,24 @@ function fakeIndexedDb() {
   const records = new Map();
   const reads = [];
   const deletes = [];
-  const request = (result) => {
+  const request = (result, tx) => {
     const req = { result, onsuccess: null, onerror: null };
-    setTimeout(() => req.onsuccess?.(), 0);
+    setTimeout(() => { req.onsuccess?.(); tx.oncomplete?.(); }, 0);
     return req;
   };
   const db = {
     objectStoreNames: { contains: () => true },
     createObjectStore: () => {},
-    transaction: () => ({
-      onabort: null,
-      objectStore: () => ({
-        get: (key) => { reads.push(key); return request(records.get(key)); },
-        put: (record) => { records.set(record.key, record); return request(record.key); },
-        delete: (key) => { deletes.push(key); records.delete(key); return request(true); },
-      }),
-    }),
+    transaction: () => {
+      const tx = {
+        objectStore: () => ({
+          get: key => { reads.push(key); return request(records.get(key), tx); },
+          put: record => { records.set(record.key, record); return request(record.key, tx); },
+          delete: key => { deletes.push(key); records.delete(key); return request(true, tx); },
+        }),
+      };
+      return tx;
+    },
   };
   return {
     records,
@@ -111,12 +113,10 @@ function loadImageStorage(globals = {}) {
     ${extractFunction("noteImageRequest")}
     async ${extractFunction("readNoteImageValue")}
     async ${extractFunction("writeNoteImageMap")}
-    async ${extractFunction("deleteNoteImages")}
     ${extractFunction("dehydrateNoteImages")}
     ${extractFunction("hydrateNoteImages")}
     this.readNoteImageValue = readNoteImageValue;
     this.writeNoteImageMap = writeNoteImageMap;
-    this.deleteNoteImages = deleteNoteImages;
     this.dehydrateNoteImages = dehydrateNoteImages;
   `, context);
   return context;
@@ -196,7 +196,7 @@ test("粘贴图片写入 IndexedDB：按「工作区 → 便笺 id」分桶、�
   assert.match(source, /const added = makeImages\(accepted\);/);
   assert.match(source, /const room = noteMergeImages\(imagesRef\.current\.length, added\.length\);/);
   assert.match(source, /updateNote\(activeNote\.id, \{\}, \{ nextImages: next \}\);/);
-  assert.match(source, /map\[noteId\] = dehydrateNoteImages\(nextImages\);/);
+  assert.match(source, /map\[key\] = dehydrateNoteImages\(nextImages\);/);
 });
 
 test("挂载时按工作区键读回图片（重启后仍在）", async () => {
@@ -252,4 +252,21 @@ test("只有图片没有文字时，「清空」与「添加至聊天」都保�
   // 置灰条件同时看文字与图片
   assert.match(source, /label: t\("noteClear"\),\s*disabled: note\.text === "" && images\.length === 0,/);
   assert.match(source, /disabled: note\.text === "" && images\.length === 0,\s*\n\s*onClick: \(\) => \{ void onAddToChat\(\); \}/);
+});
+
+test("IndexedDB 请求成功后事务中止仍返回写入失败", async () => {
+  const context = vm.createContext({
+    NOTE_IMAGE_STORE: "images",
+    openNoteImageDb: async () => ({
+      transaction() {
+        const tx = { objectStore: () => ({ put: () => request }) };
+        const request = { result: "id" };
+        queueMicrotask(() => { request.onsuccess?.(); tx.onabort(); });
+        return tx;
+      },
+    }),
+  });
+  vm.runInContext(extractFunction("noteImageRequest"), context);
+  const result = await context.noteImageRequest("readwrite", store => store.put({}));
+  assert.equal(result, null);
 });

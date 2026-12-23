@@ -1,9 +1,9 @@
 // dsh-awesome-hud — v0.21.0：Git 文件夹批量操作（paths 数组）
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { stat, writeFile } from "node:fs/promises";
+import { batchGitPaths } from "../lib/git.js";
 import { createHarness, createRepo, cleanupRepo, gitIn } from "./helpers/host-harness.mjs";
 
 const exists = async (path) => stat(path).then(() => true, () => false);
@@ -66,4 +66,39 @@ test("git/revert-file 批量部分失败：返回 skippedRevert 而不是整体�
     assert.deepEqual(JSON.parse(JSON.stringify(reverted.skippedRevert)), ["nested/"]);
     assert.equal(await readFile(join(root, "tracked.txt"), "utf8"), "one\n", "其余文件仍然撤销成功");
   } finally { await cleanupRepo(root); }
+});
+
+test("取消暂存单项、文件夹和全部时移除重命名的两个路径，保留工作树文件", async () => {
+  const root = await createRepo("hud-unstage-rename-");
+  try {
+    const { call } = createHarness(root);
+    for (const [method, payload] of [
+      ["git/unstage", { path: "docs/renamed.txt" }],
+      ["git/unstage", { paths: ["docs/renamed.txt", "docs/a.md"] }],
+      ["git/unstage-all", {}],
+    ]) {
+      await gitIn(root, ["mv", "tracked.txt", "docs/renamed.txt"]);
+      if (payload.paths) {
+        await writeFile(join(root, "docs/a.md"), "edited\n");
+        await gitIn(root, ["add", "docs/a.md"]);
+      }
+      const result = await call(method, payload);
+      assert.equal(result.status, 200, JSON.stringify(result));
+      assert.equal(await gitIn(root, ["diff", "--cached", "--name-status"]), "");
+      assert.equal(await readFile(join(root, "docs/renamed.txt"), "utf8"), "one\n");
+      await gitIn(root, ["add", "-A"]);
+      await gitIn(root, ["reset", "--hard", "HEAD"]);
+    }
+  } finally {
+    await cleanupRepo(root);
+  }
+});
+
+test("Windows 长路径分批计入空格、分隔符和参数转义", () => {
+  const paths = Array.from({ length: 500 }, (_, i) => `测试目录/${"带空格 的目录/".repeat(14)}${i}.txt`);
+  const windows = batchGitPaths(paths, "win32");
+  assert.ok(windows.length > 1);
+  assert.deepEqual(windows.flat(), paths);
+  assert.ok(windows.every((batch) => batch.reduce((length, path) => length + path.length * 2 + 3, 0) <= 30_000));
+  assert.equal(batchGitPaths(paths, "darwin").length, 1);
 });

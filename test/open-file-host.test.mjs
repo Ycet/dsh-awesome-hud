@@ -8,10 +8,11 @@
 // 旧实现据此误判成功并短路整条链，用户看到「点了没反应」。下面用可编排的假实现覆盖全部分支。
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHarness } from './helpers/host-harness.mjs';
+import { appendOpenTrace, openWithApplicationChain } from '../lib/open-application.js';
 
 const OPEN = '/usr/bin/open';
 const LSAPPINFO = '/usr/bin/lsappinfo';
@@ -39,11 +40,13 @@ function tailOf(argv) {
 /** 必然不存在的进程号：`process.kill(pid, 0)` 抛 ESRCH，用来模拟「闪注册后进程已退出」。 */
 const DEAD_PID = 999999;
 
-// 缩短各级等待，避免用例真的等超时；追踪日志写到临时文件，别污染用户真实的 /tmp 日志。
+// 缩短各级等待，追踪日志写到测试专用的私有临时目录。
 process.env.DSH_HUD_LAUNCH_VERIFY_MS = '20';
 process.env.DSH_HUD_LAUNCH_SETTLE_MS = '0';
 process.env.DSH_HUD_LAUNCH_LATE_MS = '0';
-process.env.DSH_HUD_OPEN_TRACE_PATH = join(tmpdir(), `hud-open-trace-test-${String(process.pid)}.log`);
+const traceDirectory = await mkdtemp(join(tmpdir(), 'hud-open-trace-test-'));
+process.env.DSH_HUD_OPEN_TRACE_PATH = join(traceDirectory, 'trace.log');
+test.after(() => rm(traceDirectory, { recursive: true, force: true }));
 
 /** 创建带一个产物文件的临时工作区。 */
 async function workspace() {
@@ -395,5 +398,78 @@ test('宿主 workspace/open-file：计时环境变量为空串时按默认值处
 		if (previous.settle === undefined) delete process.env.DSH_HUD_LAUNCH_SETTLE_MS;
 		else process.env.DSH_HUD_LAUNCH_SETTLE_MS = previous.settle;
 		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test('Windows 默认打开将路径作为数据传递，指定应用不进入本地启动链', async () => {
+	const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+	Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+	const calls = [];
+	const ctx = { get: name => name === 'openExecFile' ? async (file, args, options) => {
+		calls.push({ file, args, env: options.env });
+		return { stdout: '', stderr: '' };
+	} : undefined };
+	try {
+		const target = String.raw`C:\Work Folder\Quarterly Report.pdf`;
+		const application = String.raw`C:\Program Files\Reader\Reader.exe`;
+		assert.equal((await openWithApplicationChain(ctx, target)).verified, true);
+		assert.equal((await openWithApplicationChain(ctx, target, application)).verified, false);
+		assert.match(calls[0].file, /WindowsPowerShell.*powershell\.exe$/i);
+		assert.equal(calls.length, 1);
+		assert.ok(!calls[0].args.join(' ').includes(target));
+		assert.equal(calls[0].env.DSH_HUD_OPEN_TARGET, target);
+	} finally {
+		Object.defineProperty(process, 'platform', platform);
+	}
+});
+
+test('Windows 指定应用走新版宿主或旧版关联校验', async () => {
+	const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+	const dir = await workspace();
+	const application = String.raw`C:\Program Files\Reader\Reader.exe`;
+	const requests = [];
+	const openApp = async (request) => { requests.push(request); return { opened: true }; };
+	const neverDirect = () => assert.fail('指定应用不能进入本地启动链');
+	const body = { path: 'docs/a.md', application };
+	try {
+		Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+		const modern = createHarness(dir, { desktopFiles: { open: openApp }, openExecFile: neverDirect });
+		assert.equal((await modern.call('workspace/open-file', body)).status, 200);
+		const legacy = createHarness(dir, {
+			openExecFile: neverDirect,
+			sessionController: {
+				workspacePathApplications: async () => [{ id: application }],
+				openWorkspacePath: openApp,
+			},
+		});
+		assert.equal((await legacy.call('workspace/open-file', body)).status, 200);
+		assert.equal(requests.length, 2);
+		assert.ok(requests.every((request) => request.path === join(dir, 'docs/a.md') && request.application === application));
+		const stale = await legacy.call('workspace/open-file', { ...body, application: 'stale-app-id' });
+		assert.equal(stale.status, 403);
+		assert.equal(stale.code, 'unregistered-application');
+		assert.equal(requests.length, 2);
+	} finally {
+		Object.defineProperty(process, 'platform', platform);
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test('诊断日志以私有权限创建，并拒绝已有的公开日志', { skip: typeof process.getuid !== 'function' }, async () => {
+	const previousPath = process.env.DSH_HUD_OPEN_TRACE_PATH;
+	const privateLog = join(traceDirectory, 'private.log');
+	const publicLog = join(traceDirectory, 'public.log');
+	try {
+		process.env.DSH_HUD_OPEN_TRACE_PATH = privateLog;
+		await appendOpenTrace({ action: 'fixture' });
+		assert.equal((await stat(privateLog)).mode & 0o777, 0o600);
+		assert.equal(await readFile(privateLog, 'utf8'), '{"action":"fixture"}\n');
+		await writeFile(publicLog, 'existing\n', { mode: 0o644 });
+		await chmod(publicLog, 0o644);
+		process.env.DSH_HUD_OPEN_TRACE_PATH = publicLog;
+		await appendOpenTrace({ action: 'fixture' });
+		assert.equal(await readFile(publicLog, 'utf8'), 'existing\n');
+	} finally {
+		process.env.DSH_HUD_OPEN_TRACE_PATH = previousPath;
 	}
 });

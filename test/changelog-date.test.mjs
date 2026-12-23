@@ -8,6 +8,7 @@
 // 新规则的用例全部注入假实现，不联网。
 import assert from "node:assert/strict";
 import test from "node:test";
+import { rmSync } from "node:fs";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -44,6 +45,7 @@ test("最新版本日期：已发布则冻结，未发布则等于该版本最�
 	const entry = changelogTopEntry();
 	assert.equal(entry.version, `v${manifest.version}`, "更新日志第一条必须是当前版本");
 	assert.match(entry.date, /^\d{4}-\d{2}-\d{2}$/u, "日期格式必须是 YYYY-MM-DD");
+	if (process.env.DSH_HUD_TEST_REGISTRY !== "1") return;
 	const result = await syncChangelogDate({ check: true });
 	if (result.status === "published") {
 		// 已发布：日期冻结，允许与「最后一次修改日期」不同。
@@ -121,21 +123,25 @@ test("registry 解析：.npmrc 取值、去尾斜杠、忽略注释", () => {
 	assert.equal(parseRegistryFromNpmrc("registry=https://c.example\r\n"), "https://c.example", "兼容 Windows 换行");
 });
 
-test("已发布判定会读缓存：命中后不再请求 registry", async () => {
+test("已发布判定的缓存只命中同 registry、同包和同版本", async (t) => {
+	const dir = makeTempRoot();
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	let calls = 0;
-	const fake = async () => { calls += 1; return "published"; };
-	// 版本号按进程唯一：既有缓存不会命中，避免上一次运行写入的条目干扰用例。
 	const registry = "https://registry.invalid";
-	const version = `9.9.${process.pid}`;
-	assert.equal(await isPublishedOnNpm("dsh-awesome-hud", version, { registry, fetchState: fake }), "published");
-	assert.equal(await isPublishedOnNpm("dsh-awesome-hud", version, { registry, fetchState: fake }), "published");
-	assert.equal(calls, 1, "第二次应命中本地缓存");
+	const version = "9.9.0";
+	const options = { root: dir, registry, fetchState: async () => { calls += 1; return "published"; } };
+	assert.equal(await isPublishedOnNpm("dsh-awesome-hud", version, options), "published");
+	assert.equal(await isPublishedOnNpm("dsh-awesome-hud", version, options), "published");
+	assert.equal(calls, 1);
+	assert.equal(await isPublishedOnNpm("another-package", version, options), "published");
+	assert.equal(calls, 2);
 });
 
-test("脚本接线：npm test 前自动对齐，并保留单独修正入口", () => {
+test("脚本接线：测试只校验构建产物，并保留单独修正日期入口", () => {
 	assert.equal(manifest.scripts["changelog:date"], "node scripts/changelog-date.mjs", "提供 changelog:date 脚本");
-	assert.equal(manifest.scripts.pretest, "node scripts/changelog-date.mjs", "npm test 前置自动校验并修正日期");
+	assert.equal(manifest.scripts.pretest, undefined);
+	assert.match(manifest.scripts.test, /build-client\.mjs --check/);
 	assert.equal(manifest.files.includes("scripts"), false, "scripts 不随包发布，只用于开发期校验");
-	assert.ok(TRACKED_FILES.includes("lib/client.js"), "更新日志数据文件在判定范围内");
-	assert.deepEqual([...TRACKED_FILES].sort(), ["lib/client.js", "lib/index.js", "package.json"], "判定范围恰为宿主 / 客户端 / 清单");
+	assert.ok(TRACKED_FILES.includes("src/client"), "更新日志源码在判定范围内");
+	assert.deepEqual([...TRACKED_FILES].sort(), ["lib", "package.json", "scripts/build-client.mjs", "src/client"]);
 });

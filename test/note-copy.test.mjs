@@ -22,7 +22,7 @@ test('duplicateNote：标题加后缀、副本紧随原条、图片按新 id 复
   assert.match(body, /String\(source\.title \?\? ""\) \+ t\("noteCopySuffix"\)/);
   assert.match(body, /notes\.splice\(index \+ 1, 0, copy\)/);
   assert.match(body, /persistDoc\(\{ \.\.\.current, notes \}\)/);
-  assert.match(body, /readNoteImageValue\(scope\.key\)/);
+  assert.match(body, /readImageMap\(\)/);
   assert.match(body, /map\[copy\.id\] = sourceImages\.map\(\(entry\) => \(\{ \.\.\.entry \}\)\)/);
   assert.match(body, /writeNoteImageMap\(scope\.key, map\)/);
   assert.match(source, /if \(result\.persisted\) publishNoteChange\(scope\.key\)/);

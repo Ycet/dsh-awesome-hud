@@ -9,7 +9,9 @@ import {
   installablePluginVersion,
   localizedTextOf,
   pluginTitleOf,
+  selectOfficialBundles,
   selectThirdPartyBundles,
+  toOfficialPluginRow,
   shouldKeepPendingUpdate,
   pluginShortName,
   sortPluginRows,
@@ -56,6 +58,73 @@ test("selectThirdPartyBundles：只留已安装的第三方 bundle", () => {
     bundle({ name: "no-name", name: undefined }),
   ]);
   assert.deepEqual(rows.map((row) => row.name), ["a", "missing"]);
+});
+
+test("selectOfficialBundles：只留官方且随 DSH 提供或已安装的 bundle，排除隐藏项与未提供项", () => {
+  const rows = selectOfficialBundles([
+    bundle({ name: "third-party" }),
+    bundle({ name: "official-shipped", official: true, optional: true, installed: false, availability: "installation" }),
+    bundle({ name: "official-profile", official: true, installed: true, availability: "profile" }),
+    bundle({ name: "official-other", official: true, optional: true, availability: "installation" }),
+    bundle({ name: "@deepseek-ai/dsh-experimental-tool-worktree", official: true, optional: true, availability: "installation" }),
+    bundle({ name: "official-catalog", official: true, availability: "missing", installed: false }),
+    bundle({ name: "official-unsupported", official: true, optional: true, availability: "installation", installed: false, enabled: false, listedByDefault: false }),
+    bundle({ name: "official-enabled-unsupported", official: true, optional: true, availability: "installation", installed: false, listedByDefault: false, enabled: true }),
+    null,
+  ]);
+  assert.deepEqual(rows.map((row) => row.name), ["official-shipped", "official-profile", "official-other", "official-enabled-unsupported"]);
+});
+
+test("toOfficialPluginRow：带本地化说明、图标与实验性标记，缺失字段安全回退", () => {
+  const row = toOfficialPluginRow(bundle({
+    name: "@deepseek-ai/dsh-timeline",
+    official: true,
+    optional: true,
+    enabled: false,
+    version: "0.3.0",
+    meta: {
+      title: { en: "Timeline", zh: "时间线" },
+      description: { en: "Task tree", zh: "任务树" },
+      icon: "data:image/png;base64,AAAA",
+    },
+  }), "zh-CN");
+  assert.deepEqual(row, {
+    name: "@deepseek-ai/dsh-timeline",
+    title: "时间线",
+    version: "0.3.0",
+    icon: "data:image/png;base64,AAAA",
+    description: "任务树",
+    enabled: false,
+    official: true,
+    experimental: true,
+  });
+
+  const bare = toOfficialPluginRow({ name: "@deepseek-ai/dsh-subagent-codex", official: true, enabled: true }, "en");
+  assert.equal(bare.title, "@deepseek-ai/dsh-subagent-codex");
+  assert.equal(bare.description, undefined, "无说明时不输出空字段");
+  assert.equal("icon" in bare, false, "无图标时不输出空字段");
+  assert.equal(bare.experimental, false);
+  assert.equal(bare.enabled, true);
+});
+
+test("plugins RPC：官方插件单独返回，不影响第三方插件排序与计数", async () => {
+  const manager = managerStub({
+    bundles: [
+      bundle({ name: "alpha", enabled: true }),
+      bundle({ name: "official-one", official: true, optional: true, installed: false, availability: "installation", enabled: false, meta: { title: { zh: "官方甲", en: "Official One" }, description: { zh: "说明甲", en: "Desc A" } } }),
+      bundle({ name: "official-missing", official: true, availability: "missing", installed: false }),
+    ],
+  });
+  await withHarness({ pluginManager: manager }, async ({ call }) => {
+    const body = await call("plugins", { language: "zh-CN" });
+    assert.deepEqual(body.plugins.map((row) => row.name), ["alpha"]);
+    assert.equal(body.enabled, 1);
+    assert.equal(body.total, 1, "官方插件不改变第三方计数");
+    assert.deepEqual(body.officialPlugins.map((row) => row.name), ["official-one"]);
+    assert.equal(body.officialPlugins[0].title, "官方甲");
+    assert.equal(body.officialPlugins[0].description, "说明甲");
+    assert.equal(body.officialPlugins[0].experimental, true);
+  });
 });
 
 test("toPluginRow：归一启用状态、版本、self 与更新来源", () => {

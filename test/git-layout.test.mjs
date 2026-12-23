@@ -218,9 +218,14 @@ function ruleBody(selector) {
   return source.slice(start + selector.length + 1, end);
 }
 
-test("Git 文件浮窗超出可用高度时滚动，文件行和目录行保持完整高度", () => {
-  assert.match(ruleBody(".hud-git-files-panel"), /overflow(?:-y)?:auto/);
-  assert.match(ruleBody(".hud-git-files-panel > :is(.hud-git-file-row,.hud-git-dir-row)"), /flex-shrink:0/);
+test("Git 文件浮窗采用摘要头部与独立滚动区，文件行和目录行保持完整高度", () => {
+  // v0.26.1：面板根节点改为纵向弹性布局（头部固定、列表区滚动），列表行仍不得被压缩。
+  const panel = ruleBody(".hud-git-files-panel");
+  assert.match(panel, /overflow:hidden/);
+  assert.match(panel, /display:flex/);
+  assert.match(panel, /flex-direction:column/);
+  assert.match(ruleBody(".hud-git-files-scroll"), /overflow:auto/);
+  assert.match(ruleBody(".hud-git-files-scroll > :is(.hud-git-file-row,.hud-git-dir-row)"), /flex-shrink:0/);
 });
 
 test("动作区：三等分铺满模块宽度，按钮内容居中且可收缩", () => {

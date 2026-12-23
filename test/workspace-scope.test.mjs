@@ -36,7 +36,7 @@ function extractFunction(name) {
 // 便笺/待办的工作区级作用域：常量 + loadJsonStorage + 相关纯函数与 localStorage 读写
 const WORKSPACE_FUNCTIONS = [
   "isStorageRecord", "readStorageEntry", "writeStorageEntry", "commitStorage",
-  "mergeTodoLists", "normalizeTodoList", "migrateWorkspaceScope",
+  "mergeTodoLists", "normalizeTodoList", "migrateWorkspaceScope", "migrateWorkspaceStorage",
   "persistWorkspaceTodos", "resolveWorkspaceKey", "isNewSessionPage", "liveSessionsOf",
   "resolveTargetWorkspace", "panelVisibleModules",
   // v0.24.3：工作区悬停框的创建时间解析（ISO 字符串 / 毫秒数 → 时间戳）。
@@ -327,4 +327,29 @@ test("panelVisibleModules 在新建会话页只放行有数据源的模块", () 
   assert.equal(disabled.git, false);
   // 真实会话页维持原语义：未显式关闭即展示
   assert.equal(moduleContext.panelVisibleModules({ note: false }, false).context, true);
+});
+
+test("迁移入口写入工作区键，保留旧会话的图片来源和原始记录", () => {
+  const notesKey = "dsh-awesome-hud:notes";
+  const todosKey = "dsh-awesome-hud:todos";
+  const storage = memoryStorage({
+    [notesKey]: JSON.stringify({ old: { text: "保留正文" } }),
+    [todosKey]: JSON.stringify({ old: [{ id: "x", text: "保留待办", done: false }] }),
+  });
+  const context = createContext(storage);
+  context.migrateWorkspaceStorage("/work", ["old"]);
+  assert.equal(storage.raw(notesKey)["/work"].text, "保留正文");
+  assert.equal(storage.raw(notesKey)["/work"].imageSource, "old");
+  assert.equal(storage.raw(notesKey).old.text, "保留正文");
+  assert.equal(storage.raw(todosKey)["/work"][0].id, "x");
+});
+
+test("旧标签页添加待办时不会写回另一标签已删除的条目", () => {
+  const key = "dsh-awesome-hud:todos";
+  const old = [{ id: "old", text: "已删除", done: false }];
+  const storage = memoryStorage({ [key]: JSON.stringify({ "/work": [] }) });
+  const context = createContext(storage);
+  const result = context.persistWorkspaceTodos(key, "/work", [{ id: "new", text: "新待办", done: false }, ...old], [], { previous: old });
+  assert.deepEqual(Array.from(result, item => item.id), ["new"]);
+  assert.deepEqual(storage.raw(key)["/work"].map(item => item.id), ["new"]);
 });

@@ -26,10 +26,10 @@ test("便笺切换：标题右侧两个按钮，禁用条件与文案齐备", ()
 test("便笺切换：浮窗编辑同样有上一条 / 下一条，共用清空范围和撤回", () => {
   const popup = source.indexOf("const renderPaneEditor = ");
   assert.ok(popup > 0, "找不到浮窗编辑渲染");
-  const body = source.slice(popup, popup + 700);
+  const body = source.slice(popup, source.indexOf('const previewIndex', popup));
   // v0.22.0：撤回和切换按钮都在标题行。
   assert.match(body, /className: "hud-note-editor-head"/);
-  assert.match(body, /renderNoteTitleInput\(note\),\s*renderUndo\(note\),\s*renderNoteSwitch\(\)/, "浮窗标题行要有切换按钮");
+  assert.match(body, /renderNoteTitleInput\(note\),\s*renderNoteTools\(note\),\s*renderNoteSwitch\(\)/, "浮窗标题行要有切换按钮");
   assert.match(body, /renderNoteButtons\(note\)/, "浮窗复用同一套动作按钮（含清空分裂）");
 
   assert.match(source, /className: "hud-note-switch-btn hud-note-undo"/);
@@ -38,7 +38,7 @@ test("便笺切换：浮窗编辑同样有上一条 / 下一条，共用清空�
   const helper = source.indexOf("const renderNoteSwitch = () =>");
   assert.ok(helper > 0, "切换按钮应抽成共用 helper");
   const inline = source.indexOf("const renderEditor = ");
-  assert.match(source.slice(inline, inline + 900), /renderNoteTitleInput\(note\),\s*renderUndo\(note\),\s*renderNoteSwitch\(\)/);
+  assert.match(source.slice(inline, popup), /renderNoteTitleInput\(note\),\s*renderNoteTools\(note\),\s*renderNoteSwitch\(\)/);
 });
 
 test("便笺切换：按列表顺序循环，离开前给空标题补默认名", () => {

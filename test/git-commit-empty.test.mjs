@@ -6,7 +6,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { clientSource as source, hudClient } from "./helpers/client-harness.mjs";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { clientSource as source, hudClient, moduleOf, nodes } from "./helpers/client-harness.mjs";
+import { cleanupRepo, createHarness, createRepo, gitIn } from "./helpers/host-harness.mjs";
 
 const ZERO_HINT = "gitCommitEmptyStaged";
 
@@ -32,15 +35,59 @@ test("模块动作区：commit 按钮不再按暂存数量置灰，仍绑定 ope
 test("commit 弹窗：无暂存变更时两个按钮置灰，并显示空态提示行", () => {
   const modal = slice('className: "hud-modal-body hud-commit-modal-body"', "return react.createElement(react.Fragment, null,", "commit 弹窗");
   // AI generate
-  assert.match(modal, /disabled: aiBusy \|\| stagedCount === 0,/);
+  assert.match(modal, /disabled: commitChecking \|\| aiBusy \|\| stagedCount === 0,/);
   // commit
-  assert.match(modal, /disabled: commitMessage\.trim\(\) === "" \|\| aiBusy \|\| writing !== null \|\| stagedCount === 0,/);
+  assert.match(modal, /disabled: commitChecking \|\| commitMessage\.trim\(\) === "" \|\| aiBusy \|\| writing !== null \|\| stagedCount === 0,/);
   // 空态提示替换统计行
   assert.match(modal, /stagedCount === 0\s*\n\s*\? t\("gitCommitEmptyStaged"\)\s*\n\s*: interpolate\(t\("gitCommitSummary"\), \{ count: stagedCount \}\)\),/);
   // 提示词区域仍在统计行之上，保持可查看/可修改
   const promptIndex = modal.indexOf("react.createElement(CommitPromptSection, null)");
   const noteIndex = modal.indexOf('className: "hud-commit-note"');
   assert.ok(promptIndex > 0 && noteIndex > promptIndex, "提示词区域必须仍可访问");
+});
+
+test("外部暂存后打开 commit 立即刷新，生成按钮无需等待轮询", async (spec) => {
+  const root = await createRepo("hud-commit-open-");
+  try {
+    // 固定快照时钟，让测试在缓存有效期内完成，与执行机速度无关。
+    const now = Date.now();
+    spec.mock.method(Date, "now", () => now);
+    const host = createHarness(root);
+    const client = hudClient({
+      current: "fixture",
+      state: { byId: { fixture: { cwd: root } }, current: "fixture" },
+      respond: ({ url, payload }) => host.call(url.split("/").at(-1), payload),
+    });
+    const gitModule = () => moduleOf(client.panel(), "GitModule");
+    gitModule().props.onGit(await host.call("git"));
+    await writeFile(join(root, "tracked.txt"), "edited\n");
+    await gitIn(root, ["add", "--", "tracked.txt"]);
+    assert.equal((await host.call("git")).counts.staged, 0, "普通快照仍在缓存有效期内");
+
+    const element = gitModule();
+    element.props.fold = false;
+    const render = client.mount(element);
+    const button = (key) => nodes(render()).find((node) => node.type === "button" && node.props.title === key);
+    const generate = () => nodes(render()).find((node) => node.type === "button" && node.props["aria-label"] === "gitAiGenerate");
+    const open = button("gitCommitTitle").props.onClick();
+    assert.equal(generate().props.title, "gitLoading");
+    assert.ok(generate().props.disabled);
+    await open;
+    assert.deepEqual(client.calls.map(({ payload }) => payload), [{ sessionId: "fixture", cwd: root, fresh: true }]);
+    element.props.git = gitModule().props.git;
+    assert.equal(element.props.git.counts.staged, 1);
+    assert.equal(generate().props.disabled, false);
+    assert.equal((await host.call("git")).counts.staged, 1, "普通读取复用强制刷新后的快照");
+
+    nodes(render()).find((node) => node.props?.className === "hud-modal-close").props.onClick();
+    await gitIn(root, ["restore", "--staged", "tracked.txt"]);
+    await button("gitCommitTitle").props.onClick();
+    element.props.git = gitModule().props.git;
+    assert.equal(generate().props.title, ZERO_HINT);
+    assert.ok(generate().props.disabled);
+  } finally {
+    await cleanupRepo(root);
+  }
 });
 
 test("动作函数自带兜底：无暂存变更时不提交、不调用模型", () => {

@@ -5,12 +5,36 @@
 // 其资格校验、以及非 ASCII / 含空格文件名的边界。所有断言同时校验接口返回与仓库真实状态。
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHarness, createRepo, cleanupRepo, fileOf, gitIn } from './helpers/host-harness.mjs';
 import { formatStyledDate } from '../lib/index.js';
 
 const exists = async (path) => stat(path).then(() => true, () => false);
+
+test('SHA-256 仓库能加载图谱，并对完整提交 ID 执行分支和回退操作', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hud-git-sha256-'));
+  try {
+    await gitIn(root, ['init', '--object-format=sha256', '-b', 'main']);
+    await gitIn(root, ['config', 'user.name', 'HUD Test']);
+    await gitIn(root, ['config', 'user.email', 'hud-test@example.invalid']);
+    await gitIn(root, ['config', 'commit.gpgsign', 'false']);
+    await gitIn(root, ['commit', '--allow-empty', '-m', 'first']);
+    const first = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
+    await gitIn(root, ['commit', '--allow-empty', '-m', 'second']);
+    const second = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
+    const { call } = createHarness(root);
+    const graph = await call('git/graph', { offset: 0 });
+    assert.equal(graph.status, 200);
+    assert.deepEqual(graph.commits.map((commit) => commit.hash), [second, first]);
+    assert.deepEqual(graph.commits[0].parents, [first]);
+    assert.equal((await call('git/reset-status', { commit: first })).allowed, true);
+    assert.equal((await call('git/create-branch', { branch: 'fixture', commit: second })).status, 200);
+    assert.equal((await call('git/reset', { commit: first, mode: 'soft' })).status, 200);
+    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), first);
+  } finally { await cleanupRepo(root); }
+});
 
 test('快照与分支列表：返回当前分支、变更计数与文件明细', { timeout: 30000 }, async () => {
   const root = await createRepo('hud-reg-snap-');
@@ -225,7 +249,8 @@ test('撤销：未跟踪文件删除、已跟踪文件还原、revert-all 不影
     // revert-all：还原已跟踪 + 删除未跟踪；暂存区保持不变
     await writeFile(join(root, 'tracked.txt'), 'changed\n');
     await writeFile(join(root, 'untracked.txt'), 'x\n');
-    const all = await call('git/revert-all');
+    const { revertRevision } = await call('git', { fresh: true });
+    const all = await call('git/revert-all', { revertRevision });
     assert.equal(all.status, 200, JSON.stringify(all));
     assert.equal(await readFile(join(root, 'tracked.txt'), 'utf8'), 'one\n');
     assert.equal(await exists(join(root, 'untracked.txt')), false);
@@ -652,5 +677,31 @@ test('会话不在 live 表时用已注册工作区路径兜底（未注册路�
     const live = await call('git', { sessionId: 'fixture', cwd: '/tmp' });
     assert.equal(live.status, 200);
     assert.equal(live.isRepo, true);
+  } finally { await cleanupRepo(root); }
+});
+
+test('仓库子目录审阅只匹配工作区内文件，Git 写入保留原始路径', async () => {
+  const root = await createRepo('hud-reg-exact-path-');
+  try {
+    const dir = join(root, 'nested');
+    await mkdir(dir);
+    const { call: review } = createHarness(dir, {
+      sessions: { get: () => ({
+        header: { cwd: dir },
+        snapshotEvents: () => [{ seq: 3, type: 'workspace/changes', data: { turn: 1 } }],
+      }) },
+      workspaceChanges: { summary: () => ({ files: [{ path: 'same.txt' }] }) },
+    });
+    assert.equal((await review('git/changes-review', { path: 'same.txt' })).status, 404);
+    assert.equal((await review('git/changes-review', { path: 'nested/same.txt' })).index, 0);
+
+    // Windows 文件系统不支持文件名尾部空格。前导空格在该平台仍可区分。
+    const literal = process.platform === 'win32' ? ' plain.txt' : 'plain.txt ';
+    await writeFile(join(root, 'plain.txt'), 'a');
+    await writeFile(join(root, literal), 'b');
+    const { call } = createHarness(root);
+    const staged = await call('git/stage', { paths: [literal] });
+    assert.equal(staged.status, 200, JSON.stringify(staged));
+    assert.equal(await gitIn(root, ['diff', '--cached', '--name-only', '-z']), literal + '\0');
   } finally { await cleanupRepo(root); }
 });

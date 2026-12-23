@@ -70,12 +70,13 @@ test('桌面真实 subprocess：Git 全部操作与 host 路由、设置、MCP�
     const routes = [];
     const ctx = { get: name => services[name], effect: fn => fn(), webServer: { register: route => { routes.push(route); return () => {}; } } };
     apply(ctx, { modules: { get: () => settingsValue.modules }, usage: { get: () => settingsValue.usage } });
-    const api = routes.find(route => route.path === '/awesome-hud/api').handler;
-    const call = async (endpoint, body = { sessionId: 'fixture' }, method = 'POST', extraHeaders = {}) => {
+    const route = routes.find(route => route.path === '/awesome-hud/api');
+    assert.equal(route.auth, 'required');
+    const call = async (endpoint, body = { sessionId: 'fixture' }, method = 'POST', extraHeaders = {}, peer) => {
       const req = Readable.from(method === 'GET' ? [] : [Buffer.from(JSON.stringify(body))]);
       Object.assign(req, { method, url: '/awesome-hud/api/' + endpoint, headers: { host: '127.0.0.1:1234', ...extraHeaders } });
       let status, result;
-      await api(req, { writeHead: code => { status = code; }, end: data => { result = JSON.parse(data); } });
+      await route.handler(req, { writeHead: code => { status = code; }, end: data => { result = JSON.parse(data); } }, peer);
       return { status, ...result };
     };
     const ok = async (endpoint, payload) => { const value = await call(endpoint, { sessionId: 'fixture', ...payload }); assert.equal(value.status, 200, JSON.stringify(value)); return value; };
@@ -89,14 +90,15 @@ test('桌面真实 subprocess：Git 全部操作与 host 路由、设置、MCP�
     await ok('git/stage-all');
     assert.ok((await ok('git')).counts.staged >= 2);
     const ai = await ok('git/commit-ai');
-    assert.equal(ai.message, message);
+    assert.equal(ai.message, message.replace("v1.0.1", "v1.0.0"));
     assert.equal(aiCall.provider, 'deepseek-account');
     assert.equal(aiCall.model, 'deepseek-flash');
     assert.equal(aiCall.reasoningEffort, 'low');
     assert.equal(aiCall.sessionId, 'fixture');
     await ok('git/unstage-all');
     await ok('git/revert-file', { path: 'new.txt' });
-    await ok('git/revert-all');
+    const { revertRevision } = await ok('git', { fresh: true });
+    await ok('git/revert-all', { revertRevision });
     assert.equal(await readFile(join(root, 'tracked.txt'), 'utf8'), 'initial\n');
     await writeFile(join(root, 'tracked.txt'), 'second\n');
     await ok('git/stage', { path: 'tracked.txt' });
@@ -104,6 +106,16 @@ test('桌面真实 subprocess：Git 全部操作与 host 路由、设置、MCP�
     const second = await git('rev-parse', 'HEAD');
     assert.notEqual(second, first);
     assert.equal((await ok('git/graph', { offset: 0 })).commits.length, 2);
+    const owner = { principal: { kind: 'owner' }, signal: new AbortController().signal };
+    const requestGit = (endpoint, peer) => call(endpoint, { sessionId: 'fixture', offset: 0 }, 'POST', {}, peer);
+    // 新版 WebServer 已认证请求并随路由传入 Peer。HUD 不应再次解析原始 HTTP 凭据。
+    services.connection = { admit: () => { throw new Error('unexpected second admission'); } };
+    assert.equal((await requestGit('git', owner)).branch, 'main');
+    assert.equal((await requestGit('git/graph', owner)).commits.length, 2);
+    assert.equal((await requestGit('git')).status, 403);
+    assert.equal((await requestGit('git/graph', { principal: { kind: 'viewer' }, signal: owner.signal })).status, 403);
+    assert.equal((await requestGit('git/graph', { ...owner, signal: AbortSignal.abort() })).status, 403);
+    delete services.connection;
     assert.equal((await ok('git/reset-status', { commit: second })).allowed, false);
     assert.equal((await ok('git/reset-status', { commit: first })).allowed, true);
     await ok('git/create-branch', { branch: 'fixture-history', commit: first });
@@ -156,7 +168,8 @@ test('桌面真实 subprocess：Git 全部操作与 host 路由、设置、MCP�
     assert.equal(initialized.isRepo, true);
     assert.equal(typeof initialized.branch, 'string');
     assert.notEqual(initialized.branch, '');
-    assert.equal(initialized.changedCount, 0);
+    assert.equal(initialized.changedCount, 1);
+    assert.equal(initialized.files[0].path, ".gitignore");
     assert.ok((await stat(join(freshRoot, '.git'))).isDirectory());
     // 已是仓库：幂等，不报错且仍返回同一快照形状
     const again = await call('git/init', { sessionId: 'fresh' });

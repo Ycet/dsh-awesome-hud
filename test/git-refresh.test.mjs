@@ -23,8 +23,8 @@ test("回调依赖：gitOnSnapshot / gitFoldChange 显式依赖 setter，避免�
 
 test("轮询：切 gitKey 清零首拍指纹，并复用 singleFlight 丢弃叠加请求", () => {
   // 新 key 首拍内容与上一视图相同时，旧指纹会让去重跳过这一拍，模块停在加载态。
-  expectMatch(/gitSnapshotKeyRef\.current = "";\s*\n\s*setGitError\(null\);\s*\n\s*if \(newSessionPage\) \{/, "切换 gitKey 时必须在读取新快照前清空指纹");
-  expectMatch(/const refreshGit = singleFlight\(async \(\) => \{[\s\S]*?\n\t\t\t\t\t\}\);\s*\n\s*const refreshSubagents = async \(\) => \{/, "会话级 git 轮询必须包在 singleFlight 里（闭合于 refreshSubagents 之前）");
+  expectMatch(/gitSnapshotKeyRef\.current = "";\s*setGitError\(null\);[\s\S]{0,250}const refreshGit = singleFlight\(async \(\) => \{/, "切换 gitKey 时必须在读取新快照前清空指纹");
+  expectMatch(/if \(newSessionPage\) \{[\s\S]{0,320}window\.setInterval\(refreshGit, 5000\)/, "新建页也使用同一个 singleFlight 轮询");
 });
 
 test("端到端：会话切换后 onGit 仍写当前会话快照，面板立即渲染新分支", () => {

@@ -212,14 +212,16 @@ test("Git 模块：加载中先给提示，非仓库只展示提示，仓库正�
   assert.match(source, /loading\n\t+\? react\.createElement\("div", \{ className: "hud-git-loading", role: "status", "aria-live": "polite" \}, t\("gitLoading"\)\)/);
   // 非仓库：正文是提示文案（不渲染 git graph / commit / revert）
   assert.match(source, /: !isRepo \? react\.createElement\("div", \{ className: "hud-git-summary" \}, t\("gitNoRepo"\)\) : null/);
-  assert.match(source, /isRepo \? react\.createElement\("div", \{ className: "hud-git-summary" \}, summaryText\) : null\)\)/);
+  // v0.26.1：内联变更文件区仅在有变更且文件以内联方式展示时渲染，套用审阅样式作用域；
+  // 原文件列表下方的统计行（修改 / 新增 / 删除 / 未跟踪）已移除。
+  assert.match(source, /isRepo && showFiles && !clean \? react\.createElement\("div", \{ className: "hud-git-files-inline hud-git-review", "data-state": "changes" \},\n\t+react\.createElement\("div", \{ className: "hud-git-files-overview" \}, rail, legend\),\n\t+renderFileGroups\(\)\) : null\)\)/);
+  assert.doesNotMatch(source, /const summaryText = interpolate\(t\("gitSummary"\)/);
   // 模块不再被「快照为空」挡掉：只要模块启用、且存在可探测的会话就渲染（加载态由模块内部处理）；
   // 例外是没有可探测会话时（空工作区新建页）保持隐藏，避免永远转圈。
   assert.match(source, /git: \(\) => activeModules\.git === false \|\| \(git === null && moduleSessionId === ""\) \? null : react\.createElement\(MemoGitModule, \{/);
   assert.match(source, /git: git \?\? null,/);
   assert.doesNotMatch(source, /activeModules\.git === false \|\| git === null \|\| git === undefined/);
-  // 变更计数与分组读取安全（非仓库快照没有 files）
-  assert.match(source, /for \(const file of gitFiles\) \{/);
+  // 变更分组读取安全（非仓库快照没有 files）
   assert.match(source, /const stagedFiles = react\.useMemo\(\(\) => gitFiles\.filter\(\(file\) => file\.staged === true\), \[gitFiles\]\);/);
   assert.match(source, /const changesFiles = react\.useMemo\(\(\) => gitFiles\.filter\(\(file\) => file\.unstaged === true\), \[gitFiles\]\);/);
 });

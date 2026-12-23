@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.26.0)](#️-upgrade-notes-v011x--v0260)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.0)](#️-upgrade-notes-v011x--v0270)
 - [📄 License](#-license)
 
 ---
@@ -89,7 +89,7 @@ With “Always show usage breakdown” on in HUD settings → Context (off by de
 A folded context module always keeps the usage bar and its folded tooltip while hiding the compress and handoff buttons, so the fill stays visible. The settings page no longer offers a switch to turn this off, and any old saved off value is ignored.
 
 - **Compact**: available while the session is idle, greyed while a task runs; a click runs the upstream `/compact`. When billion-context is installed and enabled, it owns compaction and the upstream command is disabled, so the button instead shows a notice that billion-context has taken over the official compact command and manual compaction is unavailable, without attempting anything;
-- **Handoff** Choose Handoff from the menu to the right of Compact. A subagent named `handoff-docs-create-n` writes the document to the workspace’s `docs/handoff/` directory. Follow its progress in Subagent tasks.
+- **Handoff** Choose Handoff from the menu to the right of Compact. A subagent named `handoff-docs-create-n` writes the document to the workspace’s `docs/handoff/` directory. Follow its progress in Subagents.
 
 ![Context module](docs/module-context.png)
 
@@ -134,6 +134,7 @@ The title shows the current branch and the current changed file count. The count
 
 - **Local Changes** Open the native changes view from below the Git action buttons.
 - **Changed file placement** defaults to **Inline**, which displays files inside the Git module. Select **Floating panel** or **Sidebar**, then click **View changed files** below **Local Changes** to open the staged and unstaged groups in that native DSH view. All three placements follow the **Changed files view** setting for list or file-tree layout. If the native view is unavailable, files appear inline.
+- **Changed files area (inline, floating panel and sidebar)**: All three places share the new review style. A staging rail, two-color legend and line totals sit at the top of floating panels and the sidebar and below the Git action buttons inline; each group carries labeled Unstage all / Stage all buttons with icons, a thin divider separates the two groups, and rows use roomier spacing with aligned diff columns. Floating panels and the sidebar also show the current branch, total changed files and a refresh button; a clean repository explains the empty state, and a failed read can be retried inside the panel. List and tree views, row hover actions, context menus and diff opening are unchanged.
 - **Branch button**: switch to an existing branch or create a new one; a hover on another branch shows a delete button that asks for a second confirm (the current branch has none, and Git refuses an unmerged branch);
 - **Init repository**: outside a repository the button reads this; a click makes the repository and writes a `.gitignore`;
 - **Hover actions**: the leftmost `@` quotes the file or folder into the chat input; staged files can then leave the index, and unstaged files can be reverted or staged (a folder row applies this to its whole subtree);
@@ -172,15 +173,15 @@ Completed tasks stay at the bottom and can be expanded. The bottom line gives th
 
 ![Tasks module](docs/module-tasks.png)
 
-### Subagent tasks module
+### Subagents module
 
 Subagents appear newest first and indent by level. The first three are visible by default. A spinner marks running tasks, a red circled cross marks failures, and a green circled check marks completions. Hover for 200 ms to see the native details card, or click to open the subagent in the right sidebar.
 
-![Subagent tasks module](docs/module-subagents.png)
+![Subagents module](docs/module-subagents.png)
 
 ### Plan list module
 
-A spinner marks plans pending approval, a green circled check marks executed plans, and a grey circle with a slash marks discarded plans. Three rows appear by default, with counts below. Click a row to view the full Markdown plan in a native DSH floating panel. Hover to quote it into the composer with `@`, or wait 200 ms to see its name, creation time, and state.
+A spinner marks plans pending approval, a green circled check marks executed plans, and a grey circle with a slash marks discarded plans. Three rows appear by default. Click a row to view the full Markdown plan in a native DSH floating panel. Hover to quote it into the composer with `@`, or wait 200 ms to see its name, creation time, and state.
 
 ![Plan list module](docs/module-plan-list.png)
 
@@ -198,8 +199,8 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 - **Composer shortcut**: the new-session and session composers show a note icon left of the model selector. Hover for 200ms to see “Create note from chat.” When the input contains text or images, clicking the button opens the HUD note editor and keeps the input intact. If the Notes module is hidden, the HUD prompts you to enable it. The button is visible by default and can be hidden under HUD Settings → Notes.
 - **Image numbers and quotes**: in the editor, each image shows its current order number at the top left. Hovering hides the number and reveals Quote below delete on the right. A click inserts orange 图n text at the caret or over the selection; reordering or removing images updates every reference number, and a removed image leaves plain text;
 - **Copy images** Hover over a thumbnail and click the copy icon below Quote. In the full-size preview, click **Copy image** at the right end of the toolbar.
-- **Delete**: the button turns into cancel and confirm, and a confirm deletes; clicking cancel releases focus from the action area so the hover bar does not stay visible after the pointer leaves; “Delete all” asks for a confirmation too;
-- **Editor**: click a note to edit it in a DSH floating panel. Click another note in the same session to switch within that panel. The `‹` `›` buttons next to the title also cycle through notes in list order. You can rename notes, paste images, and drag images to reorder them.
+- **Delete**: the button turns into cancel and confirm, and a confirm deletes; clicking cancel releases focus from the action area so the hover bar does not stay visible after the pointer leaves; the trash button in the Notes header opens the “Delete all” confirmation;
+- **Editor**: click a note to edit it in a DSH floating panel. Click another note in the same session to switch within that panel. The previous and next buttons next to the title also cycle through notes in list order. You can rename notes, paste images, and drag images to reorder them.
 - **With the chat**: “Import” clears the note first and writes the input content; “Send to chat” clears the input first and writes the note, adding images in note order, which differs from the append-only `@` button; Open the **Clear** menu and choose **Clear images**, **Clear text**, or **Clear all** to apply the action immediately. Use **Undo** or press `Cmd+Z` / `Ctrl+Z` in the editor to restore cleared content or a deleted image and its references.
 - **Image preview**: a click on a note image zooms it; the wheel or a trackpad pinch zooms between 25% and 400%, a drag pans a zoomed image, and the arrow keys switch images or Esc closes;
 
@@ -207,7 +208,7 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 
 ### To-do module
 
-A to-do list shared per workspace: a check marks an item done and a second click restores it; type in the input and press Enter to add an item; a click on the item text edits it and a delete asks first; drag the handle at the left of a row to change the order; “Clear completed” asks for a confirmation. The title shows the done count and completed items stay below, ready to open.
+A to-do list shared per workspace: a check marks an item done and a second click restores it; type in the input and press Enter to add an item; a click on the item text edits it and a delete asks first; drag the handle at the left of a row to change the order. Completed items sit in a Completed N group: click the group bar to expand or collapse it, and use Clear completed on its right to remove them after a confirmation. The title shows done and total counts, such as 3/7.
 
 ![To-do module](docs/module-todo.png)
 
@@ -258,11 +259,13 @@ Panel behaviour:
 
 ## 🚀 Quick Start
 
+The npm, GitHub tag and Release commands require a published v0.27.0. To try the local source before release, use option three.
+
 **Option 1: install from npm (recommended; the plugin page can update it)**
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.26.0
+dsh plugin --profile web add dsh-awesome-hud@0.27.0
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -274,7 +277,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.26.0
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.26.0"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.0"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -292,7 +295,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.26.0/dsh-awesome-hud-0.26.0.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.0/dsh-awesome-hud-0.27.0.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -305,7 +308,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.26.0
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.0
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -387,10 +390,14 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.26.0)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.0)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.0** The Plans list drops its footer summary. The HUD Settings tab bar, close button, and footer actions have updated styles. The Git history, commit, bulk revert, MCP, Plugins, and bulk-delete dialogs have updated controls. The Notes bulk-delete action moves to the module header.
+
+The Changed files floating panel and sidebar use a dedicated review layout with a header summary, a staging rail, labeled group actions, a refresh button, and clearer empty, loading, and error states. Notes now use blue-marked paper slips with title-only rows, matching quiet styles for both list buttons, and an illustrated empty state. Note editors in the HUD panel, floating panel, and sidebar share the same title bar, soft tool buttons, paper-like text area, and footer. Todos now use a single checklist sheet with always-visible drag handles, quiet input buttons, a collapsible Completed N group that also holds the clear action, and an illustrated empty state.
 
 **v0.26.0** Click the Plugins or MCP header to open its full list. Both headers use the native DSH up-right arrow. The pagination and page-size controls for both modules have been removed from HUD settings. Git changes can appear inline, in a floating panel, or in the sidebar. Inline is the default. Hover cards in the floating panel and sidebar close as soon as the pointer leaves the row. Plan rows open the full plan in a native DSH floating panel.
 

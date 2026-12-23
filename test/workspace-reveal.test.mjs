@@ -147,3 +147,21 @@ test('workspace/reveal 在工作区服务缺失时返回 503', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('workspace/reveal 不把文件管理器的启动失败当作成功', async () => {
+  const dir = await makeDir('hud-reveal-failed-');
+  try {
+    const { call } = createHarness(dir, {
+      workspaceRegistry: { list: () => [{ path: dir }] },
+      subprocess: { spawn: () => ({
+        done: Promise.resolve({ exitCode: 1 }),
+        collected: { stderr: { readFrom: () => ({ text: 'desktop unavailable' }) } },
+      }) },
+    });
+    const result = await call('workspace/reveal', { path: dir });
+    assert.equal(result.status, 503);
+    assert.equal(result.opened, undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

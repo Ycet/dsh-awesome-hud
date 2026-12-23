@@ -30,9 +30,10 @@ test("信任围栏：受信主机列表放行", () => {
 	const req = { headers: { host: "dsh.example.com:3080", origin: "http://dsh.example.com:3080" } };
 	const ctx = { get: () => ({ trustedHosts: ["dsh.example.com"] }) };
 	assert.ok(isTrustedRequest(req, ctx));
-	// 列表带端口也匹配主机名
+	// 列表带端口时只放行对应端口
 	const ctx2 = { get: () => ({ trustedHosts: ["dsh.example.com:3080"] }) };
 	assert.ok(isTrustedRequest(req, ctx2));
+	assert.ok(!isTrustedRequest({ headers: { host: "dsh.example.com:3081" } }, ctx2));
 });
 
 // DSH 0.2.1+ 提供 Host `connection` 服务：requestRejection 一次判完 Host/Origin/凭据。
@@ -86,7 +87,7 @@ test("信任围栏：优先 admit 判定（0.2.3+）", () => {
 });
 
 // admit 抛异常（服务异常）时退回下一层判定，而不是放行或崩掉请求。
-test("信任围栏：admit 异常时退回 requestRejection / 本地判定", () => {
+test("信任围栏：官方信任服务异常时拒绝请求", () => {
 	const req = (headers) => ({ headers });
 	const ctx = {
 		get: (name) => (name === "connection" ? {
@@ -94,11 +95,11 @@ test("信任围栏：admit 异常时退回 requestRejection / 本地判定", () 
 			requestRejection: (request) => (request.headers.host === "dsh.example.com:3080" ? undefined : 403),
 		} : undefined)
 	};
-	assert.ok(isTrustedRequest(req({ host: "dsh.example.com:3080" }), ctx));
+	assert.ok(!isTrustedRequest(req({ host: "dsh.example.com:3080" }), ctx));
 	assert.ok(!isTrustedRequest(req({ host: "evil.example:3080" }), ctx));
-	// 两层都异常 → 本地判定（回环同源放行）
+	// 官方认证服务异常时不降级为仅凭请求头放行。
 	const broken = { get: (name) => (name === "connection" ? { admit: () => { throw new Error("x"); }, requestRejection: () => { throw new Error("y"); } } : undefined) };
-	assert.ok(isTrustedRequest(req({ host: "127.0.0.1:3080", origin: "http://127.0.0.1:3080" }), broken));
+	assert.ok(!isTrustedRequest(req({ host: "127.0.0.1:3080", origin: "http://127.0.0.1:3080" }), broken));
 });
 
 // v0.21.7（issue #3）：本地回退补「监听绑定 IP 放行」，对齐官方 isBindAddressAuthority。

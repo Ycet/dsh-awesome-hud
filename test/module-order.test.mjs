@@ -9,7 +9,7 @@ import {
   normalizeModuleOrder, sanitizeOrderPatch, normalizeSettings, moduleOrderOf,
   isDefaultSettings, sanitizeModulesPatch, sanitizeUsagePatch,
 } from "../lib/settings.js";
-import { extractFunction } from "./helpers/client-harness.mjs";
+import { clientSettingRules, extractFunction } from "./helpers/client-harness.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -20,14 +20,7 @@ async function clientSource() {
 
 /** 在独立沙箱里加载客户端那几个纯函数，验证真实行为而非仅匹配源码。 */
 function loadClientOrderHelpers() {
-  const context = vm.createContext({ Set });
-  vm.runInContext(
-    `const MODULE_KEYS = ["context", "balance", "outputs", "git", "subagents", "tasks", "plans", "note", "todo", "mcp", "plugins"];
-     ${extractFunction("defaultModuleOrder")}
-     ${extractFunction("normalizeModuleOrder")}`,
-    context,
-  );
-  return context;
+  return clientSettingRules("normalizeModuleOrder");
 }
 
 // —— host 侧纯函数 ——

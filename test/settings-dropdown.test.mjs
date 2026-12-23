@@ -312,3 +312,30 @@ test('清空操作菜单复用恢复默认样式，选择一次即执行', () =>
   trigger().props.onClick({});
   assert.equal(triggerOf(runtime.render()).props['aria-expanded'], false);
 });
+
+test('展开时箭头转为收起方向的状态：打开菜单后 aria-expanded 为 true，选择或再次点击后复位', () => {
+  const runtime = createRuntime();
+  let tree = runtime.render({ initial: 'deepseek', options: OPTIONS });
+  assert.equal(triggerOf(tree).props['aria-expanded'], false);
+  assert.equal(byClass(triggerOf(tree), 'hud-select-chevron').length, 1);
+
+  triggerOf(tree).props.onClick({ preventDefault() {}, stopPropagation() {} });
+  tree = runtime.render();
+  assert.equal(byClass(tree, 'hud-select-menu').length, 1);
+  assert.equal(triggerOf(tree).props['aria-expanded'], true, '菜单打开时触发器标记为展开，箭头由 CSS 旋转为向上');
+  assert.equal(byClass(triggerOf(tree), 'hud-select-chevron').length, 1, '旋转同一个箭头元素，不替换图标组件');
+
+  // 选择选项后菜单收起，箭头随 aria-expanded=false 转回向下。
+  itemsOf(tree)[0].props.onClick();
+  tree = runtime.render();
+  assert.equal(byClass(tree, 'hud-select-menu').length, 0);
+  assert.equal(triggerOf(tree).props['aria-expanded'], false);
+
+  // 再次打开后点击触发器本身收起，同样复位。
+  triggerOf(tree).props.onClick({ preventDefault() {}, stopPropagation() {} });
+  tree = runtime.render();
+  assert.equal(triggerOf(tree).props['aria-expanded'], true);
+  triggerOf(tree).props.onClick({ preventDefault() {}, stopPropagation() {} });
+  tree = runtime.render();
+  assert.equal(triggerOf(tree).props['aria-expanded'], false);
+});

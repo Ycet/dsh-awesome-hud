@@ -24,7 +24,7 @@ function slice(from, to) {
 function menuContext() {
   const context = vm.createContext({});
   vm.runInContext(slice('// —— 标题菜单项（v0.18.1）——', 'function panelVisibleModules'), context);
-  vm.runInContext(slice('const HUD_MENU_WIDTH = 200;', '// —— HUD 开合状态'), context);
+  vm.runInContext(slice('const HUD_MENU_WIDTH = 200;', 'function GitMenu('), context);
   return {
     context,
     workspaceMenuItems: vm.runInContext('workspaceMenuItems', context),
@@ -244,7 +244,7 @@ function renderMenu(items, options = {}) {
     Icon: () => null,
     isImeComposing: () => false,
   });
-  vm.runInContext(slice('const HUD_MENU_WIDTH = 200;', '// —— HUD 开合状态'), context);
+  vm.runInContext(slice('const HUD_MENU_WIDTH = 200;', 'function GitMenu('), context);
   const tree = vm.runInContext('HudMenu', context)({
     items,
     x: 20,

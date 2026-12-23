@@ -139,5 +139,5 @@ test('客户端：Git 文件夹定位改走 workspace/reveal-dir，菜单不再�
 
   const host = await readFile(join(root, 'lib/index.js'), 'utf8');
   assert.match(host, /async "workspace\/reveal-dir"\(payload\) \{/);
-  assert.match(host, /method === "workspace\/reveal-dir"/);
+  assert.match(host, /async "workspace\/reveal-dir"\(/);
 });

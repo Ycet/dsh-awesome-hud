@@ -1,3 +1,4 @@
+import { extractFunction } from './helpers/client-harness.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -203,7 +204,7 @@ test('切换 SnapshotStore 时同步新快照，并退订旧会话', () => {
   let value, cleanup;
   const react = { useState: fn => [value ??= fn(), next => { value = next; }], useEffect: fn => { cleanup?.(); cleanup = fn(); } };
   const context = vm.createContext({ react });
-  vm.runInContext(clip('function useSnapshot', '/** 镜像 lib/graph.js'), context);
+  vm.runInContext(extractFunction('useSnapshot'), context);
   const listeners = new Set();
   const first = { getSnapshot: () => 'old', subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
   context.useSnapshot(first, x => x, null);

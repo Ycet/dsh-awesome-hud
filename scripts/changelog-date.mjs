@@ -6,8 +6,8 @@
 // 三层判定，按顺序：
 //   1. 该版本已发布到 npm → **日期永久冻结**，一律不再改写（发布日就是历史，不能漂移）；
 //   2. 该版本尚未发布 → 按「修改日期」对齐：
-//        a. 插件仓库里这三个文件有未提交改动 → 取其中最新的一次写入时间（mtime）
-//        b. 工作树干净 → 取这三个文件最后一次提交的日期（%cs），
+//        a. 插件仓库里参与版本判定的源码和清单有未提交改动 → 取其中最新的一次写入时间（mtime）
+//        b. 工作树干净 → 取参与版本判定的源码和清单最后一次提交的日期（%cs），
 //           因此 clone / CI 里不会因为文件时间戳不同而误改历史日期；
 //        c. 不是 git 仓库 / git 不可用 → 不判定、不改写；
 //   3. 无法确认是否已发布（离线、超时、registry 报错）→ **跳过不改，只提示**，
@@ -19,6 +19,7 @@
 // 用法：
 //   node scripts/changelog-date.mjs          # 校验并按需改写
 //   node scripts/changelog-date.mjs --check  # 只校验（不一致时退出码 1）
+import { buildClient } from "./build-client.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -29,13 +30,13 @@ import { fileURLToPath } from "node:url";
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 /** 参与「本版本是否被修改」判定的文件：宿主、客户端与清单。 */
-export const TRACKED_FILES = Object.freeze(["lib/client.js", "lib/index.js", "package.json"]);
+export const TRACKED_FILES = Object.freeze(["lib", "src/client", "scripts/build-client.mjs", "package.json"]);
 
 /** 更新日志数据所在的客户端文件。 */
-export const CHANGELOG_FILE = "lib/client.js";
+export const CHANGELOG_FILE = "src/client/changelog.js";
 
 /** 已发布版本的本地缓存（只存 positive，发布后新增的版本下次自然能查到）。 */
-export const CACHE_FILE = "node_modules/.cache/dsh-awesome-hud/published.json";
+export const CACHE_FILE = "node_modules/.cache/dsh-awesome-hud/published-versions";
 
 /** 默认 npm registry。 */
 const DEFAULT_REGISTRY = "https://registry.npmjs.org";
@@ -55,17 +56,17 @@ function localDate(date) {
 }
 
 /** 跑一次 git，失败返回 null（不抛错）。 */
-function git(args) {
+function git(args, root = ROOT) {
 	try {
-		return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+		return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 	} catch {
 		return null;
 	}
 }
 
 /** 文件 mtime 的本地日期；读取失败返回 null。 */
-function mtimeDate(file) {
-	try { return localDate(statSync(join(ROOT, file)).mtime); } catch { return null; }
+function mtimeDate(root, file) {
+	try { return localDate(statSync(join(root, file)).mtime); } catch { return null; }
 }
 
 /** 从 `.npmrc` 文本里取出 registry；没有返回 null。 */
@@ -84,10 +85,10 @@ export function parseRegistryFromNpmrc(text) {
  * 解析 registry 地址：环境变量 → 项目 `.npmrc` → 用户 `~/.npmrc` → 官方源。
  * @returns 去掉尾部斜杠的 registry 地址。
  */
-export function resolveRegistry() {
+export function resolveRegistry(root = ROOT) {
 	const fromEnv = process.env.npm_config_registry;
 	if (typeof fromEnv === "string" && fromEnv !== "") return fromEnv.replace(/\/+$/u, "");
-	for (const file of [join(ROOT, ".npmrc"), join(homedir(), ".npmrc")]) {
+	for (const file of [join(root, ".npmrc"), join(homedir(), ".npmrc")]) {
 		try {
 			const found = parseRegistryFromNpmrc(readFileSync(file, "utf8"));
 			if (found !== null) return found;
@@ -147,49 +148,21 @@ export async function fetchPublishedState(name, version, options = {}) {
 	return "unknown";
 }
 
-/** 读某个 registry 的发布缓存；损坏/不存在都当作空集合。 */
-function readPublishedCache(registry) {
-	try {
-		const json = JSON.parse(readFileSync(join(ROOT, CACHE_FILE), "utf8"));
-		const versions = json?.registries?.[registry];
-		if (versions === null || typeof versions !== "object") return new Map();
-		const cache = new Map();
-		for (const [version, published] of Object.entries(versions)) if (published === true) cache.set(version, true);
-		return cache;
-	} catch {
-		return new Map();
-	}
-}
-
-/** 把「已发布」结论写进缓存（按 registry 分组，互不覆盖）；写不进去也不影响主流程。 */
-function writePublishedCache(registry, version) {
-	try {
-		const file = join(ROOT, CACHE_FILE);
-		let json = {};
-		try { json = JSON.parse(readFileSync(file, "utf8")); } catch { /* 首次或已损坏：重建 */ }
-		const registries = json?.registries !== null && typeof json?.registries === "object" ? json.registries : {};
-		const versions = registries[registry] !== null && typeof registries[registry] === "object" ? registries[registry] : {};
-		versions[version] = true;
-		registries[registry] = versions;
-		mkdirSync(dirname(file), { recursive: true });
-		writeFileSync(file, `${JSON.stringify({ registries }, null, "\t")}\n`, "utf8");
-	} catch { /* 缓存只是优化，失败忽略 */ }
-}
-
-/**
- * 判断某个版本是否已发布到 npm（优先读本地缓存）。
- * @param name 包名。
- * @param version 版本号（不带 `v`）。
- * @param options.registry / options.timeoutMs / options.fetchState（测试注入用）。
- * @returns `"published"` / `"unpublished"` / `"unknown"`。
- */
+/** 已发布版本的缓存按 registry、包名和版本隔离；每条记录独立写入。 */
 export async function isPublishedOnNpm(name, version, options = {}) {
-	const registry = options.registry ?? resolveRegistry();
-	const cached = readPublishedCache(registry);
-	if (cached.has(version)) return "published";
+	const root = options.root ?? ROOT;
+	const registry = options.registry ?? resolveRegistry(root);
+	const file = join(root, CACHE_FILE, ...[registry, name, version].map(value => `k-${encodeURIComponent(value)}`));
+	try { if (statSync(file).isFile()) return "published"; } catch { /* 未命中 */ }
+
 	const fetchState = options.fetchState ?? fetchPublishedState;
 	const state = await fetchState(name, version, { registry, timeoutMs: options.timeoutMs });
-	if (state === "published") writePublishedCache(registry, version);
+	if (state === "published" && options.check !== true) {
+		try {
+			mkdirSync(dirname(file), { recursive: true });
+			writeFileSync(file, "", { flag: "wx" });
+		} catch { /* 同时写入或无法缓存不影响判定 */ }
+	}
 	return state;
 }
 
@@ -210,27 +183,20 @@ export function changelogTopEntry(root = ROOT) {
  * @returns `{ date: string | null, source: "dirty" | "commit" | "unavailable", dirty: string[] }`
  *   `date` 为 `null` 表示当前环境无法判定（调用方应跳过，不改历史日期）。
  */
-export function expectedChangelogDate() {
-	if (git(["rev-parse", "--is-inside-work-tree"]) !== "true") {
+export function expectedChangelogDate(root = ROOT) {
+	if (git(["rev-parse", "--is-inside-work-tree"], root)?.trim() !== "true") {
 		return { date: null, source: "unavailable", dirty: [] };
 	}
-	const dirty = [];
-	for (const file of TRACKED_FILES) {
-		const status = git(["status", "--porcelain", "--", file]);
-		if (status === null) return { date: null, source: "unavailable", dirty };
-		if (status !== "") dirty.push(file);
-	}
-	// 有未提交改动：mtime 最晚的那个文件就是这次修改的时间。
+	// 一次读取有改动的实际文件，包含新增文件，不把拆分后的目录 mtime 当作修改时间。
+	const status = git(["status", "--porcelain=v1", "-z", "-uall", "--no-renames", "--", ...TRACKED_FILES], root);
+	if (status === null) return { date: null, source: "unavailable", dirty: [] };
+	const prefix = git(["rev-parse", "--show-prefix"], root)?.replace(/\r?\n$/u, "") ?? "";
+	const dirty = status.split("\0").filter(Boolean).map(line => line.slice(3 + prefix.length));
 	if (dirty.length > 0) {
-		let newest = null;
-		for (const file of dirty) {
-			const date = mtimeDate(file);
-			if (date !== null && (newest === null || date > newest)) newest = date;
-		}
-		return { date: newest, source: "dirty", dirty };
+		const dates = dirty.map(file => mtimeDate(root, file)).filter(Boolean).sort();
+		if (dates.length > 0) return { date: dates.at(-1), source: "dirty", dirty };
 	}
-	// 工作树干净：用最后一次提交日期，clone / CI 下同样稳定。
-	const commit = git(["log", "-1", "--format=%cs", "--", ...TRACKED_FILES]);
+	const commit = git(["log", "-1", "--format=%cs", "--", ...TRACKED_FILES], root)?.trim() ?? null;
 	if (commit !== null && /^\d{4}-\d{2}-\d{2}$/.test(commit)) return { date: commit, source: "commit", dirty };
 	return { date: null, source: "unavailable", dirty };
 }
@@ -253,14 +219,14 @@ export async function syncChangelogDate(options = {}) {
 	if (entry.version !== `v${manifest.version}`) {
 		return { status: "skipped", reason: "version-missing", entry, expected: null, version: manifest.version };
 	}
-	const expected = options.expected ?? expectedChangelogDate();
-	if (expected.date === null) return { status: "skipped", reason: "date-unavailable", entry, expected: expected.date, version: manifest.version };
+	const expected = options.expected ?? expectedChangelogDate(root);
 	// 已发布版本冻结：发布日是历史，任何情况下都不再改写。
 	const isPublished = options.isPublished ?? isPublishedOnNpm;
-	const publish = await isPublished(manifest.name, manifest.version, options);
+	const publish = await isPublished(manifest.name, manifest.version, { ...options, root, check });
 	if (publish === "published") {
 		return { status: "published", frozen: true, from: entry.date, entry, expected: expected.date, version: manifest.version };
 	}
+	if (expected.date === null) return { status: "skipped", reason: "date-unavailable", entry, expected: expected.date, version: manifest.version };
 	// 查询不到（离线 / 超时 / registry 异常）：跳过，绝不冒险改已发布版本的日期。
 	if (publish !== "unpublished") {
 		return { status: "skipped", reason: "publish-unknown", entry, expected: expected.date, version: manifest.version };
@@ -271,6 +237,7 @@ export async function syncChangelogDate(options = {}) {
 	const text = readFileSync(file, "utf8");
 	// 只替换第一处（`const CHANGELOG_ENTRIES = [` 开头那一条），已发布版本的历史日期保持原样。
 	writeFileSync(file, text.replace(TOP_ENTRY, `$1$2$3${expected.date}$5`), "utf8");
+	if (root === ROOT) buildClient();
 	return { status: "fixed", from: entry.date, to: expected.date, source: expected.source, version: manifest.version };
 }
 

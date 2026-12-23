@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { clientSettingRules, extractConst } from "./helpers/client-harness.mjs";
 
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
 const packageMeta = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -46,10 +47,9 @@ function extractFunction(name) {
   throw new Error(`unbalanced braces for ${name}`);
 }
 
-const SCOPE_FUNCTIONS = ["loadHudStorage", "saveHudStorage", "activateHudScope", "getHudOpen", "subscribeHud", "publishHud", "setHudOpen", "setHudOpenTransient"];
-// 开合状态 store：常量 + HUD_OPEN_KEY + 全部作用域函数
-const scopeStore = clip('const HUD_OPEN_KEY = "dsh-awesome-hud:open";', "// —— 右侧栏可见性与 HUD 互斥")
-  + SCOPE_FUNCTIONS.map(extractFunction).join("\n");
+// 加载开合状态逻辑及其存储键。
+const scopeStore = extractConst("HUD_OPEN_KEY") + "\n"
+  + clip("// —— HUD 开合状态", "// —— 右侧栏可见性与 HUD 互斥");
 
 /** 内存版 localStorage（记录写入次数，便于断言「不持久化」）。 */
 function memoryStorage(initial = {}) {
@@ -67,6 +67,7 @@ function createScope(storage) {
   const emitted = [];
   const context = vm.createContext({
     globalThis: { localStorage: storage },
+    panelPrefs: clientSettingRules("defaultPanelSettings").defaultPanelSettings(),
     Map, Set, Object, Array, JSON, String, Boolean, Number, isNaN,
   });
   vm.runInContext(scopeStore, context);

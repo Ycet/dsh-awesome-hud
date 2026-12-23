@@ -40,9 +40,10 @@ test("纯函数：合并规则去重、补换行、模板内容", () => {
   });
   // 完全相同的规则 → 不重复写
   assert.deepEqual(mergeGitignore(`${rule}\n`, rule), { text: `${rule}\n`, changed: false, duplicate: true });
-  // 只差前导/尾随斜杠的等价写法也算已存在
+  // 有内部斜杠的模式已相对规则文件锚定，尾随斜杠则限定为目录。
   assert.equal(mergeGitignore("logs/app.log\n", rule).duplicate, true);
-  assert.equal(mergeGitignore("/logs/app.log/\n", rule).duplicate, true);
+  assert.equal(mergeGitignore("/logs/app.log/\n", rule).duplicate, false);
+  assert.equal(mergeGitignore("app.log\n", "/app.log").duplicate, false);
   // 注释行与其它规则不影响判断
   assert.equal(mergeGitignore("# 注释\n\nother/\n", rule).duplicate, false);
   // 模板 = 通用项 + 空行 + 本次规则
@@ -50,6 +51,27 @@ test("纯函数：合并规则去重、补换行、模板内容", () => {
   assert.equal(template, `${[...GITIGNORE_DEFAULT_LINES, "", rule].join("\n")}\n`);
   assert.match(template, /^\.DS_Store\nThumbs\.db\ndesktop\.ini\n\.codegraph\nnode_modules\/\n/);
   assert.match(template, /npm-debug\.log\*\nyarn-debug\.log\*\nyarn-error\.log\*\n\n\/logs\/app\.log\n$/);
+});
+
+test("host：同名目录规则或反选覆盖时，不会误报普通文件已忽略", async () => {
+  const root = await createRepo("hud-ignore-match-");
+  try {
+    const { call } = createHarness(root);
+    const ignore = join(root, ".gitignore");
+    await writeFile(ignore, "cache/\n/report.txt\n!/report.txt\n");
+    await writeFile(join(root, "cache"), "file, not directory\n");
+    await writeFile(join(root, "report.txt"), "report\n");
+    for (const path of ["cache", "report.txt"]) {
+      const result = await call("git/ignore", { path });
+      assert.equal(result.status, 200);
+      assert.equal(result.ignore.duplicate, false);
+      assert.equal(result.ignore.verified, true);
+    }
+    assert.match(await readGitignore(root), /\/cache\n\/report\.txt\n$/);
+    assert.equal(await gitIn(root, ["status", "--porcelain", "--", "cache", "report.txt"]), "");
+  } finally {
+    await cleanupRepo(root);
+  }
 });
 
 test("host：仓库没有 .gitignore 时新建模板并写入规则", async () => {

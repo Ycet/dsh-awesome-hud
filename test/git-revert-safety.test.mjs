@@ -12,6 +12,33 @@ import { join } from "node:path";
 import { createHarness, createRepo, cleanupRepo, fileOf, gitIn } from "./helpers/host-harness.mjs";
 
 const exists = async (path) => stat(path).then(() => true, () => false);
+const revertAll = async (call) => {
+  const { revertRevision } = await call("git", { fresh: true });
+  return call("git/revert-all", { revertRevision });
+};
+
+test("撤销全部只接受确认时的清单，期间新增文件会使请求失败", async () => {
+  const root = await createRepo("hud-revert-confirmed-");
+  try {
+    const { call } = createHarness(root);
+    await writeFile(join(root, "first.txt"), "first\n");
+    const before = await call("git", { fresh: true });
+    assert.equal(before.counts.unstaged, 1);
+    await writeFile(join(root, "later.txt"), "later\n");
+
+    const unconfirmed = await call("git/revert-all");
+    assert.equal(unconfirmed.code, "revert-confirmation-required");
+    const stale = await call("git/revert-all", { revertRevision: before.revertRevision });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.code, "revert-snapshot-changed");
+    assert.equal(await readFile(join(root, "first.txt"), "utf8"), "first\n");
+    assert.equal(await readFile(join(root, "later.txt"), "utf8"), "later\n");
+
+    const confirmed = await revertAll(call);
+    assert.equal(confirmed.status, 200);
+    assert.equal(confirmed.counts.unstaged, 0);
+  } finally { await cleanupRepo(root); }
+});
 
 test("intent-to-add：单文件撤销删除文件并清掉索引预登记，不再清空内容", { timeout: 30000 }, async () => {
   const root = await createRepo("hud-revert-ita-");
@@ -42,7 +69,7 @@ test("intent-to-add：revert-all 与已跟踪修改混合时两者都正确处�
     await gitIn(root, ["add", "-N", "ita.txt"]);
     await writeFile(join(root, "tracked.txt"), "changed\n");
 
-    const reverted = await call("git/revert-all");
+    const reverted = await revertAll(call);
     assert.equal(reverted.status, 200, JSON.stringify(reverted));
     assert.equal(await exists(join(root, "ita.txt")), false);
     assert.equal(await readFile(join(root, "tracked.txt"), "utf8"), "one\n");
@@ -78,7 +105,7 @@ test("嵌套仓库目录：revert-all 全部不可撤销时返回 409 并列出�
     await gitIn(join(root, "nested"), ["init", "-q", "-b", "main"]);
     await writeFile(join(root, "nested/inner.txt"), "x\n");
 
-    const reverted = await call("git/revert-all");
+    const reverted = await revertAll(call);
     assert.equal(reverted.status, 409, JSON.stringify(reverted));
     assert.match(reverted.error, /nested\//);
     assert.equal(await exists(join(root, "nested/inner.txt")), true);
@@ -96,7 +123,7 @@ test("嵌套仓库目录：revert-all 部分成功时删除可删文件并透传
     await gitIn(join(root, "nested"), ["init", "-q", "-b", "main"]);
     await writeFile(join(root, "nested/inner.txt"), "x\n");
 
-    const reverted = await call("git/revert-all");
+    const reverted = await revertAll(call);
     assert.equal(reverted.status, 200, JSON.stringify(reverted));
     assert.equal(await exists(join(root, "fresh.txt")), false);
     assert.deepEqual(Array.from(reverted.skippedRevert ?? []), ["nested/"], "被跳过的条目必须回传给客户端提示");
@@ -112,12 +139,27 @@ test("既有边界：已暂存新文件（A/AM）不在 revert 范围，内容�
     await gitIn(root, ["add", "staged.txt"]);
     await writeFile(join(root, "staged.txt"), "v2\n");
 
-    const reverted = await call("git/revert-all");
+    const reverted = await revertAll(call);
     assert.equal(reverted.status, 200, JSON.stringify(reverted));
     assert.equal(await readFile(join(root, "staged.txt"), "utf8"), "v1\n", "只还原未暂存部分");
     assert.equal(await exists(join(root, "staged.txt")), true, "已暂存文件不得被 revert 删除");
     assert.equal(reverted.counts.staged, 1);
     assert.equal(reverted.counts.unstaged, 0);
     assert.equal(reverted.skippedRevert, undefined);
+  } finally { await cleanupRepo(root); }
+});
+
+test("已跟踪变更恢复失败时保留尚未删除的新建文件", async () => {
+  const root = await createRepo("hud-revert-restore-error-");
+  try {
+    await writeFile(join(root, "tracked.txt"), "changed\n");
+    await writeFile(join(root, "untracked.txt"), "new\n");
+    await writeFile(join(root, ".git", "index.lock"), "");
+    const { call } = createHarness(root);
+    const result = await revertAll(call);
+    assert.equal(result.status, 409, JSON.stringify(result));
+    assert.match(result.error, /untracked\.txt/);
+    assert.equal(await readFile(join(root, "untracked.txt"), "utf8"), "new\n");
+    assert.equal(await readFile(join(root, "tracked.txt"), "utf8"), "changed\n");
   } finally { await cleanupRepo(root); }
 });

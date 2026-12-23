@@ -113,3 +113,29 @@ test("hook 自身：没有事件对象时不做任何事（防止程序化调用
   props.onClick({ target: overlay, currentTarget: overlay });
   assert.equal(closed, 1);
 });
+
+test("危险确认弹窗聚焦取消、循环 Tab，关闭后恢复原焦点", () => {
+  const context = loadDialogs(["NoteConfirmDialog"]);
+  let effect, closed = 0;
+  context.react.useEffect = fn => { effect = fn; };
+  const node = context.NoteConfirmDialog({ title: "删除全部", onClose: () => { closed += 1; } });
+  const makeButton = () => ({ isConnected: true, focus() { context.document.activeElement = this; } });
+  const previous = makeButton();
+  const cancel = makeButton();
+  const confirm = makeButton();
+  context.document.activeElement = previous;
+  node.props.ref.current = {
+    querySelector: () => cancel,
+    querySelectorAll: () => [cancel, confirm],
+  };
+  const cleanup = effect();
+  assert.equal(context.document.activeElement, cancel);
+  node.props.onKeyDown({ key: "Tab", shiftKey: true, preventDefault() {} });
+  assert.equal(context.document.activeElement, confirm);
+  node.props.onKeyDown({ key: "Tab", preventDefault() {} });
+  assert.equal(context.document.activeElement, cancel);
+  node.props.onKeyDown({ key: "Escape", stopPropagation() {} });
+  assert.equal(closed, 1);
+  cleanup();
+  assert.equal(context.document.activeElement, previous);
+});

@@ -25,7 +25,8 @@ function fixture() {
     'cancelConfirm', 'closeCommit', 'cancelAiConfirmation', 'setClearOpen', 'setOpenId', 'openMenu', 'setDeleteConfirmId', 'setDeleteConfirmPath', 'submitManualAdd', 'closeAddRow',
     // v0.21.0：官方样式下拉菜单的开合 / 设置弹窗重置菜单。
     'setOpen', 'setResetMenu'];
-  const context = vm.createContext({ branchCreateOpenRef: { current: true }, actionMenu: false,
+  const context = vm.createContext({
+    triggerRef: { current: null }, branchCreateOpenRef: { current: true }, actionMenu: false,
     // v0.17.0 起设置弹窗的键盘监听器通过 props.onClose 关闭；补一个等价的桩函数供通用用例调用。
     props: { onClose: () => actions.push({ name: 'props.onClose', args: [] }) },
     ...Object.fromEntries(names.map(name => [name, (...args) => actions.push({ name, args })])) });
@@ -178,7 +179,7 @@ test('所有可编辑文本控件接入 composition 生命周期，包含便笺�
     throw new Error('Unclosed input props');
   }).filter(props => !props.includes('type: "checkbox"'));
   // v0.20.0：新增 commit 弹窗的「AI 生成提示词」文本域、便笺标题输入框与设置里的数字输入框；
-  // v0.22.0：「产物」设置里的监控格式标签输入框；v0.23.0 产物模块的「添加文件」输入框（共 13 个）。
-  assert.equal(textControls.length, 13);
+  // 便笺的查找和替换输入框也须接入组合输入。
+  assert.equal(textControls.length, 15);
   for (const props of textControls) assert.ok(props.includes('...IME_INPUT_PROPS'), props);
 });

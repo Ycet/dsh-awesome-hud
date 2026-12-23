@@ -108,8 +108,8 @@ test("图片重排：按新顺序改号并保持图片 id；两位数变化时�
   assert.equal(enlarged.caret, 7);
 });
 
-test("删除图片：其他引用按新顺序改号，被删图片的引用保留文字但移除元数据", () => {
-  const { renumberNoteImageRefs } = loadHelpers();
+test("删除图片：保留被删引用的编号，其他引用按新顺序改号", () => {
+  const { renumberNoteImageRefs, noteMirrorSegments, reconcileNoteImageRefs } = loadHelpers();
   const text = "甲图1乙图2丙";
   const refs = [
     { imageId: "a", start: 1, length: 2 },
@@ -117,8 +117,18 @@ test("删除图片：其他引用按新顺序改号，被删图片的引用保�
   ];
   const result = renumberNoteImageRefs(text, refs, ["b", "c"]);
   assert.equal(result.text, "甲图1乙图1丙");
-  assert.deepEqual(plain(result.refs), [{ imageId: "b", start: 4, length: 2 }]);
+  assert.deepEqual(plain(result.refs), [{ ...refs[0], deleted: true }, refs[1]]);
+  const segments = noteMirrorSegments(result.text, result.refs, ["b", "c"]);
+  assert.equal(segments.filter((part) => part.ref).map((part) => part.deleted).join(","), "true,false");
+  assert.equal(segments.map((part) => part.text).join(""), result.text);
   const noIds = renumberNoteImageRefs(text, refs, []);
   assert.equal(noIds.text, text);
-  assert.deepEqual(plain(noIds.refs), []);
+  assert.deepEqual(plain(noIds.refs), refs.map((ref) => ({ ...ref, deleted: true })));
+
+  // 输入和粘贴后仍跟踪原引用位置。正常图片在异步加载期间不显示为已删除。
+  const edited = `@a${result.text}`;
+  const moved = reconcileNoteImageRefs(result.text, result.refs, edited);
+  const adjacent = noteMirrorSegments(edited, moved, []);
+  assert.equal(adjacent.map((part) => part.text).join(""), edited);
+  assert.deepEqual(plain(adjacent.filter((part) => part.ref)), [{ text: "图1", ref: true, start: 3, deleted: true }]);
 });

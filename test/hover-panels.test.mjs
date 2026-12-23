@@ -289,7 +289,7 @@ test("上下文悬停框离开热区立即收起；Git graph 与文件提示保�
 	assert.match(clientSource, /const hideTip = \(\) => \{\s*[\s\S]*?setTip\(null\);\s*\};/);
 	assert.match(clientSource, /const scheduleTipClose = \(\) => \{[\s\S]*?armHoverTipClose\(tipCloseTimer, globalThis, \(\) => setTip\(null\)\);/);
 	assert.match(clientSource, /const scheduleFileTipClose = \(\) => \{[\s\S]*?armHoverTipClose\(fileTipCloseTimer, globalThis, \(\) => setFileTip\(null\)\);/);
-	assert.match(clientSource, /className: "hud-context-tip",\s*\n\s*role: "tooltip",\s*\n\s*style: tip\.style,/);
+	assert.match(clientSource, /className: "hud-context-tip",\s*\n\s*role: "tooltip",\s*\n\s*"data-kind": tip\.kind,\s*\n\s*style: tip\.style,/);
 	assert.doesNotMatch(clientSource, /className: "hud-context-tip",[\s\S]{0,180}onMouseEnter/);
 	assert.match(clientSource, /const statsLineNode = statsLine === null \? null : react\.createElement\("div", \{\s*\n\s*className: "hud-context-stat",\s*\n\s*onMouseEnter:[\s\S]{0,160}?onMouseLeave: hideTip,/);
 	assert.match(clientSource, /const usageLineNode = usageLine === null \? null : react\.createElement\("div", \{\s*\n\s*className: "hud-context-stat",\s*\n\s*onMouseEnter:[\s\S]{0,160}?onMouseLeave: hideTip,/);

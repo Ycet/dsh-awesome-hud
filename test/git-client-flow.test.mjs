@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { clientSource, extractArrowHandler, extractFunction as extractRaw } from './helpers/client-harness.mjs';
+import { clientSource, extractArrowHandler, extractFunction as extractRaw, hudClient, moduleOf, nodes } from './helpers/client-harness.mjs';
 
 test('保存和恢复 Git 提交提示词均显示成功 toast', async () => {
   const toasts = [];
@@ -45,6 +45,8 @@ function createStub(extra = {}) {
       onGit: (snapshot) => calls.push({ method: '__onGit', payload: snapshot }),
       ...(extra.props ?? {}),
     },
+    // Git 写操作经 emitGitResult 交给本视图并广播给其它视图。
+    emitGitResult: (result) => { context.props.onGit?.(result); },
     toast: (text, kind) => toasts.push({ text, kind }),
     interpolate: (text, values) => Object.entries(values ?? {}).reduce((next, [key, value]) => next.replace(`{${key}}`, String(value)), text),
     // 保留占位符，便于断言提示里的文件清单 / 错误原因
@@ -104,18 +106,23 @@ test('切换分支：点击当前分支短路，只给出「已在当前分支�
 });
 
 test('call()：把 host 回传的冲突文件清单透传到 error 上', async () => {
+  const urls = [];
   const context = vm.createContext({
     PREFIX: '/awesome-hud/api',
-    hostBase: () => '',
-    fetch: async () => ({
-      ok: false,
-      status: 400,
-      json: async () => ({ ok: false, error: '本地修改将被切换覆盖：docs/a.md', code: 'local-changes-conflict', files: ['docs/a.md'] }),
-    }),
+    fetch: async (url) => {
+      urls.push(url);
+      return {
+        ok: false,
+        status: 400,
+        json: async () => ({ ok: false, error: '本地修改将被切换覆盖：docs/a.md', code: 'local-changes-conflict', files: ['docs/a.md'] }),
+      };
+    },
   });
   vm.runInContext(`${extractRaw("call")}
 this.call = call;`, context);
   const error = await context.call('git/checkout', { sessionId: 's', branch: 'dev' }).catch((failure) => failure);
+  assert.deepEqual(urls, ['/awesome-hud/api/git/checkout'], '请求应经当前 DSH 页面所用的载体');
+  assert.equal(error.status, 400);
   assert.equal(error.code, 'local-changes-conflict');
   assert.deepEqual(plain(error.files), ['docs/a.md'], '提示文案需要文件清单');
 });
@@ -189,7 +196,7 @@ test('文件操作：stage / unstage / revert 的请求参数与成功提示', a
     ['git/unstage-all', {}],
   ]);
 
-  // revert：单文件与全部走同一确认流程，参数分别带路径 / 空对象
+  // 单文件带路径，全部撤销带确认快照。
   const confirmStub = 'let confirm = null;';
   const revertContext = createStub({ globals: { __run: [], setConfirm: () => {} } });
   vm.runInContext(runWriteStub, revertContext.context);
@@ -198,9 +205,9 @@ test('文件操作：stage / unstage / revert 的请求参数与成功提示', a
   setConfirm({ kind: 'revert-file', file: { path: 'docs/a.md' } });
   confirmRevertHandler();
   assert.deepEqual(plain(revertContext.context.__run.map((entry) => [entry.method, entry.extra])), [['git/revert-file', { path: 'docs/a.md' }]]);
-  setConfirm({ kind: 'revert-all', files: [{ path: 'a' }, { path: 'b' }] });
+  setConfirm({ kind: 'revert-all', files: [{ path: 'a' }, { path: 'b' }], revertRevision: 'confirmed' });
   confirmRevertHandler();
-  assert.deepEqual(plain(revertContext.context.__run.slice(1).map((entry) => [entry.method, entry.extra])), [['git/revert-all', {}]]);
+  assert.deepEqual(plain(revertContext.context.__run.slice(1).map((entry) => [entry.method, entry.extra])), [['git/revert-all', { revertRevision: 'confirmed' }]]);
 });
 
 test('分支菜单：当前分支勾选，点击行调用切换；空列表给出提示', () => {
@@ -223,6 +230,7 @@ test('revert 全部确认：记录暂存区数量，并在提示里区分「已�
   const { context, calls } = createStub({ i18n, globals: { stagedFiles: [{ path: 's1' }, { path: 's2' }], setConfirm: (value) => calls.push({ method: '__confirm', payload: value }) } });
   context.props.git = {
     branch: 'main',
+    revertRevision: 'confirmed',
     counts: { staged: 2, unstaged: 2 },
     files: [
       { status: '?', path: 'new.txt', unstaged: true },
@@ -237,19 +245,33 @@ test('revert 全部确认：记录暂存区数量，并在提示里区分「已�
   assert.equal(opened.kind, 'revert-all');
   assert.equal(opened.files.length, 2, '只收集未暂存条目');
   assert.equal(opened.stagedCount, 2, '暂存区数量必须记录，供确认框说明「不会被撤销」');
+  assert.equal(opened.revertRevision, 'confirmed');
 
   // 成功且存在暂存区文件：结果提示同时给出「已撤销」与「暂存保留」信息；host 透传 skippedRevert 时追加警告
   const runWriteStub = 'const runWrite = (method, extra, onOk) => { __run.push({ method, extra }); if (onOk !== undefined) onOk(__body); };';
-  const runContext = createStub({ i18n, globals: { __run: [], __body: { skippedRevert: ['nested/', 'sub/', 'x/'] }, setConfirm: () => {} } });
+  const runContext = createStub({ i18n, globals: { __run: [], __body: { skippedRevert: ['nested/'] }, setConfirm: () => {} } });
   vm.runInContext(runWriteStub, runContext.context);
   const confirmRevert = loadHandler(runContext.context, 'confirmRevert', 'let confirm = null;');
   vm.runInContext(`confirm = ${JSON.stringify(opened)};`, runContext.context);
   confirmRevert();
   const runEntries = vm.runInContext('__run.map((entry) => [entry.method, entry.extra])', runContext.context);
-  assert.deepEqual(plain(runEntries), [['git/revert-all', {}]]);
+  assert.deepEqual(plain(runEntries), [['git/revert-all', { revertRevision: 'confirmed' }]]);
   const texts = runContext.toasts.map((toast) => toast.text);
-  assert.deepEqual(texts, ['done 2 staged-left 2', 'skipped 3: nested/、sub/、x/'], '暂存数量与跳过清单都要回显');
+  assert.deepEqual(texts, ['done 1 staged-left 2', 'skipped 1: nested/'], '成功数不含跳过条目');
   assert.deepEqual(runContext.toasts.map((toast) => toast.kind), ['success', 'warn']);
+});
+
+test('撤销快照过期时刷新 Git 视图并提示重新确认，不显示成功', async () => {
+  const states = [];
+  const { context, calls, toasts } = createStub({
+    globals: { writingRef: { current: false }, setWriting: (value) => states.push(value) },
+  });
+  context.__failure = { code: 'revert-snapshot-changed' };
+  const runWrite = loadHandler(context, 'runWrite');
+  await runWrite('git/revert-all', { revertRevision: 'old' }, () => assert.fail('过期的确认不能显示成功'));
+  assert.deepEqual(recorded(calls, '__onGit'), [{ refreshRequired: true }]);
+  assert.deepEqual(toasts, [{ text: 'gitRevertSnapshotChanged', kind: 'warn' }]);
+  assert.deepEqual(states, ['git/revert-all', null]);
 });
 
 test('revert 文案与提示：中英词条齐全，确认框渲染预登记/暂存说明，staged 组展示不受撤销影响', () => {
@@ -338,19 +360,39 @@ test('提交：多行提交信息原样传给宿主，客户端不得压成单�
   assert.equal(calls.some((call) => call.method === '__message' && call.payload === ''), true, '提交成功后清空输入');
 });
 
-test('generate 确认态展示官方模型说明并复用便笺式取消交互', () => {
+test('generate 确认态在提交信息框内展示模型说明并保留草稿', async () => {
   assert.match(clientSource, /gitAiConfirmHint: "将调用 DeepSeek 官方 DeepSeek Flash 系列模型（effort: low）/);
   assert.match(clientSource, /gitAiConfirm: "确认？"/);
   assert.match(clientSource, /DeepSeek's official DeepSeek Flash model \(effort: low\)/);
-  assert.match(clientSource, /aiConfirming \? react\.createElement\("span", \{ className: "hud-commit-ai-hint" \}, t\("gitAiConfirmHint"\)\) : null/);
+  assert.match(clientSource, /value: aiConfirming \? t\("gitAiConfirmHint"\) : commitMessage/);
   assert.match(clientSource, /className: aiConfirming \? "hud-btn-ai hud-btn-ai-confirm" : "hud-btn-ai"/);
   assert.match(clientSource, /\.hud-btn-ai-confirm\{border-color:var\(--dsw-alias-state-error-primary\);background:var\(--hud-surface-bg\);color:var\(--dsw-alias-state-error-primary\)\}/);
   assert.match(clientSource, /react\.createElement\(Icon, \{ name: "ai-generate-sparkle", color: "inherit" \}\)/);
   assert.match(clientSource, /const GIT_AI_CONFIRM_MS = 3000;/);
   assert.match(clientSource, /aiConfirmTimerRef\.current = globalThis\.setTimeout/);
   assert.match(clientSource, /if \(!aiConfirming\) return undefined;[\s\S]{0,700}addEventListener\?\.\("pointerdown"/);
-  assert.match(clientSource, /\.hud-commit-ai-hint\{[^}]*color:var\(--dsw-alias-state-error-primary\)/, '确认提示应为红色（与红色「确认？」按钮一致）');
-  assert.doesNotMatch(clientSource, /\.hud-commit-ai-hint\{[^}]*color:var\(--dsw-alias-label-secondary\)/, '确认提示不再使用灰色次要文字');
+  assert.match(clientSource, /\.hud-commit-input\[data-ai-confirming=true\]\{color:var\(--dsw-alias-state-error-primary\)/, '输入框中的确认提示为红色');
+
+  const current = 'fixture';
+  const git = { isRepo: true, branch: 'main', files: [{ path: 'a.txt', staged: true }] };
+  let expireConfirmation;
+  const client = hudClient({
+    current, state: { current, byId: { [current]: { cwd: '/repo' } } },
+    respond: () => ({ ok: true, ...git }), globals: { setTimeout: (callback) => { expireConfirmation = callback; return 1; } },
+  });
+  const element = moduleOf(client.panel(), 'GitModule');
+  const render = client.mount({ ...element, props: { ...element.props, git, fold: false } });
+  const findButton = (title) => nodes(render()).find((node) => node.type === 'button' && node.props.title === title);
+  const input = () => nodes(render()).find((node) => node.props.className === 'hud-commit-input');
+  await findButton('gitCommitTitle').props.onClick();
+  input().props.onChange({ target: { value: '已有提交草稿' } });
+  findButton('gitAiGenerate').props.onClick();
+  assert.equal(input().props.value, 'gitAiConfirmHint');
+  assert.equal(input().props.readOnly, true);
+  assert.equal(input().props.rows, 3);
+  expireConfirmation();
+  assert.equal(input().props.readOnly, false);
+  assert.equal(input().props.value, '已有提交草稿');
 });
 
 test('v0.20.0：变更文件行改为「文件名 + 灰色相对目录」，保留状态徽章与加减行数', () => {

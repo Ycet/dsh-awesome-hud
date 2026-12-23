@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import { clientSource as source, extractFunction } from './helpers/client-harness.mjs';
+import { clientSettingRules, clientSource as source, extractFunction } from './helpers/client-harness.mjs';
 
 /** 抽取悬停框内容推导纯函数：前后端无依赖，可直接验证折叠/展开与缺失数据的组合。 */
 function loadTipPresentation() {
@@ -64,7 +64,8 @@ test('上下文折叠始终保留进度条：移除旧设置行，折叠行无�
   assert.doesNotMatch(source, /settingsContextKeepBar/);
   assert.doesNotMatch(source, /foldedBarVisible|settings\.keepBarFolded/);
   assert.match(source, /react\.createElement\("div", \{\s*\n\s*className: props\.fold === true \? "hud-context-row hud-context-row-folded" : "hud-context-row",/);
-  assert.match(source, /function defaultContextSettings\(\) \{[\s\S]{0,320}return \{ barStyle: "default", showStats: true, showUsage: true, showBreakdown: false \};/);
-  assert.match(source, /function normalizeContextSettings\(value\) \{[\s\S]{0,520}showBreakdown: typeof value\.showBreakdown === "boolean" \? value\.showBreakdown : base\.showBreakdown,/);
-  assert.doesNotMatch(source, /keepBarFolded: typeof value\.keepBarFolded/);
+  const { defaultContextSettings, normalizeContextSettings } = clientSettingRules("defaultContextSettings", "normalizeContextSettings");
+  const defaults = { barStyle: "default", showStats: true, showUsage: true, showBreakdown: false };
+  assert.deepEqual({ ...defaultContextSettings() }, defaults);
+  assert.deepEqual({ ...normalizeContextSettings({ showBreakdown: true, keepBarFolded: false }) }, { ...defaults, showBreakdown: true });
 });

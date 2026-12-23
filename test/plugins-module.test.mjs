@@ -28,6 +28,7 @@ function makeWorld(options = {}) {
   let cursor = 0;
   const calls = { nav: [], rpc: [], state: [], toast: [] };
   const context = vm.createContext({
+    __officialReturnLog: [],
     Set,
     Number,
     Math,
@@ -87,6 +88,10 @@ function makeWorld(options = {}) {
       "async " + extractFunction("openOfficialPluginUpdate"),
       extractFunction("useOverlayDismiss"),
       extractFunction("HudListDialog"),
+      `let officialDialogRestore = ${JSON.stringify(options.restore ?? null)};`,
+      "function officialDialogRestoreOf(kind) { return officialDialogRestore !== null && officialDialogRestore.kind === kind ? officialDialogRestore : null; }",
+      "function clearOfficialDialogRestore(kind) { if (officialDialogRestore !== null && officialDialogRestore.kind === kind) officialDialogRestore = null; }",
+      "function rememberOfficialReturn(kind, tab) { __officialReturnLog.push([kind, tab]); officialDialogRestore = { kind, tab }; }",
       extractFunction("PluginsModule"),
       "this.PluginsModule = PluginsModule;",
     ].join("\n"),
@@ -105,6 +110,19 @@ const otherRow = { name: "other-plugin", title: "Other Plugin", version: "1.2.0"
 
 const openList = (world, props) => {
   nodes(world.render(props)).find((node) => node.type === "ModuleHead").props.onOpenDialog();
+  return world.render(props);
+};
+const textOf = (node) => {
+  if (typeof node === "string") return node;
+  if (node === null || typeof node !== "object") return "";
+  return (node.children ?? []).flat(Infinity).map(textOf).join("");
+};
+/** 打开弹窗后切换到指定标签页并重新渲染。 */
+const openTab = (world, props, label) => {
+  const opened = openList(world, props);
+  const tab = nodes(opened).find((node) => node.type === "button" && node.props?.role === "tab" && textOf(node) === label);
+  assert.ok(tab, `缺少标签 ${label}`);
+  tab.props.onClick();
   return world.render(props);
 };
 
@@ -245,7 +263,108 @@ test("插件模块：空列表也能打开弹窗", () => {
   assert.equal(byClass(opened, "hud-row-label")[0].children[0], zh.pluginsEmpty);
 });
 
+test("插件模块：弹窗标签页默认展示自定义插件，官方插件在另一标签页", async () => {
+  const world = makeWorld();
+  const officialPlugins = [
+    { name: "@deepseek-ai/dsh-timeline", title: "时间线", description: "用任务树跟踪长程任务。", version: "0.3.0", enabled: false, official: true, experimental: true, icon: "data:image/png;base64,TIME" },
+    { name: "@deepseek-ai/dsh-subagent-codex", title: "Codex 子智能体", description: "把任务委派给 Codex。", version: "0.3.0", enabled: true, official: true, experimental: false },
+  ];
+  const props = { ...baseProps(world, [selfRow, otherRow]), officialPlugins };
+
+  const customTree = openList(world, props);
+  const tabs = nodes(customTree).filter((node) => node.props?.role === "tab");
+  assert.deepEqual(tabs.map(textOf), [zh.pluginsTabCustom, zh.pluginsTabOfficial]);
+  assert.equal(tabs[0].props["data-on"], true, "默认选中自定义插件");
+  assert.equal(tabs[1].props["data-on"], false);
+  assert.deepEqual(byClass(customTree, "hud-plugin-row").map((row) => row.props.key), [selfRow.name, otherRow.name]);
+
+  const officialTree = openTab(world, props, zh.pluginsTabOfficial);
+  const officialTabs = nodes(officialTree).filter((node) => node.props?.role === "tab");
+  assert.equal(officialTabs[1].props["data-on"], true, "切换到官方插件标签");
+  const rows = byClass(officialTree, "hud-plugin-row");
+  assert.deepEqual(rows.map((row) => row.props.key), ["@deepseek-ai/dsh-timeline", "@deepseek-ai/dsh-subagent-codex"]);
+  assert.deepEqual(rows.map((row) => textOf(byClass(row, "hud-plugin-name")[0])), ["时间线", "Codex 子智能体"]);
+  assert.equal(byClass(officialTree, "hud-plugin-desc").length, 0, "官方插件行与自定义插件行样式一致，不额外显示说明行");
+  // 与自定义插件行结构一致：图标 + 主按钮（名称/版本与标签）+ 开关。
+  const customRowClasses = byClass(openList(world, { ...props, plugins: [selfRow] }), "hud-plugin-row")[0]
+    .children.filter(Boolean).map((child) => child.props.className ?? child.type);
+  for (const row of rows) {
+    assert.deepEqual(row.children.filter(Boolean).map((child) => child.props.className ?? child.type), customRowClasses);
+  }
+  assert.deepEqual(byClass(rows[0], "hud-plugin-version").map(textOf), ["v0.3.0", zh.pluginsExperimentalTag]);
+  assert.deepEqual(byClass(rows[1], "hud-plugin-version").map(textOf), ["v0.3.0"]);
+
+  // 官方插件开关同样走 plugins/toggle，成功后用快照替换整表。
+  const snapshot = { ...props, officialPlugins: [{ ...officialPlugins[0], enabled: true }, officialPlugins[1]], enabled: 1, total: 2 };
+  world.context.call = async (method, payload) => {
+    world.calls.rpc.push({ method, payload });
+    return snapshot;
+  };
+  const switchNode = nodes(rows[0]).find((node) => node.type === "HudSwitch");
+  assert.equal(switchNode.props.checked, false, "官方插件行显示真实启用状态");
+  switchNode.props.onChange(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(world.calls.rpc.at(-1).method, "plugins/toggle");
+  assert.equal(world.calls.rpc.at(-1).payload.name, "@deepseek-ai/dsh-timeline");
+  assert.equal(world.calls.rpc.at(-1).payload.enabled, true);
+  assert.deepEqual(world.calls.state.at(-1), snapshot);
+});
+
+test("插件模块：官方插件为空时显示官方空态，重新打开弹窗回到自定义标签", () => {
+  const world = makeWorld();
+  const props = { ...baseProps(world, [selfRow]), officialPlugins: [] };
+  const officialTree = openTab(world, props, zh.pluginsTabOfficial);
+  assert.equal(textOf(byClass(officialTree, "hud-row-label")[0]), zh.pluginsOfficialEmpty);
+
+  const dialog = nodes(officialTree).find((node) => node.props?.role === "dialog");
+  byClass(dialog, "hud-modal-close")[0].props.onClick();
+  const reopened = openList(world, props);
+  const tabs = nodes(reopened).filter((node) => node.props?.role === "tab");
+  assert.equal(tabs[0].props["data-on"], true, "重新打开弹窗默认回到自定义插件");
+  assert.deepEqual(byClass(reopened, "hud-plugin-row").map((row) => row.props.key), [selfRow.name]);
+});
+
+test("插件与 MCP 弹窗：正文高度固定，标签页内容在内部滚动", () => {
+  assert.match(source, /\.hud-plugin-popup-card>\.hud-modal-body\{[^}]*height:min\(60vh,560px\)/);
+  assert.match(source, /\.hud-plugin-popup-card>\.hud-modal-body\{[^}]*max-height:min\(60vh,560px\)/);
+  assert.match(source, /\.hud-plugin-popup-card>\.hud-modal-body\{[^}]*overflow:hidden/);
+  assert.match(source, /\.hud-plugin-popup-card \.hud-dialog-tab-body\{[^}]*flex:1 1 auto/);
+  assert.match(source, /\.hud-plugin-popup-card \.hud-dialog-tab-body\{[^}]*overflow-y:auto/);
+});
+
+test("插件模块：点击插件名跳转官方详情时保留弹窗并记录来源标签", () => {
+  const world = makeWorld();
+  const props = baseProps(world, [selfRow, otherRow]);
+  const customTree = openList(world, props);
+  byClass(customTree, "hud-plugin-main")[1].props.onClick();
+  assert.deepEqual(world.calls.nav, ["other-plugin"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(world.context.__officialReturnLog)), [["plugins", "custom"]]);
+  assert.ok(nodes(world.render(props)).some((node) => node.props?.role === "dialog"), "跳转时弹窗不关闭（返回后可直接保持打开）");
+
+  const official = { name: "@deepseek-ai/dsh-timeline", title: "时间线", version: "0.3.0", enabled: false, official: true, experimental: true };
+  const officialProps = { ...props, officialPlugins: [official] };
+  const officialTree = openTab(world, officialProps, zh.pluginsTabOfficial);
+  byClass(officialTree, "hud-plugin-main")[0].props.onClick();
+  assert.deepEqual(JSON.parse(JSON.stringify(world.context.__officialReturnLog.at(-1))), ["plugins", "official"]);
+});
+
+test("插件模块：从官方详情返回后按原标签页恢复弹窗", () => {
+  const world = makeWorld({ restore: { kind: "plugins", tab: "official" } });
+  const official = { name: "@deepseek-ai/dsh-timeline", title: "时间线", version: "0.3.0", enabled: false, official: true, experimental: true };
+  const props = { ...baseProps(world, [selfRow]), officialPlugins: [official] };
+  const tree = world.render(props);
+  assert.ok(nodes(tree).some((node) => node.props?.role === "dialog"), "恢复时弹窗直接处于打开状态");
+  const tabs = nodes(tree).filter((node) => node.props?.role === "tab");
+  assert.equal(tabs[1].props["data-on"], true, "恢复到跳转前所在的官方插件标签页");
+  assert.deepEqual(byClass(tree, "hud-plugin-row").map((row) => row.props.key), ["@deepseek-ai/dsh-timeline"]);
+});
+
 test("插件模块：通用显示设置及新建页入口保留", () => {
+  // 待更新 / 异常标签只靠标签着色提示，插件行不常驻灰色背景，仅悬停时显示。
+  assert.doesNotMatch(source, /\.hud-plugin-popup-card \.hud-plugin-row:has\(\.hud-plugin-version:is\(\[data-update=true\],\[data-abnormal=true\]\)\)\{/);
+  // 齿轮与更新按钮常驻只显示图标，不铺灰色背景；悬停时才出现灰色背景。
+  assert.match(source, /\.hud-plugin-popup-card :is\(\.hud-mcp-gear,\.hud-plugin-update\)\{[^}]*background:transparent[^}]*\}/);
+  assert.match(source, /\.hud-plugin-popup-card :is\(\.hud-mcp-gear,\.hud-plugin-update\):hover:not\(:disabled\)\{background:var\(--hud-ui-fill\)\}/);
   assert.match(source, /const NEW_SESSION_MODULE_KEYS = \[[^\]]*"plugins"\];/);
   assert.match(source, /const MODULE_KEYS = \[[^\]]*"plugins"\];/);
   assert.match(source, /plugins: \(\) => t\("pluginsModule"\)/);
@@ -339,7 +458,7 @@ test("插件更新使用官方页面、更新状态和弹窗，在关闭时移�
   button.props.onClick();
   await new Promise(setImmediate);
   assert.deepEqual(manager.nativeCalls, [[otherRow.name, "1.4.0-beta.1"]]);
-  assert.equal(nodes(world.render(props)).some((node) => node.props?.role === "dialog"), false);
+  assert.ok(nodes(world.render(props)).some((node) => node.props?.role === "dialog"), "打开更新弹窗时原插件弹窗保持打开");
   assert.deepEqual(world.calls.nav, []);
   assert.deepEqual(world.calls.rpc, []);
   const { options, component } = manager.overlay();
@@ -359,6 +478,22 @@ test("插件更新使用官方页面、更新状态和弹窗，在关闭时移�
   assert.deepEqual(refreshes, ["zh-CN"]);
   manager.face.closeUpdate();
   assert.equal(manager.overlay(), undefined);
+  assert.ok(nodes(world.render(props)).some((node) => node.props?.role === "dialog"), "更新完成并关闭更新弹窗后回到原插件弹窗");
+});
+
+test("插件更新弹窗取消后仍回到原插件弹窗页面", async () => {
+  const manager = nativePluginManager();
+  const world = makeWorld({ registry: manager.registry });
+  const props = baseProps(world, [selfRow, otherRow]);
+  const tree = openList(world, props);
+  byClass(tree, "hud-ic-btn hud-plugin-update")[0].props.onClick();
+  await new Promise(setImmediate);
+  assert.deepEqual(manager.nativeCalls, [[otherRow.name, "1.3.0"]]);
+  assert.ok(nodes(world.render(props)).some((node) => node.props?.role === "dialog"));
+  manager.face.closeUpdate();
+  const after = world.render(props);
+  assert.ok(nodes(after).some((node) => node.props?.role === "dialog"), "取消更新后原插件弹窗仍打开");
+  assert.ok(byClass(after, "hud-plugin-row").some((row) => row.props.key === otherRow.name));
 });
 
 test("同时有正式版和预发布版时优先正式版，旧端保留当前页面并提示官方路径", async () => {

@@ -47,7 +47,9 @@ function setup({ hudOpen = false, width = 1600, sidebar = false } = {}) {
 		document: {
 			body: {},
 			querySelector: (selector) => {
-				if (selector === "[data-phase]") return { getBoundingClientRect: () => ({ width: phaseWidth, right: phaseWidth }) };
+				if (selector === "[data-conversation-scroll]") return {
+					closest: () => ({ getBoundingClientRect: () => ({ width: phaseWidth, right: phaseWidth }) }),
+				};
 				return null;
 			},
 			querySelectorAll: () => [],

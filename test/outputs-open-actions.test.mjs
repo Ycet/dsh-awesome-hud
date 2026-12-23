@@ -103,7 +103,7 @@ function loadOutputsModule(dict, extra = {}) {
     + `${extractFunction("commitStorage")}\n${extractFunction("outputScopeRecord")}\n`
     + `${extractFunction("writeOutputScopeRecord")}\n`
     + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n`
-    + `${extractFunction("listMoreButton")}\n${extractFunction("outputExtensionOf")}\n`
+    + `${extractFunction("listMoreButton")}\n${extractFunction("splitRelativePath")}\n${extractFunction("outputExtensionOf")}\n`
     + `${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
     + `async ${extractFunction("addPathToChat")}\n${extractFunction("OutputsModule")}\n`
     + `this.OutputsModule = OutputsModule; this.OUTPUT_APP_WAIT_MS = OUTPUT_APP_WAIT_MS;`,

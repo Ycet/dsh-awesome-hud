@@ -3,6 +3,14 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../../lib/client.js', import.meta.url), 'utf8');
 
+/** 加载发布入口里的共享设置规则，保留函数依赖的闭包。 */
+export function clientSettingRules(...names) {
+  const start = source.indexOf('// 客户端与宿主共用的设置默认值');
+  const end = source.indexOf('const NS = "awesomeHud";', start);
+  if (start < 0 || end < 0) throw new Error('客户端产物缺少共享设置规则');
+  return vm.runInNewContext(`${source.slice(start, end)}\n({ ${names.join(', ')} });`);
+}
+
 // 执行完整客户端 bundle，保留真实的 slot 组件、请求、共享快照和存储逻辑。
 // React 适配器仅记录元素与 effect；测试手动重渲染，避免依赖桌面进程或网络。
 export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSessions = [], current, windows = false, fullscreen = false,

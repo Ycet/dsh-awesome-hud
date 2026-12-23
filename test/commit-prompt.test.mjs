@@ -133,7 +133,7 @@ test("宿主接线：generate 使用保存的提示词模板，git/prompt 读写
   // 写入时带上全部设置字段（与 settingsHandler 一致），避免清空其它设置。
   assert.match(HOST_SOURCE, /await settingsScope\.update\(\{[\s\S]{0,420}modules: current\.modules,[\s\S]{0,260}panel: current\.panel,[\s\S]{0,40}commitPrompt: next,[\s\S]{0,40}\}\);/);
   assert.match(HOST_SOURCE, /memoryCommitPrompt = next;/);
-  assert.match(HOST_SOURCE, /method === "git\/prompt"/, "路由白名单必须放行 git/prompt");
+  assert.match(HOST_SOURCE, /async "git\/prompt"\(/, "路由白名单必须放行 git/prompt");
 });
 
 /**

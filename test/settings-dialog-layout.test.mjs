@@ -33,7 +33,7 @@ import {
   normalizePluginsPageSize,
   normalizeMcpPageSize,
 } from '../lib/settings.js';
-import { extractFunction, extractConst, nodes, clientSource as clientSource } from './helpers/client-harness.mjs';
+import { clientSettingRules, extractFunction, extractConst, nodes, clientSource as clientSource } from './helpers/client-harness.mjs';
 
 const USAGE_SETTING_KEYS = ['deepseek', 'opencode', 'codex'];
 const MODULE_LABELS = Object.fromEntries(MODULE_KEYS.map(key => [key, () => `label:${key}`]));
@@ -47,6 +47,7 @@ function createRuntime(primitives, options = {}) {
   const refs = [];
   let cursor = 0;
   const context = vm.createContext({
+    ...clientSettingRules('normalizePinned'),
     // primitives 缺失时 officialControl 返回 null → 走本地回退控件
     primitives,
     Icon: 'Icon',
@@ -156,6 +157,8 @@ function createRuntime(primitives, options = {}) {
      ${extractFunction('viewportSize')}
      ${extractFunction('clampMenuPosition')}
      ${extractFunction('menuAnchorFrom')}
+     ${extractFunction('useMenuFocus')}
+     ${extractFunction('focusMenuItem')}
      ${extractFunction('HudMenu')}
      ${extractFunction('hudSelectMenuWidth')}
      ${extractFunction('measureSelectLabelWidth')}
@@ -181,7 +184,6 @@ function createRuntime(primitives, options = {}) {
      ${extractFunction('pinButtonState')}
      ${extractFunction('moveKeyToFront')}
      ${extractFunction('restoreKeyAt')}
-     ${extractFunction('normalizePinned')}
      ${extractFunction('SettingsDialog')}`,
     context,
   );

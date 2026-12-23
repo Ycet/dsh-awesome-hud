@@ -176,11 +176,13 @@ test("任务模块：已完成任务移到最下方并默认折叠，展开后�
 });
 
 test("待办模块接线：已完成待办后置折叠，拖动只在未完成区段内重排", () => {
-  // 分区 + 渲染顺序
+  // 分区 + 渲染顺序（v0.26.1）：未完成行始终渲染；已完成行只在分组展开时渲染；分组栏固定在已完成行之前。
   assert.match(source, /const doneView = splitCompleted\(todos, \(item\) => item\.done\);/);
-  assert.match(source, /const renderTodos = doneExpanded \? activeTodos\.concat\(doneTodos\) : activeTodos;/);
-  assert.match(source, /renderTodos\.map\(\(item\) => \{/, "列表按 renderTodos 渲染");
-  assert.match(source, /expandText: t\("todoExpandDone"\)/);
+  assert.match(source, /activeTodos\.map\(renderTodoRow\),\s*\n\s+doneBar,\s*\n\s+doneExpanded \? doneTodos\.map\(renderTodoRow\) : null/, "列表按未完成 / 分组栏 / 已完成顺序渲染");
+  assert.match(source, /const doneBar = doneTodos\.length === 0 \? null : react\.createElement\("div", \{ className: "hud-todo-done-bar" \},/);
+  assert.match(source, /"aria-expanded": doneExpanded,/);
+  assert.match(source, /title: t\(doneExpanded \? "listCollapse" : "todoExpandDone"\),/);
+  assert.match(source, /onClick: \(\) => setDoneExpanded\(!doneExpanded\),/);
   // 已完成行不提供拖动手柄
   assert.match(source, /item\.done \? null : react\.createElement\("button", \{\n\s+type: "button",\n\s+className: "hud-todo-grip",/);
   // 拖动只统计未完成行，落盘时把已完成整组接回末尾

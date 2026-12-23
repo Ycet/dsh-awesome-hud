@@ -44,6 +44,7 @@ function makeWorld(options = {}) {
     };
   }
   const context = vm.createContext({
+    __officialReturnLog: [],
     Set, Number, Math, JSON, Array, Object, String, Promise,
     react: {
       Fragment: "fragment",
@@ -92,6 +93,10 @@ function makeWorld(options = {}) {
       extractFunction("openMcpConnectorPage"),
       extractFunction("useOverlayDismiss"),
       extractFunction("HudListDialog"),
+      `let officialDialogRestore = ${JSON.stringify(options.restore ?? null)};`,
+      "function officialDialogRestoreOf(kind) { return officialDialogRestore !== null && officialDialogRestore.kind === kind ? officialDialogRestore : null; }",
+      "function clearOfficialDialogRestore(kind) { if (officialDialogRestore !== null && officialDialogRestore.kind === kind) officialDialogRestore = null; }",
+      "function rememberOfficialReturn(kind, tab) { __officialReturnLog.push([kind, tab]); officialDialogRestore = { kind, tab }; }",
       extractFunction("McpModule"),
       "this.McpModule = McpModule;",
     ].join("\n"),
@@ -110,7 +115,15 @@ function makeWorld(options = {}) {
     nodes(render(props)).find((node) => node.type === "ModuleHead").props.onOpenDialog();
     return render(props);
   };
-  return { calls, render, openList, context };
+  /** 打开弹窗后切换到指定标签页并重新渲染。 */
+  const openTab = (props, label) => {
+    const opened = openList(props);
+    const tab = nodes(opened).find((node) => node.type === "button" && node.props?.role === "tab" && textOf(node) === label);
+    assert.ok(tab, `缺少标签 ${label}`);
+    tab.props.onClick();
+    return render(props);
+  };
+  return { calls, render, openList, openTab, context };
 }
 
 const nodes = (tree) => {
@@ -142,39 +155,62 @@ const ROWS = [
   { kind: "server", name: "tencent_docs", id: "mcp-tencent-docs", enabled: false, failed: true, reason: "启动失败：ENOENT" },
 ];
 
+test("MCP 标签页：默认显示自定义 MCP，官方连接器在另一标签页", () => {
+  const world = makeWorld();
+  const props = { servers: ROWS, enabled: 2, total: 4 };
+  const customTree = world.openList(props);
+  const tabs = nodes(customTree).filter((node) => node.props?.role === "tab");
+  assert.deepEqual(tabs.map(textOf), [zh.mcpTabCustom, zh.mcpTabOfficial]);
+  assert.equal(tabs[0].props["data-on"], true, "默认选中自定义 MCP");
+  assert.equal(tabs[1].props["data-on"], false);
+  assert.deepEqual(byClass(customTree, "hud-mcp-row").map((row) => row.props["data-kind"]), ["server", "server"]);
+
+  const officialTree = world.openTab(props, zh.mcpTabOfficial);
+  const officialTabs = nodes(officialTree).filter((node) => node.props?.role === "tab");
+  assert.equal(officialTabs[1].props["data-on"], true, "点击后官方连接器标签选中");
+  assert.deepEqual(byClass(officialTree, "hud-mcp-row").map((row) => row.props["data-kind"]), ["connector", "connector"]);
+});
+
 test("MCP 行渲染：图标（连接器品牌图 / 占位插画）+ 名称 + 失败标签 + 齿轮 + 开关，齿轮在开关左侧", () => {
   const world = makeWorld();
-  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
-  const rows = byClass(tree, "hud-mcp-row");
-  assert.equal(rows.length, 4);
-  assert.deepEqual(rows.map((row) => row.props["data-kind"]), ["connector", "connector", "server", "server"]);
-  assert.deepEqual(rows.map((row) => row.props["data-off"]), [false, true, false, true]);
-  assert.deepEqual(rows.map((row) => row.props.key), ["connector:@deepseek-ai/dsh-notion", "connector:@deepseek-ai/dsh-linear", "server:gpt_imagegen", "server:tencent_docs"]);
+  const props = { servers: ROWS, enabled: 2, total: 4 };
+  const customTree = world.openList(props);
+  const customRows = byClass(customTree, "hud-mcp-row");
+  assert.equal(customRows.length, 2);
+  assert.deepEqual(customRows.map((row) => row.props["data-off"]), [false, true]);
+  assert.deepEqual(customRows.map((row) => row.props.key), ["server:gpt_imagegen", "server:tencent_docs"]);
+
+  const officialTree = world.openTab(props, zh.mcpTabOfficial);
+  const officialRows = byClass(officialTree, "hud-mcp-row");
+  assert.equal(officialRows.length, 2);
+  assert.deepEqual(officialRows.map((row) => row.props["data-off"]), [false, true]);
+  assert.deepEqual(officialRows.map((row) => row.props.key), ["connector:@deepseek-ai/dsh-notion", "connector:@deepseek-ai/dsh-linear"]);
 
   // 连接器有 meta.icon → <img> 品牌图标；缺失 → 通用蓝分子占位插画。
-  const notionIcon = rows[0].children.find((child) => child.props?.className === "hud-mcp-icon");
+  const notionIcon = officialRows[0].children.find((child) => child.props?.className === "hud-mcp-icon");
   assert.equal(notionIcon.type, "img");
   assert.equal(notionIcon.props.src, "data:image/png;base64,notion");
   assert.equal(notionIcon.props.width, 28);
-  const linearIcon = rows[1].children.find((child) => child.props?.className === "hud-mcp-icon");
+  const linearIcon = officialRows[1].children.find((child) => child.props?.className === "hud-mcp-icon");
   assert.equal(linearIcon.type, "span");
   assert.equal(linearIcon.props["data-empty"], "true");
   assert.equal(nodes(linearIcon).some((node) => node.type === "PluginDefaultArtwork"), true, "无图标时用通用插画占位");
-  const serverIcon = rows[2].children.find((child) => child.props?.className === "hud-mcp-icon");
+  const serverIcon = customRows[0].children.find((child) => child.props?.className === "hud-mcp-icon");
   assert.equal(serverIcon.props["data-empty"], "true", "自定义 MCP 一律用占位插画");
 
   // 名称：连接器用本地化 title，自定义 MCP 用 serverName。
-  assert.deepEqual(rows.map((row) => textOf(byClass(row, "hud-mcp-name-text")[0])), ["Notion", "Linear", "gpt_imagegen", "tencent_docs"]);
+  assert.deepEqual(customRows.map((row) => textOf(byClass(row, "hud-mcp-name-text")[0])), ["gpt_imagegen", "tencent_docs"]);
+  assert.deepEqual(officialRows.map((row) => textOf(byClass(row, "hud-mcp-name-text")[0])), ["Notion", "Linear"]);
 
   // 失败标签：只出现在失败行，title 为宿主诊断原文。
-  assert.equal(byClass(tree, "hud-mcp-failed").length, 1);
-  const failedTag = byClass(rows[3], "hud-mcp-failed")[0];
+  assert.equal(byClass(customTree, "hud-mcp-failed").length, 1);
+  const failedTag = byClass(customRows[1], "hud-mcp-failed")[0];
   assert.equal(textOf(failedTag), zh.mcpFailedTag);
   assert.equal(failedTag.props.title, "启动失败：ENOENT");
-  assert.equal(byClass(rows[0], "hud-mcp-failed").length, 0);
+  assert.equal(byClass(officialTree, "hud-mcp-failed").length, 0);
 
   // 齿轮按钮：常显、位于开关左侧、带无障碍文案。
-  for (const row of rows) {
+  for (const row of [...customRows, ...officialRows]) {
     const children = row.children;
     const gearIndex = children.findIndex((child) => child.type === "button" && String(child.props?.className ?? "").includes("hud-mcp-gear"));
     const switchIndex = children.findIndex((child) => child.type === "HudSwitch");
@@ -185,11 +221,11 @@ test("MCP 行渲染：图标（连接器品牌图 / 占位插画）+ 名称 + �
     assert.equal(String(gear.props.className).includes("hud-ic-btn"), true, "沿用 24x24 幽灵图标按钮样式");
     assert.equal(nodes(gear).some((node) => node.type === "Icon" && node.props.name === "settings-outline"), true, "复用现有齿轮图标资产");
   }
-  assert.equal(gearOf(rows[0]).props.title, "设置 Notion");
-  assert.equal(gearOf(rows[2]).props["aria-label"], "设置 gpt_imagegen");
+  assert.equal(gearOf(officialRows[0]).props.title, "设置 Notion");
+  assert.equal(gearOf(customRows[0]).props["aria-label"], "设置 gpt_imagegen");
 });
 
-test("MCP 点击标题打开合并列表弹窗，旧分页设置不限制条数", () => {
+test("MCP 点击标题打开列表弹窗，两个标签页分别展示且不受旧分页设置限制", () => {
   const world = makeWorld();
   const list = [
     ROWS[0], ROWS[1],
@@ -201,70 +237,92 @@ test("MCP 点击标题打开合并列表弹窗，旧分页设置不限制条数"
   const opened = world.openList(props);
   const dialog = nodes(opened).find((node) => node.props?.role === "dialog");
   assert.equal(dialog.props["aria-label"], zh.mcpPopupTitle);
-  const rows = byClass(dialog, "hud-mcp-row");
-  assert.equal(rows.length, 7);
-  assert.equal(rows.filter((row) => row.props["data-kind"] === "connector").length, 2);
-  assert.ok(rows.every((row) => gearOf(row)));
+  const customRows = byClass(dialog, "hud-mcp-row");
+  assert.equal(customRows.length, 5, "默认自定义标签页显示全部自定义 MCP，不按旧分页截断");
+  assert.ok(customRows.every((row) => row.props["data-kind"] === "server" && gearOf(row)));
   assert.equal(byClass(opened, "hud-module-body").length, 0);
+
+  const officialOpened = world.openTab(props, zh.mcpTabOfficial);
+  const officialRows = byClass(officialOpened, "hud-mcp-row");
+  assert.equal(officialRows.length, 2, "官方标签页只显示官方连接器");
+  assert.ok(officialRows.every((row) => row.props["data-kind"] === "connector" && gearOf(row)));
 
   dialog.props.onKeyDown({ key: "Escape", stopPropagation() {} });
   assert.equal(nodes(world.render(props)).some((node) => node.props?.role === "dialog"), false);
 });
 
-test("MCP 空列表也能打开弹窗", () => {
+test("MCP 空列表也能打开弹窗，官方标签页显示独立空态", () => {
   const world = makeWorld();
   assert.equal(textOf(byClass(world.openList({}), "hud-row-label")[0]), zh.mcpNone);
+  const official = world.openTab({}, zh.mcpTabOfficial);
+  assert.equal(textOf(byClass(official, "hud-row-label")[0]), zh.mcpOfficialEmpty);
 });
 
 test("启停分派：连接器带 kind 与包名，自定义 MCP 传 server；需重启时 toast 提示", async () => {
   const world = makeWorld({ toggleResult: { ok: true, servers: ROWS, enabled: 2, total: 4, needRestart: true } });
-  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
-  const rows = byClass(tree, "hud-mcp-row");
+  const props = { servers: ROWS, enabled: 2, total: 4 };
+  const officialTree = world.openTab(props, zh.mcpTabOfficial);
+  const connectorRows = byClass(officialTree, "hud-mcp-row");
 
-  await nodes(rows[0]).find((node) => node.type === "HudSwitch").props.onChange(false);
+  await nodes(connectorRows[0]).find((node) => node.type === "HudSwitch").props.onChange(false);
   assert.deepEqual(plain(world.calls.rpc.at(-1)), { method: "mcp/toggle", payload: { kind: "connector", name: "@deepseek-ai/dsh-notion", enabled: false, language: "zh-CN" } });
   assert.equal(world.calls.toast.at(-1).message, zh.mcpToggleRestart);
   assert.equal(world.calls.toast.at(-1).tone, "success");
 
-  await nodes(rows[2]).find((node) => node.type === "HudSwitch").props.onChange(false);
+  const customTree = world.openList(props);
+  const customRows = byClass(customTree, "hud-mcp-row");
+  await nodes(customRows[0]).find((node) => node.type === "HudSwitch").props.onChange(false);
   assert.deepEqual(plain(world.calls.rpc.at(-1)), { method: "mcp/toggle", payload: { server: "gpt_imagegen", enabled: false, language: "zh-CN" } });
   assert.equal(world.calls.toast.at(-1).message, zh.mcpToggleRestart, "自定义 MCP 仍展示宿主返回的消息");
 });
 
 test("启停分派：连接器成功且无需重启保持静默；自定义 MCP 展示宿主 message", async () => {
+  const props = { servers: ROWS, enabled: 2, total: 4 };
   const silent = makeWorld({ toggleResult: { ok: true, servers: ROWS, enabled: 2, total: 4, needRestart: false } });
-  let tree = silent.openList({ servers: ROWS, enabled: 2, total: 4 });
+  let tree = silent.openTab(props, zh.mcpTabOfficial);
   await nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "HudSwitch").props.onChange(true);
   assert.equal(silent.calls.toast.length, 0);
 
   const withMessage = makeWorld({ toggleResult: { ok: true, servers: ROWS, enabled: 2, total: 4, message: "已全局启用" } });
-  tree = withMessage.openList({ servers: ROWS, enabled: 2, total: 4 });
-  await nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "HudSwitch").props.onChange(false);
+  tree = withMessage.openList(props);
+  await nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "HudSwitch").props.onChange(false);
   assert.equal(withMessage.calls.toast.at(-1).message, "已全局启用");
 });
 
 test("齿轮 L1：官方连接器调用官方 openBundle 打开插件详情；自定义 MCP 仍定位 server:<行id>", () => {
   const world = makeWorld();
-  let tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
+  const props = { servers: ROWS, enabled: 2, total: 4 };
+  let tree = world.openTab(props, zh.mcpTabOfficial);
   const connectorGear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   connectorGear.props.onClick();
   assert.deepEqual(plain(world.calls.bundles), ["@deepseek-ai/dsh-notion"]);
   assert.equal(world.calls.toast.length, 0, "openBundle 成功时不提示");
   assert.deepEqual(world.calls.views, [], "官方连接器不再走连接器配置子页");
   assert.deepEqual(world.calls.tabs, [], "官方 openBundle 自带已安装标签切换");
+  assert.deepEqual(plain(world.context.__officialReturnLog), [["mcp", "official"]], "记录来源标签以便返回后恢复弹窗");
 
-  tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
-  let gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
+  tree = world.openList(props);
+  let gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.deepEqual(world.calls.layout, ["plugins"]);
   assert.deepEqual(world.calls.tabs, ["connectors"]);
   assert.deepEqual(plain(world.calls.views), [{ kind: "tabPage", tab: "connectors", page: "server:mcp-gpt-image" }]);
+  assert.deepEqual(plain(world.context.__officialReturnLog.at(-1)), ["mcp", "custom"]);
+});
+
+test("MCP 模块：从官方详情返回后按原标签页恢复弹窗", () => {
+  const world = makeWorld({ restore: { kind: "mcp", tab: "official" } });
+  const tree = world.render({ servers: ROWS, enabled: 2, total: 4 });
+  assert.ok(nodes(tree).some((node) => node.props?.role === "dialog"), "恢复时弹窗直接处于打开状态");
+  const tabs = nodes(tree).filter((node) => node.props?.role === "tab");
+  assert.equal(tabs[1].props["data-on"], true, "恢复到跳转前所在的官方连接器标签页");
+  assert.deepEqual(byClass(tree, "hud-mcp-row").map((row) => row.props.key), ["connector:@deepseek-ai/dsh-notion", "connector:@deepseek-ai/dsh-linear"]);
 });
 
 test("齿轮降级：openBundle 缺失或抛错时，官方连接器走已安装标签的 package 详情页", () => {
   for (const options of [{ noOpenBundle: true }, { openBundleThrows: true }]) {
     const world = makeWorld(options);
-    const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
+    const tree = world.openTab({ servers: ROWS, enabled: 2, total: 4 }, zh.mcpTabOfficial);
     const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
     gear.props.onClick();
     assert.deepEqual(world.calls.layout, ["plugins"]);
@@ -276,7 +334,7 @@ test("齿轮降级：openBundle 缺失或抛错时，官方连接器走已安装
 
 test("齿轮降级：官方连接器缺少 package 导航能力时打开插件列表并提示，不进入连接器配置页", () => {
   const world = makeWorld({ noOpenBundle: true, store: null });
-  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
+  const tree = world.openTab({ servers: ROWS, enabled: 2, total: 4 }, zh.mcpTabOfficial);
   const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.equal(world.calls.openList, 1);
@@ -289,7 +347,7 @@ test("齿轮降级：官方连接器缺少 package 导航能力时打开插件�
 test("齿轮 L2：store 只有切标签能力时只切到连接器标签页并归位列表", () => {
   const world = makeWorld({ store: { create: () => ({ actions: { setTab: (tab) => world.calls.tabs.push(tab) } }) } });
   const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
-  const gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
+  const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.deepEqual(world.calls.tabs, ["connectors"]);
   assert.deepEqual(world.calls.views, [], "没有 setView 时不再尝试切子页");
@@ -306,7 +364,7 @@ test("齿轮 L2 兜底：store 完全不可用时按标签栏文本点击「连�
   };
   const world = makeWorld({ store: null, document });
   const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
-  const gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
+  const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.deepEqual(clicked, ["connectors"]);
   assert.equal(world.calls.toast.length, 0);
@@ -315,7 +373,7 @@ test("齿轮 L2 兜底：store 完全不可用时按标签栏文本点击「连�
 test("齿轮 L3：所有导航能力都不可用时打开插件页并 toast 提示手动路径", () => {
   const world = makeWorld({ store: null, layout: null });
   const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
-  const gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
+  const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   gear.props.onClick();
   assert.equal(world.calls.openList, 1, "仍尝试打开插件页列表");
   assert.equal(world.calls.toast.at(-1).message, zh.mcpOpenSettingsManual);
@@ -325,19 +383,21 @@ test("齿轮 L3：所有导航能力都不可用时打开插件页并 toast 提�
 test("齿轮：selectPanel 抛错不影响后续 store 跳转；任何导航失败都不抛出", () => {
   const world = makeWorld({ layoutThrows: true });
   const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
-  const gear = nodes(byClass(tree, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
+  const gear = nodes(byClass(tree, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   assert.doesNotThrow(() => gear.props.onClick());
   assert.deepEqual(plain(world.calls.views.at(-1)), { kind: "tabPage", tab: "connectors", page: "server:mcp-gpt-image" });
 
   // setTab / setView 都抛错 → 落到 DOM / 提示，并且不抛出。
   const throwing = makeWorld({ store: { create: () => ({ actions: { setTab: () => { throw new Error("boom"); }, setView: () => { throw new Error("boom"); } } }) } });
   const tree2 = throwing.openList({ servers: ROWS, enabled: 2, total: 4 });
-  const gear2 = nodes(byClass(tree2, "hud-mcp-row")[2]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
+  const gear2 = nodes(byClass(tree2, "hud-mcp-row")[0]).find((node) => node.type === "button" && String(node.props?.className ?? "").includes("hud-mcp-gear"));
   assert.doesNotThrow(() => gear2.props.onClick());
   assert.equal(throwing.calls.toast.at(-1).message, zh.mcpOpenSettingsManual);
 });
 
-test("样式：MCP 行图标、失败标签与齿轮规则都在 style 注入里", () => {
+test("样式：MCP 行图标、失败标签、齿轮规则与名称字号和插件模块一致，都在 style 注入里", () => {
+  assert.match(clientSource, /\.hud-mcp-name\{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var\(--dsw-alias-label-primary\);font-size:13px;line-height:19px\}/);
+  assert.match(clientSource, /\.hud-plugin-popup-card :is\(\.hud-plugin-name,\.hud-mcp-name-text\)\{font-weight:550\}/);
   assert.match(clientSource, /\.hud-mcp-icon\{flex:none;width:28px;height:28px;border-radius:8px/);
   assert.match(clientSource, /\.hud-mcp-icon\[data-empty=true\]\{display:inline-flex/);
   assert.match(clientSource, /\.hud-mcp-failed\{[^}]*--dsw-alias-state-error-primary/);

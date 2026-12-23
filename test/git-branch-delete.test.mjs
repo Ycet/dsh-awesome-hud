@@ -81,5 +81,5 @@ test('宿主：只做安全删除，不使用 -D 强删', async () => {
   const body = host.slice(start, start + 1300);
   assert.match(body, /\["branch", "-d", branch\]/);
   assert.doesNotMatch(body, /"-D"/);
-  assert.match(host, /method === "git\/delete-branch"/);
+  assert.match(host, /async "git\/delete-branch"\(/);
 });

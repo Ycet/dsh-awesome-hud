@@ -47,7 +47,7 @@ test("STATUS_KEYS 含失败键；会话状态优先级测试见 status-settings.
 });
 
 test("宿主路由白名单放行 session/failure，并注册对应的 RPC 方法", () => {
-	assert.match(hostSource, /method === "session\/failure"/);
+	assert.match(hostSource, /async "session\/failure"\(/);
 	assert.match(hostSource, /async "session\/failure"\(payload\)/);
 	assert.match(hostSource, /sessionTurnOutcomeOf\(ownEvents\)/);
 });

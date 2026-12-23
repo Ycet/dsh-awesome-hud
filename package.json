@@ -1,14 +1,15 @@
 {
   "name": "dsh-awesome-hud",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "icon": "icon.png",
   "description": "DSH Web/桌面端插件：聊天页右上角「HUD面板」悬浮面板，展示会话与状态、上下文占用、一键压缩与交接、git 分支与变更、产物、子代理任务、任务、计划清单、MCP 开关、用量、便笺与待办；模块可置顶，面板开合与折叠状态按会话记忆，新建会话页提供悬浮入口。",
   "type": "module",
   "main": "lib/index.js",
   "scripts": {
-    "test": "node --test test/*.test.mjs",
-    "pretest": "node scripts/changelog-date.mjs",
-    "changelog:date": "node scripts/changelog-date.mjs"
+    "test": "node scripts/build-client.mjs --check && node --test test/*.test.mjs",
+    "changelog:date": "node scripts/changelog-date.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "prepack": "node scripts/build-client.mjs --check"
   },
   "exports": {
     ".": {

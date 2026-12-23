@@ -82,7 +82,7 @@ test('启停委托插件管理器：传 include 前缀 entryId，返回热重载
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('启停前清理旧托管块标记：只删两行注释，块内其它插件条目原样保留', async () => {
+test('启停由插件管理器独占写入，HUD 保留旧配置文件的每个字节', async () => {
   const patch = [
     '# 用户原有配置',
     '- id: ui-chat',
@@ -107,21 +107,12 @@ test('启停前清理旧托管块标记：只删两行注释，块内其它插�
     const manager = makeManager(entries, { beforeWrite: async () => { fileAtWrite = await readFile(join(profile, 'cordis.patch.yml'), 'utf8'); } });
     await toggleMcpServer(makeCtx({ profile, entries, manager }), { server: 'server_a', enabled: false });
     const finalText = await readFile(join(profile, 'cordis.patch.yml'), 'utf8');
-    for (const text of [fileAtWrite, finalText]) {
-      assert.ok(!text.includes(MCP_PATCH_BEGIN));
-      assert.ok(!text.includes(MCP_PATCH_END));
-      // 关键回归：被夹进块内的其它插件配置不得丢失。
-      assert.ok(text.includes('- id: dsh-connect-workbuddy\n  name: dsh-connect-workbuddy'));
-      assert.ok(text.includes('    regions: {}'));
-      assert.ok(text.includes('# 用户原有配置'));
-      assert.ok(text.includes('    transcriptView: standard'));
-    }
-    // 除两行注释外逐字一致（插件管理器负责写入状态行，HUD 不再重建文件）。
-    assert.equal(finalText, patch.split('\n').filter((line) => line !== MCP_PATCH_BEGIN && line !== MCP_PATCH_END).join('\n'));
+    assert.equal(fileAtWrite, patch);
+    assert.equal(finalText, patch);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test('旧标记清理失败不阻断启停（patch 文件缺失）', async () => {
+test('旧 patch 文件缺失时仍由插件管理器处理启停', async () => {
   const { root, profile } = await makeProfile(undefined);
   try {
     const entries = makeEntries();

@@ -121,8 +121,8 @@ test('客户端接线：内容指纹去重、memo 与忙碌态守卫均已接入
   const count = (pattern) => (source.match(pattern) ?? []).length;
 
   assert.match(source, /function gitSnapshotKeyOf\(snapshot\)/);
-  assert.equal(count(/snapshotKey !== gitSnapshotKeyRef\.current/g), 2, '两处轮询都要去重');
-  assert.equal(count(/gitSnapshotKeyRef\.current = snapshotKey;/g), 2, '两处轮询成功后都记录指纹');
+  assert.equal(count(/snapshotKey !== gitSnapshotKeyRef\.current/g), 1, '新建页和聊天页共用一套去重逻辑');
+  assert.equal(count(/gitSnapshotKeyRef\.current = snapshotKey;/g), 1, '共用的轮询记录成功快照指纹');
   assert.match(source, /const MemoGitModule = react\.memo\(GitModule\);/);
   assert.match(source, /react\.createElement\(MemoGitModule, \{/);
   assert.equal(count(/onGit: gitOnSnapshot,/g), 1, 'git 渲染项使用稳定回调');

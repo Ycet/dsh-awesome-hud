@@ -248,8 +248,8 @@ test('官方「第 N 轮改动」review 坐标：逐轮回退、按路径边界�
   assert.equal(older.turn, 1, '回退到第 1 轮');
   assert.equal(older.index, 0);
 
-  // HUD 路径相对仓库根、摘要路径相对会话 cwd：cwd 在仓库子目录时按路径边界后缀匹配。
-  const nested = resolveChangesReview(events, seq => (seq === 20 ? { turn: 2, files: [{ path: 'docs/a.md' }] } : undefined), 's', 'pkg/docs/a.md');
+  // HUD 路径相对仓库根、摘要路径相对会话 cwd：cwd 在仓库子目录时用已验证的前缀换算为工作区相对路径。
+  const nested = resolveChangesReview(events, seq => (seq === 20 ? { turn: 2, files: [{ path: 'docs/a.md' }] } : undefined), 's', 'pkg/docs/a.md', 'pkg/');
   assert.equal(nested.index, 0);
   assert.equal(nested.turn, 2);
 

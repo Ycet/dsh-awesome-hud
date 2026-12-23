@@ -479,6 +479,26 @@ test("HudPanel：时间线投影优先于旧 todos，活动树任务传入任务
   assert.equal(tasks.props.todos.some((row) => row.content === "旧待办"), false, "时间线优先时不混入旧 todo");
 });
 
+test("HudPanel：时间线任务模块插入或移除时，其余滚动区模块保留身份", () => {
+  const { client, face } = mountPanel({ timelineView: { trees: [], activeTreeId: null } });
+  const moduleKeys = (panel) => {
+    const body = walk(panel).find((node) => node.props?.className === "hud-panel-body");
+    return new Map(body.children[0].map((node) => [node.type, node.props.key]));
+  };
+  const withoutTasks = moduleKeys(client.panel());
+  face.set({
+    trees: [tree("t", "计划", [{ id: "a", parent: null, title: "任务", status: "active" }])],
+    activeTreeId: "t",
+  });
+  const withTasks = moduleKeys(client.panel());
+  assert.equal(withTasks.size, withoutTasks.size + 1);
+  assert.equal(new Set(withTasks.values()).size, withTasks.size, "每个模块都应具有唯一键");
+  for (const [module, key] of withoutTasks) {
+    assert.equal(typeof key, "string", module.name);
+    assert.equal(withTasks.get(module), key, module.name);
+  }
+});
+
 test("HudPanel：无 timeline 数据、只有 retired、结构非法或读面缺失时回退 todos", () => {
   const cases = [
     null,

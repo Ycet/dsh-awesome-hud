@@ -111,7 +111,7 @@ function loadNoteUi(options = {}) {
     readComposerForNote: async () => options.composerContent ?? { text: '', files: [], skippedFiles: 0 },
     resolveComposerTarget: () => options.targetSessionId ?? 's1',
     replaceComposerWithNote: () => {},
-    migrateWorkspaceScope: () => ({ migrated: false }),
+    migrateWorkspaceStorage: () => ({ migrated: false }),
     loadJsonStorage: (key) => (storage.has(key) ? JSON.parse(storage.get(key)) : null),
   });
   context.react = {
@@ -171,7 +171,6 @@ function loadNoteUi(options = {}) {
     ${extractFunction('noteImageRequest')}
     async ${extractFunction('readNoteImageValue')}
     async ${extractFunction('writeNoteImageMap')}
-    async ${extractFunction('deleteNoteImages')}
     ${extractFunction('hydrateNoteImages')}
     ${extractFunction('dehydrateNoteImages')}
     ${extractFunction('releaseNoteImage')}
@@ -204,6 +203,9 @@ function loadNoteUi(options = {}) {
     ${extractFunction('reconcileNoteImageRefs')}
     ${extractFunction('renumberNoteImageRefs')}
     ${extractFunction('noteMirrorSegments')}
+    ${extractFunction('noteFindMatches')}
+    ${extractFunction('replaceNoteMatches')}
+    ${extractFunction('markNoteFindMatch')}
     const composerNoteRequests = [];
     const composerNoteRequestListeners = new Set();
     ${extractFunction('NoteModule')}

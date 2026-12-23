@@ -58,6 +58,7 @@ test('新建页便笺、待办、Git 与发送目标使用同一最近工作区�
   client.runPolls(); await settled();
   const git = client.calls.find(call => call.url.endsWith('/git'));
   assert.equal(git.payload.sessionId, 'new');
+  assert.equal(git.payload.cwd, recent);
 });
 
 test('新建页无工作区、无任何会话也须加载全局 MCP，并显示空状态', async () => {

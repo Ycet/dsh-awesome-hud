@@ -31,7 +31,7 @@ import {
   normalizePluginsPageSize,
   normalizeMcpPageSize,
 } from '../lib/settings.js';
-import { extractFunction, extractConst, clientSource as source } from './helpers/client-harness.mjs';
+import { clientSettingRules, extractFunction, extractConst, clientSource as source } from './helpers/client-harness.mjs';
 
 const USAGE_SETTING_KEYS = ['deepseek', 'opencode', 'codex'];
 const MODULE_LABELS = Object.fromEntries(MODULE_KEYS.map(key => [key, () => `label:${key}`]));
@@ -42,6 +42,7 @@ function createRuntime(options = {}) {
   const refs = [];
   let cursor = 0;
   const context = vm.createContext({
+    ...clientSettingRules('normalizePinned'),
     primitives: null,
     Icon: 'Icon',
     t: key => key,
@@ -147,6 +148,8 @@ function createRuntime(options = {}) {
      ${extractFunction('viewportSize')}
      ${extractFunction('clampMenuPosition')}
      ${extractFunction('menuAnchorFrom')}
+     ${extractFunction('useMenuFocus')}
+     ${extractFunction('focusMenuItem')}
      ${extractFunction('HudMenu')}
      ${extractFunction('hudSelectMenuWidth')}
      ${extractFunction('measureSelectLabelWidth')}
@@ -169,7 +172,6 @@ function createRuntime(options = {}) {
      ${extractFunction('pinButtonState')}
      ${extractFunction('moveKeyToFront')}
      ${extractFunction('restoreKeyAt')}
-     ${extractFunction('normalizePinned')}
      ${extractFunction('SettingsDialog')}`,
     context,
   );

@@ -11,7 +11,9 @@ const runtime = process.env.DSH_TEST_INSTALL_ROOT;
 test('官方桌面计划审批流程：待审批、通过后退出、拒审、要求修改', { skip: !runtime }, async t => {
   const load = name => import(pathToFileURL(join(runtime, 'node_modules', '@deepseek-ai', name, 'lib/index.js')));
   const { Context } = await load('cordis');
-  const { SessionStore } = await load('dsh-session');
+  const { buildSessionHeader, SessionStore: LegacySessionStore } = await load('dsh-session');
+  const { SessionStore } = LegacySessionStore ? { SessionStore: LegacySessionStore } : await load('dsh-session-store');
+  const data = LegacySessionStore ? null : await load('dsh-session-data');
   const { SessionProjectionRegistry } = await load('dsh-session-projection');
   const { PlanModeController } = await load('dsh-plan-mode');
   const { createToolResultMessage } = await load('dsh-llm');
@@ -20,13 +22,22 @@ test('官方桌面计划审批流程：待审批、通过后退出、拒审、�
   t.after(() => ctx.fiber.dispose());
   const tools = new Map(), routes = new Map();
   let answer;
-  ctx.provide('tools', { register(tool) { tools.set(tool.name, tool); return () => tools.delete(tool.name); } });
+  ctx.provide('tools', {
+    register(tool) { tools.set(tool.name, tool); return () => tools.delete(tool.name); },
+    include(registry) {
+      for (const tool of registry.getAll()) tools.set(tool.name, tool);
+      return () => {};
+    },
+  });
+  ctx.provide('agents', { list: () => [], get: () => undefined });
   ctx.provide('systemPrompt', { getSectionOrder: () => 0, section: () => () => {} });
   ctx.provide('userQuestions', { ask: request => answer(request) });
   ctx.provide('webServer', { register(route) { routes.set(route.path, route.handler); return () => routes.delete(route.path); } });
-  new SessionStore(ctx);
-  new SessionProjectionRegistry(ctx);
-  const controller = new PlanModeController(ctx, { section: 'Plan review test policy' });
+  if (data) await ctx.plugin(data.SessionDataService);
+  await ctx.plugin(SessionStore);
+  await ctx.plugin(SessionProjectionRegistry);
+  await ctx.plugin(PlanModeController, { section: 'Plan review test policy' });
+  const controller = ctx.get('planMode');
   apply(ctx, { modules: { get: () => ({}) }, usage: { get: () => ({}) } });
   const planTool = tools.get('exit_plan_mode');
   assert.ok(planTool);
@@ -40,7 +51,16 @@ test('官方桌面计划审批流程：待审批、通过后退出、拒审、�
   };
 
   for (const outcome of ['approve', 'revise', 'dismiss']) {
-    const session = ctx.sessions.create(`plan-${outcome}`);
+    const id = `plan-${outcome}`;
+    const session = data
+      ? ctx.sessions.prepare(new data.ArraySessionData({
+        header: buildSessionHeader(id), events: [], inheritedEventCount: 0,
+      }, ctx.sessionData), { mode: 'create' })
+      : ctx.sessions.create(id);
+    if (data) {
+      t.after(ctx.sessions.enter(session));
+      ctx.sessions.announce(session);
+    }
     const agent = { session };
     const callId = `call-${outcome}`;
     const args = { plan: '# 官方审批流程验证\n- 步骤一' };

@@ -149,8 +149,8 @@ test("尚无提交的仓库：分支菜单可用，暂存后取消暂存（全�
 });
 
 test("取消暂存改用 reset（两种仓库通用），不再依赖 HEAD", () => {
-  assert.match(hostSource, /await runGitWrite\(subprocess, cwd, \["--literal-pathspecs", "reset", "-q", "--", \.\.\.batch\]\);/);
-  assert.match(hostSource, /await runGitWrite\(subprocess, cwd, \["--literal-pathspecs", "reset", "-q", "--", \.\.\.targets\.slice\(i, i \+ 500\)\]\);/);
+  assert.match(hostSource, /await writeGitIndexPaths\(subprocess, cwd, \["reset", "-q"\], stagedGitPaths\(files\),/);
+  assert.match(hostSource, /await writeGitIndexPaths\(subprocess, cwd, \["reset", "-q"\], targets,/);
   assert.doesNotMatch(hostSource, /"restore", "--staged"/);
   // 空仓库的 graph 走空历史分支（先探测 HEAD 是否可解析）
   assert.match(hostSource, /await runGit\(subprocess, cwd, \["rev-parse", "-q", "--verify", "HEAD"\]\);/);

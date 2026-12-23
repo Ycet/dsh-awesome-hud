@@ -36,7 +36,7 @@ import {
   normalizePluginsPageSize,
   normalizeMcpPageSize,
 } from '../lib/settings.js';
-import { extractFunction, extractConst, hudClient, nodes, clientSource } from './helpers/client-harness.mjs';
+import { clientSettingRules, extractFunction, extractConst, hudClient, nodes, clientSource } from './helpers/client-harness.mjs';
 import { assetFileFor } from '../lib/index.js';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -65,6 +65,7 @@ function createRuntime() {
   const refs = [];
   let cursor = 0;
   const context = vm.createContext({
+    ...clientSettingRules('normalizePinned'),
     // 官方控件不可用（null）→ 客户端走等价本地回退实现，与 settings-guide 的运行时一致。
     primitives: null,
     Icon: 'Icon',
@@ -176,6 +177,8 @@ function createRuntime() {
       extractFunction('viewportSize'),
       extractFunction('clampMenuPosition'),
       extractFunction('menuAnchorFrom'),
+      extractFunction('useMenuFocus'),
+      extractFunction('focusMenuItem'),
       extractFunction('HudMenu'),
       extractFunction('hudSelectMenuWidth'),
       extractFunction('measureSelectLabelWidth'),
@@ -200,7 +203,6 @@ function createRuntime() {
       extractFunction('pinButtonState'),
       extractFunction('moveKeyToFront'),
       extractFunction('restoreKeyAt'),
-      extractFunction('normalizePinned'),
       extractFunction('SettingsDialog'),
     ].join('\n'),
     context,
@@ -284,7 +286,9 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.8'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.7'), false);
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries[entries.length - 1].version, 'v0.22.3', '当前最旧条目为 v0.22.3');
+  // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
+  assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
+  assert.equal(entries[entries.length - 1].version, 'v0.23.0', '当前最旧条目为 v0.23.0');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。

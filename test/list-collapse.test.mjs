@@ -211,8 +211,7 @@ test("计划清单：超过 3 条默认只渲染 3 条，展开后全部渲染�
   assert.equal(buttonsOf(folded, "hud-plan-row").length, 3, "折叠时只渲染 3 行");
   const more = buttonsOf(folded, "hud-list-more")[0];
   assert.match(textOf(more), /展开其余 2 条计划/);
-  // 底部三态统计仍按全部计划统计，不受折叠影响。
-  assert.match(textOf(folded), /待审批|已执行|已废弃/);
+  assert.ok(walk(folded).every((node) => node.props?.className !== "hud-git-summary"), "预览列表下方不再显示状态汇总");
   more.props.onClick();
   assert.equal(controls.next, true, "点击展开全部");
 
@@ -228,6 +227,7 @@ test("计划清单：超过 3 条默认只渲染 3 条，展开后全部渲染�
   assert.equal(buttonsOf(expanded, "hud-plan-row").length, 5, "展开后渲染全部行");
   const collapse = buttonsOf(expanded, "hud-list-more")[0];
   assert.match(textOf(collapse), /^收起$/);
+  assert.ok(walk(expanded).every((node) => node.props?.className !== "hud-git-summary"), "展开列表下方不再显示状态汇总");
   collapse.props.onClick();
   assert.equal(openControls.next, false, "点击收起");
 });

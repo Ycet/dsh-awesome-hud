@@ -1,22 +1,16 @@
 // dsh-awesome-hud — v0.18.2「HUD 面板设置」收敛与用量折叠展示设置（host + client 纯函数）
 import assert from "node:assert/strict";
 import test from "node:test";
-import vm from "node:vm";
 import {
   PANEL_SIDES, PANEL_STYLES, PANEL_SETTING_KEYS, USAGE_DISPLAY_KEYS, USAGE_FOLDED_VALUES,
   defaultPanelSettings, normalizePanelSettings, sanitizePanelPatch, panelSettingsOf,
   defaultUsageDisplay, defaultSettings, normalizeSettings, isDefaultSettings, sanitizeUsagePatch,
 } from "../lib/settings.js";
-import { extractFunction, clientSource as readSource } from "./helpers/client-harness.mjs";
+import { clientSettingRules } from "./helpers/client-harness.mjs";
 
 /** 在独立沙箱里加载客户端的两个纯函数，验证「客户端与 host 同规则」而不是只匹配源码。 */
 function loadClientPanelHelpers() {
-  const context = vm.createContext({ PANEL_SIDES: [...PANEL_SIDES], PANEL_STYLES: [...PANEL_STYLES] });
-  vm.runInContext(
-    `${extractFunction("defaultPanelSettings")}\n${extractFunction("normalizePanelSettings")}`,
-    context,
-  );
-  return context;
+  return clientSettingRules("defaultPanelSettings", "normalizePanelSettings");
 }
 
 test("面板设置默认值：卡片样式、右侧展开、新建会话页隐藏、聊天会话页展示", () => {
@@ -116,8 +110,8 @@ test("客户端与 host 的面板默认值/收敛规则完全一致", () => {
 });
 
 test("客户端「用量」默认值包含 folded，与 host 保持一致", () => {
-  const source = readSource;
-  assert.match(source, /const USAGE_SETTING_KEYS = \["deepseek", "opencode", "codex"\];/);
-  assert.match(source, /return \{ deepseek: true, opencode: true, codex: true, folded: USAGE_FOLDED_DEFAULT \};/);
-  assert.match(source, /const USAGE_FOLDED_VALUES = \["none", "deepseek", "oc-5h", "oc-1w", "oc-1m", "codex-5h", "codex-1w"\];/);
+  const client = clientSettingRules("defaultUsageDisplay", "USAGE_DISPLAY_KEYS", "USAGE_FOLDED_VALUES");
+  assert.deepEqual(JSON.parse(JSON.stringify(client.defaultUsageDisplay())), defaultUsageDisplay());
+  assert.deepEqual([...client.USAGE_DISPLAY_KEYS], [...USAGE_DISPLAY_KEYS]);
+  assert.deepEqual([...client.USAGE_FOLDED_VALUES], [...USAGE_FOLDED_VALUES]);
 });

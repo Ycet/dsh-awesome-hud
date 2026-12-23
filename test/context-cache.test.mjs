@@ -34,9 +34,11 @@ function loadContextHelpers() {
 			contextCatTool: "Tool results",
 		}[key] ?? key),
 		interpolate: (text, values) => String(text).replace(/\{(\w+)\}/g, (_, key) => values?.[key] ?? ""),
+		hudStampValue: (stamp) => typeof stamp === "number" && Number.isFinite(stamp) ? stamp
+			: typeof stamp === "string" && stamp !== "" && Number.isFinite(Date.parse(stamp)) ? Date.parse(stamp) : null,
 	});
 	vm.runInContext(
-		`${source.slice(start, end)}\nthis.helpers = { formatCompactTokens, formatExactTokens, contextBreakdownParts, contextBarShowsSegments, scaleContextMessageTokens, contextStatsSpeed, contextStatsRows, contextUsageRows, contextUsageLine, formatDurationMs };`,
+		`${source.slice(start, end)}\nthis.helpers = { formatCompactTokens, formatExactTokens, contextBreakdownParts, contextBarShowsSegments, scaleContextMessageTokens, contextStatsSpeed, contextStatsRows, contextUsageRows, contextUsageLine, formatDurationMs, contextTallyColor, contextTallyRows, contextAgentItems };`,
 		context,
 	);
 	return context.helpers;
@@ -53,13 +55,13 @@ test("上下文紧凑数字：K/M 与官方格式一致", () => {
 	assert.equal(formatCompactTokens(226327021), "226M");
 });
 
-test("contextBreakdown 三段：System prompt 石青 / Tool definitions 紫 / Messages 蓝", () => {
+test("contextBreakdown 三段：颜色与 dsh-context 一致（System prompt 靛 / Tool definitions 琥珀 / Messages 蓝）", () => {
 	const { contextBreakdownParts } = loadContextHelpers();
 	const parts = JSON.parse(JSON.stringify(contextBreakdownParts({ systemTokens: 2500, toolsTokens: 27600, messageTokens: 397000 })));
 	assert.deepEqual(parts.map((part) => part.label), ["System prompt", "Tool definitions", "Messages"]);
-	assert.ok(parts[0].color.includes("chart-system"));
-	assert.ok(parts[1].color.includes("chart-tools"));
-	assert.ok(parts[2].color.includes("chart-messages"));
+	assert.ok(parts[0].color.includes("--color-indigo-500"));
+	assert.ok(parts[1].color.includes("--color-amber-500"));
+	assert.ok(parts[2].color.includes("--color-blue-500"));
 	assert.equal(Math.round(parts.reduce((sum, part) => sum + part.percent, 0)), 100);
 	assert.equal(contextBreakdownParts(null).length, 0);
 	assert.equal(contextBreakdownParts({ systemTokens: 0, toolsTokens: 0, messageTokens: 0 }).length, 0);
@@ -77,6 +79,16 @@ test("contextBreakdown 七类（v0.21.6）：官方三段 + 宿主五类明细�
 	const messageSum = parts.slice(2).reduce((sum, part) => sum + part.tokens, 0);
 	assert.equal(messageSum, 58800);
 	assert.equal(Math.round(parts.reduce((sum, part) => sum + part.percent, 0)), 100);
+	// 七类颜色逐项对齐 dsh-context 的配色。
+	assert.deepEqual(parts.map((part) => part.color), [
+		"var(--color-indigo-500, #6366f1)",
+		"var(--color-amber-500, #f59e0b)",
+		"var(--color-green-500, #22c55e)",
+		"var(--color-purple-500, #a855f7)",
+		"var(--color-orange-500, #f97316)",
+		"var(--color-blue-500, #3b82f6)",
+		"var(--color-teal-500, #14b8a6)",
+	]);
 	// 无明细或明细不可用时退回三段。
 	assert.equal(contextBreakdownParts({ systemTokens: 1, toolsTokens: 1, messageTokens: 1 }).length, 3);
 	assert.equal(contextBreakdownParts({ systemTokens: 1, toolsTokens: 1, messageTokens: 1 }, { available: false }).length, 3);
@@ -104,6 +116,38 @@ test("contextBreakdown 七类（v0.23.2）：官方 messageTokens 为 0 时明�
 	assert.equal(Math.round(parts.reduce((sum, part) => sum + part.percent, 0)), 100);
 });
 
+test("上下文活动统计：工具/命令排行前 5 项、其余数量与 dsh-context 哈希配色", () => {
+	const { contextTallyRows, contextTallyColor } = loadContextHelpers();
+	const rows = contextTallyRows({ bash: 209, run_code: 205, terminal_read: 74, terminal_send: 25, cua: 19, read: 8, edit: 2 });
+	assert.equal(rows.items, 7);
+	assert.equal(rows.total, 542);
+	assert.deepEqual(JSON.parse(JSON.stringify(rows.rows.map((row) => [row.name, row.n]))), [["bash", 209], ["run_code", 205], ["terminal_read", 74], ["terminal_send", 25], ["cua", 19]]);
+	assert.equal(rows.rest, 2);
+	assert.equal(contextTallyColor("bash"), contextTallyColor("bash"), "同名工具颜色稳定");
+	assert.equal(contextTallyColor("bash").includes("--color-"), true);
+	assert.deepEqual(JSON.parse(JSON.stringify(contextTallyRows(undefined))), { items: 0, total: 0, rows: [], rest: 0 });
+	// 命令卡总计必须是命令执行次数（与统计行一致），不是各程序出现次数之和。
+	const commands = JSON.parse(JSON.stringify(contextTallyRows({ echo: 1532, git: 604, head: 100 }, 542)));
+	assert.equal(commands.total, 542);
+	assert.equal(commands.items, 3);
+	assert.deepEqual(commands.rows.map((row) => row.name), ["echo", "git", "head"]);
+});
+
+test("上下文子 Agent 悬停卡：复用 HUD 子代理列表并按运行中、更新时间排序", () => {
+	const { contextAgentItems } = loadContextHelpers();
+	const items = contextAgentItems([
+		{ id: "child-1", label: "交接文档", activity: "running", createdAt: 100 },
+		{ id: "child-2", label: null, activity: "done", createdAt: 200 },
+		{ id: "child-3", label: "最新完成", activity: "done", createdAt: 400 },
+	], { "child-2": { title: "调研子代理", updatedAt: 1_700_000_000_000 } });
+	assert.deepEqual(JSON.parse(JSON.stringify(items)), [
+		{ id: "child-1", label: "交接文档", running: true, updatedAt: 100 },
+		{ id: "child-2", label: "调研子代理", running: false, updatedAt: 1_700_000_000_000 },
+		{ id: "child-3", label: "最新完成", running: false, updatedAt: 400 },
+	]);
+	assert.deepEqual(JSON.parse(JSON.stringify(contextAgentItems(null, null))), []);
+});
+
 test("会话统计与 Token 用量：格式化时长、TTFT、TPS、精确 token 数与缓存命中", () => {
 	const helpers = loadContextHelpers();
 	const stats = { turns: 19, steps: 781, llmMs: 6435000, toolMs: 587000, ttftMs: 4400, ttftSteps: 1, decodeMs: 10000, decodeTokens: 1750 };
@@ -129,6 +173,28 @@ test("上下文模块接线：标题、占用格式、分段进度条、统计�
 	assert.match(source, /className: "hud-context-segments"/);
 	assert.match(source, /className: "hud-context-segment"/);
 	assert.match(source, /className: "hud-context-stat"/);
+	assert.match(source, /className: "hud-context-activity"/);
+	assert.match(source, /className: "hud-context-activity-item"/);
+	// 英文主题下活动统计固定两行、每行两个；文字样式对齐 dsh-context（11px 三级色、下划线悬停）。
+	assert.match(source, /"data-layout": contextEnglish \? "en" : "zh"/);
+	assert.match(source, /activityItems\.slice\(0, 2\), "line-1"\), activityLineNode\(activityItems\.slice\(2, 4\), "line-2"\)/);
+	assert.match(source, /\.hud-context-activity\{[^}]*font-size:11px;line-height:18px;color:var\(--dsw-alias-label-tertiary\)/);
+	assert.match(source, /\.hud-context-activity-value\{color:var\(--dsw-alias-label-primary\);font-variant-numeric:tabular-nums;font-weight:600\}/);
+	assert.match(source, /className: "hud-context-activity-value"/);
+	// 悬停态与下方会话统计 / Token 用量两行一致：浅灰圆角背景，不再使用下划线。
+	assert.match(source, /\.hud-context-activity-item:hover\{background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 6%,transparent\)\}/);
+	assert.match(source, /\.hud-context-stat:hover\{background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 6%,transparent\)\}/);
+	assert.doesNotMatch(source, /\.hud-context-activity-item:hover\{text-decoration:underline/);
+	assert.match(source, /\.hud-context-activity-sep\{padding:0 4px/);
+	assert.match(source, /contextTipToolsTitle/);
+	assert.match(source, /contextTipCommandsTitle/);
+	assert.match(source, /contextTipSkillsTitle/);
+	assert.match(source, /contextTipAgentsTitle/);
+	assert.match(source, /contextTipMore/);
+	assert.match(source, /className: "hud-context-tip-head-summary"/);
+	assert.match(source, /\.hud-context-tip-head-summary b\{[^}]*font-size:16px;font-weight:600/);
+	assert.match(source, /\.hud-context-tip-foot\{[^}]*border-top:1px solid var\(--dsw-alias-border-l1\)/);
+	assert.doesNotMatch(source, /contextTipOpen|contextOpenDetails|点击查看完整详情/);
 	assert.match(source, /className: "hud-context-tip"/);
 	assert.match(source, /name: "gauge"/);
 	assert.match(source, /name: "database"/);

@@ -183,7 +183,7 @@ test("宿主契约：默认开启、命令在白名单里、图标资产已放�
   assert.equal(outputsSchema.type, "boolean", "modules.outputs 是布尔开关");
   assert.equal(outputsSchema.meta.default, true, "新模块默认开启");
   const hostSource = await readFile(join(root, "lib/index.js"), "utf8");
-  assert.match(hostSource, /method === "outputs"/, "outputs 必须在 API 方法白名单里");
+  assert.match(hostSource, /async "outputs"\(/, "outputs 必须在 API 方法白名单里");
   assert.match(hostSource, /"outputs\.svg": "svg"/, "图标必须在资产白名单里");
   await access(join(root, "assets/icons/outputs.svg"));
 });
@@ -317,7 +317,7 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
     + `${extractFunction("loadJsonStorage")}\n${extractFunction("persistSessionField")}\n${extractFunction("isStorageRecord")}\n${extractFunction("outputScopeRecord")}\n${extractFunction("writeOutputScopeRecord")}\n${extractFunction("commitStorage")}\n`
     + `${extractFunction("optimisticOutputEntry")}\n`
     + `${extractConst("IME_INPUT_PROPS")}\n${extractFunction("isImeComposing")}\n`
-    + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("outputExtensionOf")}\n${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
+    + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("splitRelativePath")}\n${extractFunction("outputExtensionOf")}\n${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
     + `async ${extractFunction("addPathToChat")}\n`
     + `${extractFunction("OutputsModule")}\n`
     + `this.OutputsModule = OutputsModule; this.outputExtensionOf = outputExtensionOf; this.outputFileMention = outputFileMention; this.previewListRows = previewListRows; this.hudOutsideTipPlacement = hudOutsideTipPlacement; this.FILE_TIP_DELAY_MS = FILE_TIP_DELAY_MS; this.OUTPUTS_PREVIEW_COUNT = OUTPUTS_PREVIEW_COUNT;`,
@@ -366,6 +366,33 @@ const walk = (node) => {
 };
 const textOf = (node) => walk(node).filter((child) => typeof child === "string" || typeof child === "number").join("");
 
+test("产物行：文件名后显示相对路径目录，样式与 Git 变更文件一致", () => {
+  const { zh } = hudClient().dictionaries[0];
+  const runtime = loadOutputsModule(zh);
+  const files = [
+    { path: "src/deep/b.md" },
+    { path: "CLAUDE.md", name: "CLAUDE.md", dir: "" },
+    { path: "docs\\guide\\AGENTS.md" },
+  ];
+  const tree = runtime.render({ files, limit: 10, truncated: false, fold: false, onOpen: () => {}, onFoldChange: () => {} });
+  const rows = walk(tree).filter((node) => node.type === "button" && node.props.className === "hud-output-row");
+  assert.equal(rows.length, 3);
+  // 宿主未给 name/dir 时，从相对路径拆出文件名与相对目录（与 Git 模块 splitRelativePath 同源）。
+  assert.equal(rows[0].children[1].props.className, "hud-output-name");
+  assert.equal(rows[0].children[1].children[0], "b.md");
+  assert.equal(rows[0].children[2].props.className, "hud-output-dir");
+  assert.equal(rows[0].children[2].children[0], "src/deep");
+  // 工作区根目录也有明确提示，Windows 分隔符仍按相对路径拆分。
+  assert.equal(rows[1].children[1].children[0], "CLAUDE.md");
+  assert.equal(rows[1].children[2].props.className, "hud-output-dir");
+  assert.equal(rows[1].children[2].children[0], ".");
+  assert.equal(rows[2].children[1].children[0], "AGENTS.md");
+  assert.equal(rows[2].children[2].children[0], "docs\\guide");
+  // 样式参考 Git 变更文件行：文件名限宽省略，目录占剩余宽度并省略。
+  assert.match(source, /\.hud-output-name\{flex:0 1 auto;max-width:45%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var\(--dsw-alias-label-primary\)\}/);
+  assert.match(source, /\.hud-output-dir\{flex:1 1 0;min-width:0;padding-right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11\.5px;line-height:18px;color:var\(--dsw-alias-label-secondary\)\}/);
+});
+
 test("组件：计数、文件名与目录、截断提示；无产物时整个模块不渲染", () => {
   const { zh } = hudClient().dictionaries[0];
   const runtime = loadOutputsModule(zh);
@@ -413,8 +440,8 @@ test("组件：计数、文件名与目录、截断提示；无产物时整个�
   assert.equal(rows[0].children[0].children[0], "md");
   assert.equal(rows[0].children[1].children[0], "a.md");
   assert.equal(rows[0].children[2].children[0], "docs");
-  assert.equal(rows[1].children.filter((child) => child !== null).length, 2, "无目录时渲染后缀标签与文件名");
   assert.equal(rows[1].children[0].children[0], "png");
+  assert.equal(rows[1].children[2].children[0], ".", "根目录产物仍显示目录提示");
   rows[0].props.onClick();
   assert.deepEqual(opened, ["docs/a.md"]);
   // v0.21.9：截断提示已移除，列表底部只留展开 / 收起入口。
