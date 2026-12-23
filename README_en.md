@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.0)](#️-upgrade-notes-v011x--v0270)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.1)](#️-upgrade-notes-v011x--v0271)
 - [📄 License](#-license)
 
 ---
@@ -259,13 +259,13 @@ Panel behaviour:
 
 ## 🚀 Quick Start
 
-The npm, GitHub tag and Release commands require a published v0.27.0. To try the local source before release, use option three.
+The npm, GitHub tag and Release commands require a published v0.27.1. To try the local source before release, use option three.
 
 **Option 1: install from npm (recommended; the plugin page can update it)**
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.0
+dsh plugin --profile web add dsh-awesome-hud@0.27.1
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -277,7 +277,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.0
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.0"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.1"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -295,7 +295,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.0/dsh-awesome-hud-0.27.0.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.1/dsh-awesome-hud-0.27.1.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -308,7 +308,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.0
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.1
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -390,10 +390,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.0)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.1)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.1** Fixes disabled File Explorer actions and failed reveals on Windows. Opening a file with its default app uses the current system association.
 
 **v0.27.0** The Plans list drops its footer summary. The HUD Settings tab bar, close button, and footer actions have updated styles. The Git history, commit, bulk revert, MCP, Plugins, and bulk-delete dialogs have updated controls. The Notes bulk-delete action moves to the module header.
 

@@ -413,6 +413,10 @@
 				 *
 				 * 菜单顺序对齐官方文件菜单：浮窗在「在文件管理器中显示」之前，默认应用在其后。
 				 */
+				const openWithDefaultApp = (file, application) => {
+					// Windows 交给系统选择当前关联，避免使用菜单缓存的旧应用 ID。
+					props.onOpenWithApplication?.(file, props.fileManager === "explorer" ? undefined : application?.id);
+				};
 				const outputMenuItems = (file, application) => [
 					{
 						key: "add-to-chat",
@@ -448,7 +452,7 @@
 							icon: application === null || application === undefined
 								? { official: "IconRightUpOutlineRegular" }
 								: { src: application.icon },
-							run: () => { props.onOpenWithApplication?.(file, application?.id); },
+							run: () => openWithDefaultApp(file, application),
 						}
 						: null,
 					{
@@ -577,7 +581,7 @@
 											onClick: (event) => {
 												event.stopPropagation();
 												cancelTip();
-												props.onOpenWithApplication?.(file, application?.id);
+												openWithDefaultApp(file, application);
 											},
 										}, react.createElement(MenuIcon, appIcon))
 										: null,

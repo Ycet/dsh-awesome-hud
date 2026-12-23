@@ -6,6 +6,7 @@ import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { createHarness, createRepo, cleanupRepo } from "./helpers/host-harness.mjs";
 
 function fixtureServices(root, calls) {
+  const open = async (request) => { calls.push(request); return { opened: true }; };
   return {
     sessions: {
       get: (id) => (id === "fixture" ? {
@@ -14,9 +15,8 @@ function fixtureServices(root, calls) {
         snapshotEvents: () => [{ type: "tool/call", seq: 1, time: 1000, data: { turn: 1, name: "write", arguments: JSON.stringify({ file_path: "docs/a.md" }) } }],
       } : undefined),
     },
-    sessionController: {
-      openWorkspacePath: async (request) => { calls.push(request); return { opened: true }; },
-    },
+    desktopFiles: { open },
+    sessionController: { openWorkspacePath: open },
   };
 }
 

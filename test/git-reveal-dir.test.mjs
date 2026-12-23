@@ -35,7 +35,7 @@ test('宿主 workspace/reveal-dir：官方定位成功时直接返回 revealed',
         return { done: Promise.resolve({ exitCode: 0 }), collected: { stderr: { readFrom: () => ({ text: '' }) } } };
       },
     };
-    const { call } = createHarness(dir, { sessionController, subprocess });
+    const { call } = createHarness(dir, { sessionController, subprocess, desktopFiles: { open: sessionController.openWorkspacePath } });
 
     const result = await call('workspace/reveal-dir', { path: 'docs/guides' });
     assert.equal(result.status, 200, JSON.stringify(result));
@@ -48,7 +48,7 @@ test('宿主 workspace/reveal-dir：官方定位成功时直接返回 revealed',
   }
 });
 
-test('宿主 workspace/reveal-dir：官方失败时回退平台命令', async () => {
+test('宿主 workspace/reveal-dir：macOS/Linux 官方失败时回退平台命令', { skip: process.platform === 'win32' }, async () => {
   const dir = await workspace();
   try {
     const spawns = [];
@@ -68,9 +68,7 @@ test('宿主 workspace/reveal-dir：官方失败时回退平台命令', async ()
     assert.equal(spawns.length, 1);
     const expected = process.platform === 'darwin'
       ? ['open', '-R', target]
-      : process.platform === 'win32'
-        ? ['explorer', target]
-        : ['xdg-open', dirname(target)];
+      : ['xdg-open', dirname(target)];
     assert.deepEqual(spawns[0].argv, expected, '定位命令按平台生成');
   } finally {
     await rm(dir, { recursive: true, force: true });

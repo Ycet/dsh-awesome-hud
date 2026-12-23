@@ -423,6 +423,25 @@ test('Windows 默认打开将路径作为数据传递，指定应用不进入本
 	}
 });
 
+test('Windows 新版宿主默认打开交给当前的系统关联', async () => {
+	const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+	const dir = await workspace();
+	try {
+		Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+		const requests = [];
+		const { call } = createHarness(dir, {
+			desktopFiles: { open: async request => { requests.push(request); return { opened: true }; } },
+			openExecFile: async () => { throw new Error('PowerShell is unavailable'); },
+		});
+		const result = await call('workspace/open-file', { path: 'docs/a.md' });
+		assert.equal(result.opened, true);
+		assert.deepEqual(requests, [{ path: join(dir, 'docs/a.md') }]);
+	} finally {
+		Object.defineProperty(process, 'platform', platform);
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
 test('Windows 指定应用走新版宿主或旧版关联校验', async () => {
 	const platform = Object.getOwnPropertyDescriptor(process, 'platform');
 	const dir = await workspace();

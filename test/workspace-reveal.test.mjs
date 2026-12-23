@@ -7,7 +7,7 @@
 //   4. 非法路径、未注册路径、目录不存在、服务缺失分别给出 400/403/404/503。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -59,15 +59,85 @@ test('workspace/desktop 在官方服务缺失时按平台推断并保留 subproc
   }
 });
 
+test('Windows 新版宿主没有 subprocess 时仍可进入工作区并定位文件和文件夹', async () => {
+  const root = await makeDir('hud-explorer-');
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  try {
+    const dir = join(root, '文档,示例=1');
+    const file = join(dir, '摘要.txt');
+    await mkdir(dir);
+    await writeFile(file, 'fixture');
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    const requests = [];
+    let enabled = true;
+    const { call } = createHarness(root, {
+      subprocess: undefined,
+      workspaceRegistry: { list: () => [{ path: root }] },
+      desktopFiles: {
+        hostDesktop: () => ({ available: enabled, fileManager: 'explorer' }),
+        canOpen: () => enabled,
+        open: async (request, signal) => {
+          assert.equal(signal.aborted, false);
+          requests.push(request);
+          return { opened: true };
+        },
+      },
+    });
+    assert.equal((await call('workspace/desktop')).available, true);
+    assert.equal((await call('workspace/reveal', { path: root })).opened, true);
+    assert.equal((await call('workspace/reveal-file', { path: '文档,示例=1/摘要.txt' })).opened, true);
+    assert.equal((await call('workspace/reveal-dir', { path: '文档,示例=1' })).revealed, true);
+    assert.deepEqual(requests, [
+      { path: await realpath(root) },
+      { path: await realpath(file), action: 'reveal' },
+      { path: await realpath(dir), action: 'reveal' },
+    ]);
+    enabled = false;
+    assert.equal((await call('workspace/desktop')).available, false);
+    assert.equal((await call('workspace/reveal', { path: root })).status, 503);
+    assert.equal(requests.length, 3, '宿主禁用桌面打开时不启动 Explorer');
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('Windows 旧宿主直接启动可见的 Explorer，并保留中文和路径分隔符', async () => {
+  const root = await makeDir('hud-explorer-legacy-');
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  try {
+    await writeFile(join(root, '摘要,一=1 文档.txt'), 'fixture');
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    const launches = [];
+    const { call } = createHarness(root, {
+      subprocess: undefined,
+      openExecFile: async (file, args, options) => {
+        launches.push({ file, args, options });
+        throw Object.assign(new Error('delegated'), { code: 1 });
+      },
+    });
+    assert.equal((await call('workspace/desktop')).available, true);
+    assert.equal((await call('workspace/reveal-file', { path: '摘要,一=1 文档.txt' })).opened, true);
+    assert.equal(launches.length, 1);
+    assert.match(launches[0].file, /\\explorer\.exe$/i);
+    assert.equal(launches[0].options.windowsHide, false);
+    assert.equal(launches[0].args[0], '/select,');
+    assert.match(launches[0].args[1], /^file:\/\/.*\/摘要%2C一%3D1%20文档\.txt$/u);
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('workspace/reveal 把已注册工作区路径交给官方原生打开（不传 action，直接进入目录）', async () => {
   const dir = await makeDir('hud-reveal-');
   try {
     const calls = [];
+    const open = async (request, signal) => { calls.push({ request, aborted: signal?.aborted === true }); return { opened: true }; };
     const { call } = createHarness(dir, {
       workspaceRegistry: { list: () => [{ id: 'w1', path: dir, title: 'Workspace' }] },
-      sessionController: {
-        openWorkspacePath: async (request, signal) => { calls.push({ request, aborted: signal?.aborted === true }); return { opened: true }; },
-      },
+      desktopFiles: { open },
+      sessionController: { openWorkspacePath: open },
     });
     const result = await call('workspace/reveal', { path: dir });
     assert.equal(result.status, 200);
@@ -112,7 +182,7 @@ test('workspace/reveal 拒绝未注册路径、相对路径与不存在的目录
   }
 });
 
-test('workspace/reveal 在缺少官方会话服务时回退平台命令（argv 数组，不经 shell）', async () => {
+test('workspace/reveal 在缺少官方会话服务时回退 macOS/Linux 平台命令', { skip: process.platform === 'win32' }, async () => {
   const dir = await makeDir('hud-reveal-subprocess-');
   try {
     const fake = recordingSubprocess();
@@ -125,10 +195,10 @@ test('workspace/reveal 在缺少官方会话服务时回退平台命令（argv �
     assert.equal(result.ok, true);
     assert.equal(fake.spawns.length, 1);
     const argv = fake.spawns[0];
-    const expectedFirst = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
+    const expectedFirst = process.platform === 'darwin' ? 'open' : 'xdg-open';
     assert.equal(argv[0], expectedFirst);
     const resolvedDir = await realpath(dir);
-    // macOS/Windows 传目录本身，Linux 的 xdg-open 传父目录；三者都必须作为独立 argv 元素出现。
+    // 路径以独立 argv 元素传入。
     const accepted = new Set([dir, resolvedDir, dirname(dir), dirname(resolvedDir)]);
     assert.ok(argv.some((value) => accepted.has(value)), '路径必须以独立 argv 传入');
   } finally {
@@ -153,6 +223,7 @@ test('workspace/reveal 不把文件管理器的启动失败当作成功', async 
   try {
     const { call } = createHarness(dir, {
       workspaceRegistry: { list: () => [{ path: dir }] },
+      openExecFile: async () => { throw Object.assign(new Error('desktop unavailable'), { code: 2 }); },
       subprocess: { spawn: () => ({
         done: Promise.resolve({ exitCode: 1 }),
         collected: { stderr: { readFrom: () => ({ text: 'desktop unavailable' }) } },

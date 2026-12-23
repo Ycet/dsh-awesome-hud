@@ -354,18 +354,18 @@ test("样式与文案：面板专用样式使用宿主主题变量、支持停�
   assert.equal(zh.gitSummary, undefined, "已移除的 Git 统计行词典键不再保留");
   assert.equal(en.gitSummary, undefined);
 
-  // 更新日志：本版条目位于最前，按固定分类顺序列出。
+  // 更新日志：检查收录该界面调整的版本及其分类顺序。
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
   assert.equal(entries.length, 20, "更新日志最多保留最新 20 个版本");
-  assert.equal(entries[0].version, "v0.27.0");
-  assert.deepEqual(plain(entries[0].groups.map((group) => [group.title, group.items])), [
+  const release = entries.find((entry) => entry.version === "v0.27.0");
+  assert.deepEqual(plain(release.groups.map((group) => [group.title, group.items])), [
     ["changelogGroupFeature", ["changelog0270NoteDeletedImageRef", "changelog0270NoteFindReplace", "changelog0270DialogTabs", "changelog0270ContextActivity"]],
     ["changelogGroupExperience", ["changelog0261GitFilesStates", "changelog0270CommitAiHint", "changelog0270OfficialBackReturn", "changelog0270PluginUpdateReturn", "changelog0270OutputsPath"]],
     ["changelogGroupUi", ["changelog0270DialogsUi", "changelog0270ModulesUi", "changelog0270SubagentsName"]],
     ["changelogGroupFix", ["changelog0270CommitRefresh", "changelog0270GraphCopyMessage", "changelog0270ContextBreakdownImages", "changelog0270ContextCompactBar", "changelog0270GitSafety", "changelog0270GitCompatibility", "changelog0270DesktopFileSafety", "changelog0270ContextActivityFix", "changelog0270HudFlicker"]],
     ["changelogGroupOther", ["changelog0270Maintenance"]],
   ]);
-  const ui = entries[0].groups.find((group) => group.title === "changelogGroupUi");
+  const ui = release.groups.find((group) => group.title === "changelogGroupUi");
   assert.deepEqual(Array.from(ui.items, (key) => zh[key]), [
     "调整了hud面板各弹窗、浮窗页面的UI。",
     "调整了Git模块、便笺模块、待办模块、计划清单模块的UI。",

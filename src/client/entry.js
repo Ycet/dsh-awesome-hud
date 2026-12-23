@@ -7707,7 +7707,7 @@ window.__ModuleLoader__.load({
 				const outputAbsolutePath = (file) => {
 					const direct = typeof file?.absolutePath === "string" ? file.absolutePath : "";
 					if (direct !== "") return direct;
-					const base = typeof props.cwd === "string" ? props.cwd : "";
+					const base = target?.path ?? summary?.cwd ?? "";
 					const rel = typeof file?.path === "string" ? file.path : "";
 					if (base === "" || rel === "") return "";
 					return `${base.replace(/[\\/]+$/u, "")}/${rel.replace(/^[\\/]+/u, "")}`;
@@ -7909,7 +7909,7 @@ window.__ModuleLoader__.load({
 							manualCount: Number.isSafeInteger(outputs?.manualCount) ? outputs.manualCount : 0,
 							// v0.22.0：浮窗 / 默认应用两项按环境能力注入；能力缺失时对应菜单项不生成。
 							canOpenFloat: outputsCanOpenFloat,
-							canOpenNative: outputsDesktop,
+							canOpenNative: hostDesktop.fileManager === "explorer" ? hostDesktop.available : outputsDesktop,
 							onOpenFloat: openOutputInFloat,
 							onOpenWithApplication: openOutputWithApplication,
 							applicationsOf,

@@ -1,4 +1,7 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.1", date: "2026-12-23", groups: [
+					{ title: "changelogGroupFix", items: ["changelog0271WindowsFileActions"] },
+				] },
 				{ version: "v0.27.0", date: "2026-12-23", groups: [
 					{ title: "changelogGroupFeature", items: ["changelog0270NoteDeletedImageRef", "changelog0270NoteFindReplace", "changelog0270DialogTabs", "changelog0270ContextActivity"] },
 					{ title: "changelogGroupExperience", items: ["changelog0261GitFilesStates", "changelog0270CommitAiHint", "changelog0270OfficialBackReturn", "changelog0270PluginUpdateReturn", "changelog0270OutputsPath"] },
@@ -96,13 +99,6 @@
 					{ title: "changelog0231GroupOutputs", items: ["changelog0231ForkInherit"] },
 					{ title: "changelog0231GroupPlugins", items: ["changelog0231PluginsPaged"] },
 					{ title: "changelog0231GroupWeb", items: ["changelog0231WebDetail", "changelog0231WebOutputs"] },
-				] },
-				{ version: "v0.23.0", date: "2026-12-09", groups: [
-					{ title: "changelog0230GroupOutputs", items: ["changelog0230ManualAdd", "changelog0230Setting", "changelog0230Path", "changelog0230Error", "changelog0230Outside", "changelog0230ManualLimit", "changelog0230NoFormat", "changelog0230Instant", "changelog0230Empty", "changelog0230Remove", "changelog0230HideScope", "changelog0230GitAdd"] },
-					{ title: "changelog0230GroupContext", items: ["changelog0230Percent"] },
-					{ title: "changelog0230GroupCompat", items: ["changelog0230Archives"] },
-					{ title: "changelog0230GroupPlugins", items: ["changelog0230PluginModule", "changelog0230PluginIcon", "changelog0230PluginOrder", "changelog0230PluginToggle", "changelog0230PluginOpen", "changelog0230PluginSelf", "changelog0230PluginCheck", "changelog0230PluginTag", "changelog0230PluginRefresh", "changelog0230PluginScope"] },
-					{ title: "changelog0230GroupPlan", items: ["changelog0230PlanNoDelete"] },
 				] },
 			];
 

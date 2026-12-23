@@ -288,7 +288,7 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
   // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
   assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries[entries.length - 1].version, 'v0.23.0', '当前最旧条目为 v0.23.0');
+  assert.equal(entries[entries.length - 1].version, 'v0.23.1', '当前最旧条目为 v0.23.1');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
@@ -363,6 +363,9 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   }
   // 首条即当前版本：升版时忘记补条目会在这里失败。
   assert.equal(versions[0], `v${manifest.version}`, '当前版本必须排在第一条');
+  const windowsFix = entries.find(entry => entry.version === 'v0.27.1');
+  assert.ok(windowsFix?.groups.some(group => group.title === 'changelogGroupFix'
+    && group.items.includes('changelog0271WindowsFileActions')), 'Windows 文件操作修复归入 v0.27.1');
   for (const entry of entries) {
     assert.ok(entry.groups.length >= 1, `${entry.version} 至少一个分组`);
     for (const group of entry.groups) {

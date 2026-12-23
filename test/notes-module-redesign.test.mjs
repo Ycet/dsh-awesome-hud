@@ -106,8 +106,8 @@ test("词典与更新日志：便笺空态标题、说明页与界面调整条�
   assert.match(en.changelog0270ModulesUi, /Notes/);
 
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
-  assert.equal(entries[0].version, "v0.27.0");
-  const items = entries[0].groups.flatMap((group) => group.items);
+  const release = entries.find((entry) => entry.version === "v0.27.0");
+  const items = release.groups.flatMap((group) => group.items);
   assert.ok(items.includes("changelog0270ModulesUi"));
 });
 

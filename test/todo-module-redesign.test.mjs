@@ -83,8 +83,8 @@ test("词典与更新日志：待办空态、已完成分组与 v0.27.0 条目�
   assert.match(en.changelog0270ModulesUi, /To-do/);
 
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
-  assert.equal(entries[0].version, "v0.27.0");
-  const items = entries[0].groups.flatMap((group) => group.items);
+  const release = entries.find((entry) => entry.version === "v0.27.0");
+  const items = release.groups.flatMap((group) => group.items);
   assert.ok(items.includes("changelog0270ModulesUi"));
 });
 

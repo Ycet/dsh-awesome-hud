@@ -104,6 +104,11 @@ test("默认应用项：点击把应用 id 传给宿主启动链；已删除文�
   assert.deepEqual(calls.filter((call) => call.fn === "openGitFileWithApplication"), [
     { fn: "openGitFileWithApplication", args: [file.path, application.id] },
   ]);
+  const windows = build({ kind: "file", file, group: "changes", application }, { props: { fileManager: "explorer" } });
+  click(findItem(windows.raw, "open-app"));
+  assert.deepEqual(windows.calls.filter((call) => call.fn === "openGitFileWithApplication"), [
+    { fn: "openGitFileWithApplication", args: [file.path, undefined] },
+  ]);
 
   const deleted = build({ kind: "file", file: { path: "a.md", status: "D" }, group: "changes" });
   const deletedItem = findItem(deleted.raw, "open-app");

@@ -2664,7 +2664,8 @@
 							? menuItem("open-app",
 								application === null ? { official: "IconRightUpOutlineRegular" } : { src: application.icon },
 								application === null ? t("outputsOpenDefaultApp") : interpolate(t("outputsOpenWithApp"), { app: application.name }),
-								() => openGitFileWithApplication(menu.file, application?.id),
+								// Windows 的默认应用在打开时由系统查询，菜单中的应用信息只作展示。
+								() => openGitFileWithApplication(menu.file, props.fileManager === "explorer" ? undefined : application?.id),
 								{
 									disabled: deleted || absolutePath === "",
 									title: deleted ? t("gitChatDeleted") : absolutePath === "" ? t("gitRootUnavailable") : undefined,

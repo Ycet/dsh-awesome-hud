@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.27.0）](#️-升级说明v011x--v0270)
+- [⬆️ 升级说明（v0.11.x → v0.27.1）](#️-升级说明v011x--v0271)
 - [📄 许可证](#-许可证)
 
 ---
@@ -259,13 +259,13 @@ HUD 设置页面（旧版布局示意）
 
 ## 🚀 快速开始
 
-npm、GitHub tag 和 Release 安装命令需等 v0.27.0 发布后使用。发布前可通过方式三安装本地源码。
+npm、GitHub tag 和 Release 安装命令需等 v0.27.1 发布后使用。发布前可通过方式三安装本地源码。
 
 **方式一：从 npm 安装（推荐，支持插件页一键更新）**
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.27.0
+dsh plugin --profile web add dsh-awesome-hud@0.27.1
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -277,7 +277,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.0
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.0"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.1"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -295,7 +295,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.0/dsh-awesome-hud-0.27.0.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.1/dsh-awesome-hud-0.27.1.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -308,7 +308,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.0
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.1
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -390,10 +390,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.27.0）
+## ⬆️ 升级说明（v0.11.x → v0.27.1）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.27.1** 修复 Windows 文件资源管理器入口置灰和定位失败的问题。用默认应用打开文件时采用系统当前的文件关联。
 
 **v0.27.0** 「子代理任务」更名为「子智能体」，计划清单移除底部状态汇总。HUD 设置调整顶部页签、关闭按钮与底部操作栏。调整 Git 历史、提交、批量撤销、MCP、插件和清空确认弹窗，便笺的删除全部入口移至标题栏。
 

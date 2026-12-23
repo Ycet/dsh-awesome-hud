@@ -287,6 +287,9 @@ test("点击默认应用项：把文件与应用 id 交给 onOpenWithApplication
   const menu = openMenu(runtime, props, baseFile);
   itemOf(menu.props.items, "open-app").run();
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["docs/a.md", "com.microsoft.VSCode"]]);
+  const windowsMenu = openMenu(loadOutputsModule(zh), { ...props, fileManager: "explorer" }, baseFile);
+  itemOf(windowsMenu.props.items, "open-app").run();
+  assert.deepEqual(calls[1], ["docs/a.md", undefined]);
 });
 
 test("接线：HudPanel 用官方能力探测并注入五个 prop", () => {
