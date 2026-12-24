@@ -223,8 +223,6 @@ Panel behaviour:
 
 ## 🚀 Quick Start
 
-The npm, GitHub tag and Release commands require a published v0.27.2. To try the local source before release, use option three.
-
 **Option 1: install from npm (recommended; the plugin page can update it)**
 
 ```bash
@@ -330,7 +328,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
-Current baseline: **1213 tests / 1210 passed / 0 failed / 3 skipped**.
+Current baseline: **1369 tests / 1366 passed / 0 failed / 3 skipped**.
 
 ```
 dsh-awesome-hud/

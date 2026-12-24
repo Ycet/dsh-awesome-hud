@@ -223,8 +223,6 @@
 
 ## 🚀 快速开始
 
-npm、GitHub tag 和 Release 安装命令需等 v0.27.2 发布后使用。发布前可通过方式三安装本地源码。
-
 **方式一：从 npm 安装（推荐，支持插件页一键更新）**
 
 ```bash
@@ -330,7 +328,7 @@ npm run changelog:date
 
 「更新日志」最新版本的日期由 `scripts/changelog-date.mjs` 把关：已发布到 npm 的版本日期永久冻结；尚未发布的版本在有未提交改动（`lib/client.js`、`lib/index.js`、`package.json`）时取写入日期，工作树干净时取这三个文件最后一次提交的日期，不一致就自动对齐；npm 查询失败时跳过不改、只给提示（`package.json` 升了版本但还没补更新日志条目时同样跳过）。`npm test` 的 `pretest` 会先跑这一步。更新日志文案的口径（五类分组与顺序、句长与句数、标点、禁用词、不写实现细节）由 `test/changelog-ste.test.mjs` 把关。
 
-当前基线：**1213 tests / 1210 pass / 0 fail / 3 skipped**。
+当前基线：**1369 tests / 1366 pass / 0 fail / 3 skipped**。
 
 ```
 dsh-awesome-hud/
