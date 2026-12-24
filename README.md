@@ -2,20 +2,20 @@
   <img src="icon.png" width="96" height="96" alt="dsh-awesome-hud 插件图标">
 </p>
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License: MIT"></a>
-  <a href="https://www.npmjs.com/package/dsh-awesome-hud"><img src="https://img.shields.io/npm/v/dsh-awesome-hud?style=for-the-badge&amp;logo=npm" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/dsh-awesome-hud"><img src="https://img.shields.io/badge/DSH-%E2%89%A5%200.2.1--rc.2-4d6bfe?style=for-the-badge" alt="DeepSeek Harness"></a>
-</p>
+# dsh-awesome-hud
+
+为 DeepSeek Harness Web / 桌面端的聊天页加一块悬浮 HUD 面板：会话状态、上下文占用与一键压缩、Git 变更、子代理、任务与 MCP 启停，一屏看全。
 
 <p align="center">
   <a href="README.md"><img src="https://img.shields.io/badge/简体中文-red?style=for-the-badge" alt="简体中文"></a>
   <a href="README_en.md"><img src="https://img.shields.io/badge/English-blue?style=for-the-badge" alt="English"></a>
 </p>
 
-# dsh-awesome-hud
-
-为 DeepSeek Harness Web / 桌面端的聊天页加一块悬浮 HUD 面板：会话状态、上下文占用与一键压缩、Git 变更、子代理、任务与 MCP 启停，一屏看全。
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License: MIT"></a>
+  <a href="https://www.npmjs.com/package/dsh-awesome-hud"><img src="https://img.shields.io/npm/v/dsh-awesome-hud?style=for-the-badge&amp;logo=npm" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/dsh-awesome-hud"><img src="https://img.shields.io/badge/DSH-%E2%89%A5%200.2.1--rc.2-4d6bfe?style=for-the-badge" alt="DeepSeek Harness"></a>
+</p>
 
 > 点击会话页右上角的「HUD面板」开合面板。面板与官方右侧栏、[dsh-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar) 右侧栏互斥协作：侧栏展开时面板临时让位，不遮挡也不额外挤压正文。官方「会话面板」与本插件 HUD 面板互斥：打开一方会自动关闭另一方（打开 HUD 时会先点官方开关把它关掉），不会同时打开。
 
@@ -34,14 +34,16 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.27.1）](#️-升级说明v011x--v0271)
+- [⬆️ 升级说明（v0.11.x → v0.27.2）](#️-升级说明v011x--v0272)
 - [📄 许可证](#-许可证)
 
 ---
 
-## 🖼️ HUD面板
+## 🖼️ 界面效果
 
-![alt text](docs/hud-preview.png)
+下列截图均使用演示数据。
+
+[![浅色与深色模式下的 HUD 卡片](docs/hud-preview.png)](docs/hud-preview.png)
 
 ---
 
@@ -78,8 +80,6 @@
 - **会话菜单**：置顶 / 取消置顶、重命名、分支会话、复制会话 ID、复制会话名称、归档会话；
 - **重命名**：左键或在菜单里选「重命名」后，名称原位变为输入框，Enter 保存、Esc 取消、点其他位置也会保存。
 
-![会话模块](docs/module-session.png)
-
 ### 上下文模块
 
 标题右侧是「当前占用 / 最大上下文（占用率）」，进度条用颜色表示占用率；底部两行分别是会话统计（轮数、步数、tok/s）与 Token 用量（总量、缓存命中）。进度条默认单色，鼠标移入整个上下文模块（标题行、进度条与操作按钮、明细及统计行）即切换为分段样式，移出整个模块后恢复单色；在「HUD 设置 → 上下文」开启「始终显示分段进度条」后则始终分段。分段按七类细分：系统提示词、工具定义、用户消息、注入内容、技能注入、助手消息、工具结果；未占用的窗口区域保持灰色底。鼠标悬浮在进度条上会显示七类明细与各自占比，悬浮两行可看完整统计与用量明细。折叠后悬浮进度条时，提示框在七类明细下方另附会话统计与 Token 用量两行，分别受「显示会话统计 / Token 用量」开关与数据可用性控制；未折叠时提示框不追加这两行。占用明细、会话统计与 Token 用量悬停框在指针离开对应热区后立即隐藏，不延迟关闭。
@@ -91,12 +91,6 @@
 - **压缩**：会话空闲时可点，任务进行中置灰；点击后走上游 `/compact`。装了并启用了 billion-context 时，压缩由它接管、上游命令已被禁用，按钮改为弹出一条「billion-context 已接管官方 compact 指令，无法进行手动压缩」的说明，不做任何压缩尝试；
 - **交接** 点击「压缩」右侧下拉菜单中的「交接」。子代理以 `handoff-docs-create-n` 命名，将文档写入工作区的 `docs/handoff/` 目录。可在「子智能体」模块查看进度。
 
-![上下文模块](docs/module-context.png)
-
-折叠后样式：
-
-![上下文模块（折叠状态）](docs/module-context_folded.png)
-
 ### 用量模块
 
 - **DeepSeek 余额**：始终展示，没有数据时显示 `—`；
@@ -107,11 +101,7 @@
 
 前三项由两个关联插件提供：[dsh-account-usage](https://github.com/Ycet/dsh-account-usage)（余额与 OpenCode 用量）、[dsh-codex-subscription](https://github.com/WSL043/dsh-codex-subscription)（Codex 额度）；未安装或未启用时对应行不展示，设置项置灰并给出原因。
 
-![用量模块](docs/module-usage.png)
-
-折叠后样式：
-
-![用量模块（折叠状态）](docs/module-usage_folded.png)
+[![会话、上下文和用量模块，上下文显示分段进度条与占用明细](docs/demo-session-context-usage.png)](docs/demo-session-context-usage.png)
 
 ### 产物模块
 
@@ -122,11 +112,7 @@
 - **悬停操作**：鼠标悬浮在文件行上时，右侧出现操作栏——最左是 `@` 引用（把该文件加入聊天输入框），其后是用默认应用打开（图标与右键菜单同款关联应用图标，行为也与右键项一致）；鼠标离开即收起；
 - **右键菜单**：添加至聊天（以 `@` 引用加入聊天输入框）、在浮窗中打开、在 Finder / 资源管理器中显示（与会话模块工作区菜单同口径）、用默认应用打开、复制文件名称 / 相对路径 / 绝对路径。两项打开动作与 DSH 官方文件右键菜单一致：浮窗走官方 `sidebarRight`（不改动右侧栏的开合），默认应用走插件自己的宿主 `workspace/open-file`（自研启动链逐级确认应用真的起来，最后才用官方 `remote.session.openWorkspacePath` 兜底），标签按文件关联显示应用名（如「用 Visual Studio Code.app 打开」），关联查询未返回时先显示「使用默认应用打开」；旧版 DSH 缺少对应能力时这两项自动不出现。
 
-![产物模块](docs/module-outputs.png)
-
-右键菜单：
-
-![产物模块右键菜单](docs/module-outputs_right-click-menu.png)
+[![产物模块及产物文件右键菜单](docs/demo-outputs.png)](docs/demo-outputs.png)
 
 ### Git 模块
 
@@ -147,23 +133,15 @@
 - **二次确认**：合并至当前分支与三个 reset 的确认行都是「取消在左、确认在右」；分支删除图标为红色；
 - **revert**：撤销全部未暂存变更（未跟踪文件一并删除），操作前需要二次确认。
 
-![Git 模块](docs/module-git.png)
-
-右键菜单：
-
-![Git 模块右键菜单](docs/module-git_right-click-menu.png)
-
 #### graph 页面
 
 点模块里的「git graph」打开提交列表，分页加载（每页最多 80 条，滑到列表底部即出现「加载更多」按钮，点击加载下一页）；当前分支为蓝底白字，其他分支为灰底黑字。右键点击提交可复制短哈希 / 全哈希 / 提交标题，或从此处创建分支、合并至当前分支，以及 soft / mixed / hard reset；需要二次确认的操作，「取消」在左、「确认」在右。右上角关闭按钮左侧的「定位到 Head」会滚动到当前分支的 HEAD 并短暂高亮该提交；HEAD 不在当前页时自动继续加载后续页。鼠标在提交行上停留 500ms 后，完整提交信息显示在该行正上方或正下方；下方空间不足时自动翻到上方，并限制在视口安全边距内。
-
-![git graph 页面](docs/git-graph.png)
 
 #### commit 页面
 
 点「commit」提交暂存区；「AI generate」按提交规范生成提交信息，生成依据是「提示词 + 暂存区变更」，默认提示词里含日期与版本规范，可在弹窗顶部展开后修改并保存。没有暂存文件时按钮仍可打开弹窗，此时 commit 与 AI generate 置灰。
 
-![commit 页面](docs/git-commit.png)
+[![Git 模块、变更文件浮窗与右键菜单、Git Graph 与右键菜单、Git Commit 页面](docs/demo-git.png)](docs/demo-git.png)
 
 ### 任务模块
 
@@ -171,21 +149,17 @@
 
 已完成的任务收在列表下方，可展开查看。底部给出已完成、进行中与待处理的数量。没有任务时模块不展示。本轮正常结束且当前显示的清单全部完成后，模块自动隐藏。任务仍在进行、待处理或本轮异常中断时，模块保留。
 
-![任务模块](docs/module-tasks.png)
-
 ### 子智能体模块
 
 子代理按创建时间倒序排列，并按层级缩进。默认显示最新三条。正在执行显示转圈，失败显示红色圆叉，已完成显示绿色圆勾。悬停 200 毫秒显示 DSH 官方详情卡，点击在右侧栏打开对应会话。
 
-![子智能体模块](docs/module-subagents.png)
+[![子智能体悬停详情，以及未启用和启用时间线插件时的任务模块](docs/demo-subagents-tasks.png)](docs/demo-subagents-tasks.png)
 
 ### 计划清单模块
 
 计划清单用转圈、绿色圆勾和灰色圆斜杠分别标记待审批、已执行和已废弃的计划。默认显示三条。点击条目，在 DSH 官方浮窗中查看 Markdown 全文。悬停时可点 `@` 把全文引用到当前输入框，停留 200 毫秒显示名称、创建时间与状态。
 
-![计划清单模块](docs/module-plan-list.png)
-
-![计划全文页面](docs/plan-content.png)
+[![计划清单的悬停操作和详情，以及计划全文浮窗](docs/demo-plans.png)](docs/demo-plans.png)
 
 ### 便笺模块
 
@@ -204,13 +178,11 @@
 - **与聊天互通**：「从聊天导入」先清空便笺再写入输入框内容；「添加至聊天」先清空输入框再写入便笺内容（图片按便笺顺序加入），与 `@` 的「只追加不清空」语义不同；打开「清空」菜单，选择「清空图片」「清空文字」或「清空全部」后立即执行。点击「撤回」或在正文中按 `⌘Z` / `Ctrl+Z`，可恢复清空的内容或单独删除的图片，恢复时也会恢复对应的图片引用。
 - **图片预览**：点便笺图片放大，支持滚轮或触控板捏合缩放（25%–400%）、放大后拖拽平移、左右切换与 Esc 关闭；
 
-![便笺模块](docs/module-notes.png)
-
 ### 待办模块
 
 按工作区共享的待办清单：勾选条目即标记完成、取消勾选即恢复；在输入框输入内容按 Enter 新增，点条目文字可编辑，删除时需要确认；拖动行左侧的手柄调整顺序；已完成的待办收在「已完成 N」分组中，点分组栏展开或收起，分组栏右侧的「清空已完成」需要二次确认。标题显示已完成数与总数（如 3/7）。
 
-![待办模块](docs/module-todo.png)
+[![便笺列表、带彩色引用的便笺编辑浮窗和展开已完成项的待办模块](docs/demo-notes-todo.png)](docs/demo-notes-todo.png)
 
 ### MCP 模块
 
@@ -219,6 +191,8 @@
 ### 插件模块
 
 列出已安装的第三方插件（官方插件不在此列）：标题右侧显示「已启用 / 总数」，每行最左侧为插件图标，其后是插件名称、灰色版本标签与右侧启停开关，本插件恒在第一位且开关置灰。点插件名称可在插件管理页打开该插件；有兼容的正式更新时显示黄色「待更新」，有兼容的预发布更新时显示「有预发布更新」。已安装版本达到对应更新版本后，该标签消失。DSH 报告不兼容、文件缺失或启动失败等问题时，追加红色「异常」标签。会话页与新建会话页均可点击插件标题行或右上箭头打开完整列表。每次启动 DSH 时，HUD 在后台检查一次从包注册表安装的第三方插件。有正式版或预发布版更新时，标题右侧的计数标签显示黄色；弹窗将带「待更新」「有预发布更新」或「异常」标签的插件排在本插件之后。同组保持插件管理页顺序，状态标签全部消失后回到原位。点击启停开关左侧的更新图标可在当前页面打开 DSH 官方更新弹窗。同时有正式版和预发布版时，按钮优先打开正式版的更新弹窗。
+
+[![MCP 模块弹窗与插件模块弹窗](docs/demo-mcp-plugins.png)](docs/demo-mcp-plugins.png)
 
 ---
 
@@ -231,17 +205,7 @@
 - **保存**：有改动时「保存设置」可点，关闭与 Esc 都不保存；左下角「恢复默认」在鼠标位置弹出重置选项；
 - **置灰原因**：设置项不可用时置灰，说明文字用红色写明原因。
 
-HUD 设置页面（旧版布局示意）
-
-![HUD 设置弹窗](docs/hud-settings.png)
-
-使用说明页面：
-
-![使用说明](docs/usage-guide.png)
-
-更新日志页面：
-
-![更新日志](docs/changelog.png)
+[![HUD 设置、使用说明和更新日志页面](docs/demo-settings.png)](docs/demo-settings.png)
 
 面板行为：
 
@@ -259,13 +223,13 @@ HUD 设置页面（旧版布局示意）
 
 ## 🚀 快速开始
 
-npm、GitHub tag 和 Release 安装命令需等 v0.27.1 发布后使用。发布前可通过方式三安装本地源码。
+npm、GitHub tag 和 Release 安装命令需等 v0.27.2 发布后使用。发布前可通过方式三安装本地源码。
 
 **方式一：从 npm 安装（推荐，支持插件页一键更新）**
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.27.1
+dsh plugin --profile web add dsh-awesome-hud@0.27.2
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -277,7 +241,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.1
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.1"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.2"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -295,7 +259,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.1/dsh-awesome-hud-0.27.1.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.2/dsh-awesome-hud-0.27.2.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -308,7 +272,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.1
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.2
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -390,10 +354,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.27.1）
+## ⬆️ 升级说明（v0.11.x → v0.27.2）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.27.2** 插件模块和 MCP 模块弹窗的空态改用与变更文件浮窗一致的样式：居中图标和标题。
 
 **v0.27.1** 修复 Windows 文件资源管理器入口置灰和定位失败的问题。用默认应用打开文件时采用系统当前的文件关联。
 

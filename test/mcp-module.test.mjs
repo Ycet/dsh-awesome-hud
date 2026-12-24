@@ -93,6 +93,7 @@ function makeWorld(options = {}) {
       extractFunction("openMcpConnectorPage"),
       extractFunction("useOverlayDismiss"),
       extractFunction("HudListDialog"),
+      extractFunction("renderDialogEmptyState"),
       `let officialDialogRestore = ${JSON.stringify(options.restore ?? null)};`,
       "function officialDialogRestoreOf(kind) { return officialDialogRestore !== null && officialDialogRestore.kind === kind ? officialDialogRestore : null; }",
       "function clearOfficialDialogRestore(kind) { if (officialDialogRestore !== null && officialDialogRestore.kind === kind) officialDialogRestore = null; }",
@@ -251,11 +252,22 @@ test("MCP 点击标题打开列表弹窗，两个标签页分别展示且不受�
   assert.equal(nodes(world.render(props)).some((node) => node.props?.role === "dialog"), false);
 });
 
-test("MCP 空列表也能打开弹窗，官方标签页显示独立空态", () => {
+test("MCP 空列表也能打开弹窗，两个标签页都显示与变更文件浮窗一致的空态", () => {
   const world = makeWorld();
-  assert.equal(textOf(byClass(world.openList({}), "hud-row-label")[0]), zh.mcpNone);
-  const official = world.openTab({}, zh.mcpTabOfficial);
-  assert.equal(textOf(byClass(official, "hud-row-label")[0]), zh.mcpOfficialEmpty);
+  const checkEmpty = (tree, kind, title) => {
+    const empty = byClass(tree, "hud-dialog-empty");
+    assert.equal(empty.length, 1, "空态使用独立容器");
+    assert.equal(empty[0].props["data-kind"], kind);
+    assert.equal(byClass(tree, "hud-row-label").length, 0, "不再渲染旧的行式空态");
+    assert.equal(byClass(empty[0], "hud-dialog-empty-art")[0].props["aria-hidden"], "true");
+    const icon = nodes(empty[0]).find((node) => node.type === "Icon");
+    assert.equal(icon.props.name, "mcp");
+    assert.equal(icon.props.size, 24, "圆环内图标与变更文件浮窗一致为 24px");
+    assert.equal(textOf(byClass(empty[0], "hud-dialog-empty-title")[0]), title);
+    assert.equal(byClass(empty[0], "hud-dialog-empty-hint").length, 0, "空态只显示图标和标题，不带说明文字");
+  };
+  checkEmpty(world.openList({}), "mcp-custom", zh.mcpNone);
+  checkEmpty(world.openTab({}, zh.mcpTabOfficial), "mcp-official", zh.mcpOfficialEmpty);
 });
 
 test("启停分派：连接器带 kind 与包名，自定义 MCP 传 server；需重启时 toast 提示", async () => {

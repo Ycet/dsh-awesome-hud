@@ -2,20 +2,20 @@
   <img src="icon.png" width="96" height="96" alt="dsh-awesome-hud plugin icon">
 </p>
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License: MIT"></a>
-  <a href="https://www.npmjs.com/package/dsh-awesome-hud"><img src="https://img.shields.io/npm/v/dsh-awesome-hud?style=for-the-badge&amp;logo=npm" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/dsh-awesome-hud"><img src="https://img.shields.io/badge/DSH-%E2%89%A5%200.2.1--rc.2-4d6bfe?style=for-the-badge" alt="DeepSeek Harness"></a>
-</p>
+# dsh-awesome-hud
+
+A floating HUD panel for DeepSeek Harness Web and desktop chat pages: session state, context usage with one-click compaction, Git changes, subagents, tasks and MCP switches in one place.
 
 <p align="center">
   <a href="README.md"><img src="https://img.shields.io/badge/简体中文-red?style=for-the-badge" alt="简体中文"></a>
   <a href="README_en.md"><img src="https://img.shields.io/badge/English-blue?style=for-the-badge" alt="English"></a>
 </p>
 
-# dsh-awesome-hud
-
-A floating HUD panel for DeepSeek Harness Web and desktop chat pages: session state, context usage with one-click compaction, Git changes, subagents, tasks and MCP switches in one place.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License: MIT"></a>
+  <a href="https://www.npmjs.com/package/dsh-awesome-hud"><img src="https://img.shields.io/npm/v/dsh-awesome-hud?style=for-the-badge&amp;logo=npm" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/dsh-awesome-hud"><img src="https://img.shields.io/badge/DSH-%E2%89%A5%200.2.1--rc.2-4d6bfe?style=for-the-badge" alt="DeepSeek Harness"></a>
+</p>
 
 > Click “HUD panel” at the top right of a chat page to open the panel. It shares space with the official right sidebar and [dsh-better-sidebar](https://github.com/omdsh-dev/DSH-better-sidebar): while a sidebar is open the panel steps aside, so nothing is covered and the chat body is not squeezed twice. The official session panel and the HUD panel are mutually exclusive: opening one closes the other (opening the HUD first clicks the official toggle), so they never stay open together.
 
@@ -34,14 +34,16 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.1)](#️-upgrade-notes-v011x--v0271)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.2)](#️-upgrade-notes-v011x--v0272)
 - [📄 License](#-license)
 
 ---
 
-## 🖼️ HUD Panel
+## 🖼️ Panel preview
 
-![alt text](docs/hud-preview.png)
+The screenshots below use demo data.
+
+[![HUD card in light and dark modes](docs/hud-preview.png)](docs/hud-preview.png)
 
 ---
 
@@ -78,8 +80,6 @@ Shows the workspace name, the session name, the session state, and one chip with
 - **Session menu**: pin or unpin, rename, branch session, copy session ID, copy session name, archive session;
 - **Rename**: a left click, or the rename item of the menu, turns the name into an input in place; Enter saves, Esc cancels and a click elsewhere also saves.
 
-![Session module](docs/module-session.png)
-
 ### Context module
 
 The title shows the current fill, the limit and the ratio; the bar color shows the fill ratio. The two lines below hold the session stats (turns, steps, tok/s) and the token usage (total, cache hits). The bar is single color by default. While the pointer is anywhere in the Context module (its title row, bar and action buttons, breakdown and stats lines), the bar switches to the segmented style; leaving the module restores single color. With “Always show segmented bar” on in HUD settings → Context, it stays segmented all the time. The seven segments are system prompt, tool definitions, user messages, injected content, skill injections, assistant messages and tool results. The unused part of the window stays grey. Hovering the bar shows the seven categories with their share; hovering the stats or usage line shows its full details. When the module is folded, hovering the bar shows the seven categories below which the tooltip adds two lines for session stats and token usage, each controlled by the existing stats / usage display switches and data availability; an unfolded bar tooltip does not add those two lines. The breakdown, session stats and token usage hover cards close as soon as the pointer leaves their trigger area, with no delay.
@@ -91,12 +91,6 @@ A folded context module always keeps the usage bar and its folded tooltip while 
 - **Compact**: available while the session is idle, greyed while a task runs; a click runs the upstream `/compact`. When billion-context is installed and enabled, it owns compaction and the upstream command is disabled, so the button instead shows a notice that billion-context has taken over the official compact command and manual compaction is unavailable, without attempting anything;
 - **Handoff** Choose Handoff from the menu to the right of Compact. A subagent named `handoff-docs-create-n` writes the document to the workspace’s `docs/handoff/` directory. Follow its progress in Subagents.
 
-![Context module](docs/module-context.png)
-
-Folded style:
-
-![Context module (folded)](docs/module-context_folded.png)
-
 ### Usage module
 
 - **DeepSeek balance**: always shown, a dash when there is no data;
@@ -107,11 +101,7 @@ Folded style:
 
 The first three lines come from two related plugins: [dsh-account-usage](https://github.com/Ycet/dsh-account-usage) (balance and OpenCode usage) and [dsh-codex-subscription](https://github.com/WSL043/dsh-codex-subscription) (Codex quota). Without them the matching line is hidden and the setting is greyed with a reason.
 
-![Usage module](docs/module-usage.png)
-
-Folded style:
-
-![Usage module (folded)](docs/module-usage_folded.png)
+[![Session, context and usage modules with a segmented context bar and token breakdown](docs/demo-session-context-usage.png)](docs/demo-session-context-usage.png)
 
 ### Outputs module
 
@@ -122,11 +112,7 @@ Lists the documents, sheets, slides, images, videos and txt files this session a
 - **Hover actions**: a hover on a file row shows a bar on the right — the leftmost `@` quotes the file into the chat input, followed by open in the default application (the same associated-application icon and behaviour as the context menu); the bar hides when the pointer leaves;
 - **Context menu**: add to chat (an `@` reference in the chat input), open in a floating panel, show in Finder or File Explorer (the same wording as the workspace menu), open in the default application, and copy the file name, the relative path or the absolute path. The two open actions match the official DSH file menu: the floating panel goes through the official `sidebarRight` without toggling the right column, and the default application goes through the plugin's own host route `workspace/open-file` (its own launch chain confirms that the application really started and falls back to the official `remote.session.openWorkspacePath` only as the last step); the label names the associated application when it is known (for example, "Open in Visual Studio Code.app") and falls back to "Open in default application" until the association query answers. A DSH version without either capability hides that row instead of showing a dead item.
 
-![Outputs module](docs/module-outputs.png)
-
-Context menu:
-
-![Outputs module context menu](docs/module-outputs_right-click-menu.png)
+[![Outputs module and the output file context menu](docs/demo-outputs.png)](docs/demo-outputs.png)
 
 ### Git module
 
@@ -147,23 +133,15 @@ The title shows the current branch and the current changed file count. The count
 - **Second confirm**: the merge and the three reset prompts both read Cancel on the left and the action on the right, and the branch delete icon is red;
 - **Revert**: reverts every unstaged change (untracked files are deleted too) and asks for confirmation first.
 
-![Git module](docs/module-git.png)
-
-Context menu:
-
-![Git module context menu](docs/module-git_right-click-menu.png)
-
 #### Graph page
 
 The “git graph” button opens the commit list, loaded page by page (80 commits per page; scrolling the list to the bottom reveals a “Load more” button that loads the next page). The current branch is a blue chip and other branches are grey. A right click on a commit copies the short or full hash or the subject, creates a branch from it, merges it into the current branch, or runs a soft, mixed or hard reset, and every prompt that needs a second confirm puts Cancel on the left and the action on the right. The “Locate HEAD” button left of the close button scrolls to the HEAD of the current branch and briefly highlights that commit; when the HEAD is not on the loaded page, more pages load automatically. Hovering a commit row for 500ms shows the full commit info just above or below that row; it flips upward when the lower space is tight and stays within the viewport margin.
-
-![Git graph page](docs/git-graph.png)
 
 #### Commit page
 
 “commit” commits the staged files; “AI generate” writes a commit message from the prompt plus the staged changes. The default prompt holds the date and version rules and can be edited and saved from the top of the dialog. With nothing staged the button still opens the dialog, where commit and AI generate stay disabled.
 
-![Commit page](docs/git-commit.png)
+[![Git module, changed files and Git Graph with context menus, and the Git Commit dialog](docs/demo-git.png)](docs/demo-git.png)
 
 ### Tasks module
 
@@ -171,21 +149,17 @@ The list uses native DSH icons for pending, in-progress, and completed tasks, an
 
 Completed tasks stay at the bottom and can be expanded. The bottom line gives the done, running and pending counts. The module stays hidden without tasks. It also hides when the turn ends normally and every task in the current list is complete. The module stays visible while tasks are pending or in progress, or when a turn is interrupted.
 
-![Tasks module](docs/module-tasks.png)
-
 ### Subagents module
 
 Subagents appear newest first and indent by level. The first three are visible by default. A spinner marks running tasks, a red circled cross marks failures, and a green circled check marks completions. Hover for 200 ms to see the native details card, or click to open the subagent in the right sidebar.
 
-![Subagents module](docs/module-subagents.png)
+[![Subagent hover details and the Tasks module with Timeline disabled and enabled](docs/demo-subagents-tasks.png)](docs/demo-subagents-tasks.png)
 
 ### Plan list module
 
 A spinner marks plans pending approval, a green circled check marks executed plans, and a grey circle with a slash marks discarded plans. Three rows appear by default. Click a row to view the full Markdown plan in a native DSH floating panel. Hover to quote it into the composer with `@`, or wait 200 ms to see its name, creation time, and state.
 
-![Plan list module](docs/module-plan-list.png)
-
-![Full plan page](docs/plan-content.png)
+[![Plan list with hover actions and details, and the full plan in a floating panel](docs/demo-plans.png)](docs/demo-plans.png)
 
 ### Notes module
 
@@ -204,13 +178,11 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 - **With the chat**: “Import” clears the note first and writes the input content; “Send to chat” clears the input first and writes the note, adding images in note order, which differs from the append-only `@` button; Open the **Clear** menu and choose **Clear images**, **Clear text**, or **Clear all** to apply the action immediately. Use **Undo** or press `Cmd+Z` / `Ctrl+Z` in the editor to restore cleared content or a deleted image and its references.
 - **Image preview**: a click on a note image zooms it; the wheel or a trackpad pinch zooms between 25% and 400%, a drag pans a zoomed image, and the arrow keys switch images or Esc closes;
 
-![Notes module](docs/module-notes.png)
-
 ### To-do module
 
 A to-do list shared per workspace: a check marks an item done and a second click restores it; type in the input and press Enter to add an item; a click on the item text edits it and a delete asks first; drag the handle at the left of a row to change the order. Completed items sit in a Completed N group: click the group bar to expand or collapse it, and use Clear completed on its right to remove them after a confirmation. The title shows done and total counts, such as 3/7.
 
-![To-do module](docs/module-todo.png)
+[![Notes list, floating note editor with highlighted references, and to-do list with completed items expanded](docs/demo-notes-todo.png)](docs/demo-notes-todo.png)
 
 ### MCP module
 
@@ -219,6 +191,8 @@ Shares its rows with the official Plugins - Connectors page: installed official 
 ### Plugins module
 
 Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. Compatible stable updates add a yellow **Update** tag. Compatible prereleases add a **Prerelease update** tag. Each tag clears when the installed version reaches the version it refers to. A red **Issue** tag appears when DSH reports an incompatibility, missing files, or a startup failure. Click the Plugins header or its up-right arrow to open the full list on the session or blank session page. At each DSH startup, HUD checks registry-installed third-party plugins once in the background. The header count turns yellow when a stable or prerelease update is available. In the dialog, plugins with Update, Prerelease update, or Issue tags follow dsh-awesome-hud. Plugins keep their plugin manager order within each group and return to their original place when all status tags clear. Click the update icon next to the switch to open the DSH update dialog on the current page. When both a stable and a prerelease update are available, the button opens the stable update.
+
+[![MCP and plugin module dialogs](docs/demo-mcp-plugins.png)](docs/demo-mcp-plugins.png)
 
 ---
 
@@ -231,17 +205,7 @@ Click the gear at the top right of the Session module to open the settings dialo
 - **Save**: “Save settings” turns active after a change; closing the dialog or Esc discards; “Reset to defaults” opens its menu at the pointer;
 - **Disabled rows**: an unavailable setting is greyed and its hint turns red to give the reason.
 
-HUD settings page (previous layout)
-
-![HUD settings dialog](docs/hud-settings.png)
-
-Usage guide page:
-
-![Usage guide page](docs/usage-guide.png)
-
-Changelog page:
-
-![Changelog page](docs/changelog.png)
+[![HUD settings, Usage guide and Changelog tabs](docs/demo-settings.png)](docs/demo-settings.png)
 
 Panel behaviour:
 
@@ -259,13 +223,13 @@ Panel behaviour:
 
 ## 🚀 Quick Start
 
-The npm, GitHub tag and Release commands require a published v0.27.1. To try the local source before release, use option three.
+The npm, GitHub tag and Release commands require a published v0.27.2. To try the local source before release, use option three.
 
 **Option 1: install from npm (recommended; the plugin page can update it)**
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.1
+dsh plugin --profile web add dsh-awesome-hud@0.27.2
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -277,7 +241,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.1
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.1"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.2"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -295,7 +259,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.1/dsh-awesome-hud-0.27.1.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.2/dsh-awesome-hud-0.27.2.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -308,7 +272,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.1
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.2
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -390,10 +354,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.1)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.2)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.2** The Plugins and MCP dialogs use the same empty state as the Changed files panel: a centered icon and title.
 
 **v0.27.1** Fixes disabled File Explorer actions and failed reveals on Windows. Opening a file with its default app uses the current system association.
 

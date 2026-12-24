@@ -5646,6 +5646,20 @@ window.__ModuleLoader__.load({
 				return modal;
 			}
 
+			/**
+			 * v0.27.2：插件 / MCP 弹窗的空态。
+			 * 结构沿用变更文件浮窗空态（hud-git-files-state）：居中圆环图标 + 标题。
+			 * 这里写成普通函数直接返回节点，便于测试在精简运行时里直接遍历节点树。
+			 */
+			function renderDialogEmptyState(props) {
+				return react.createElement("div", { className: "hud-dialog-empty", "data-kind": props.kind },
+					react.createElement("div", { className: "hud-dialog-empty-inner" },
+						react.createElement("div", { className: "hud-dialog-empty-art", "aria-hidden": "true" },
+							react.createElement("span", { className: "hud-dialog-empty-art-ring" },
+								react.createElement(Icon, { name: props.icon, size: 24 }))),
+						react.createElement("div", { className: "hud-dialog-empty-title" }, props.title)));
+			}
+
 			function McpModule(props) {
 				const restoredDialog = officialDialogRestoreOf("mcp");
 				const [toggling, setToggling] = react.useState(null);
@@ -5754,10 +5768,10 @@ window.__ModuleLoader__.load({
 						react.createElement("div", { className: "hud-dialog-tab-body", role: "tabpanel" },
 							tab === "official"
 								? (officialServers.length === 0
-									? react.createElement("div", { className: "hud-row hud-usage-row" }, react.createElement("span", { className: "hud-row-label" }, t("mcpOfficialEmpty")))
+									? renderDialogEmptyState({ kind: "mcp-official", icon: "mcp", title: t("mcpOfficialEmpty") })
 									: officialServers.map(renderRow))
 								: (customServers.length === 0
-									? react.createElement("div", { className: "hud-row hud-usage-row" }, react.createElement("span", { className: "hud-row-label" }, t("mcpNone")))
+									? renderDialogEmptyState({ kind: "mcp-custom", icon: "mcp", title: t("mcpNone") })
 									: customServers.map(renderRow)))) : null);
 			}
 
@@ -6029,10 +6043,10 @@ window.__ModuleLoader__.load({
 						react.createElement("div", { className: "hud-dialog-tab-body", role: "tabpanel" },
 							tab === "official"
 								? (officialList.length === 0
-									? react.createElement("div", { className: "hud-row hud-usage-row" }, react.createElement("span", { className: "hud-row-label" }, t("pluginsOfficialEmpty")))
+									? renderDialogEmptyState({ kind: "plugins-official", icon: "plugins", title: t("pluginsOfficialEmpty") })
 									: officialList.map(renderRow))
 								: (orderedPlugins.length === 0
-									? react.createElement("div", { className: "hud-row hud-usage-row" }, react.createElement("span", { className: "hud-row-label" }, t("pluginsEmpty")))
+									? renderDialogEmptyState({ kind: "plugins-custom", icon: "plugins", title: t("pluginsEmpty") })
 									: orderedPlugins.map(renderRow)))) : null);
 			}
 

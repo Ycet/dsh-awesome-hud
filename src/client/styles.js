@@ -570,7 +570,26 @@ body:not([data-ds-dark-theme]) .hud-settings-modal .hud-select-trigger:is(:hover
   width:28px;height:28px;border-radius:7px;background:transparent
 }
 .hud-plugin-popup-card :is(.hud-mcp-gear,.hud-plugin-update):hover:not(:disabled){background:var(--hud-ui-fill)}
-.hud-plugin-popup-card .hud-usage-row{padding:12px 3px;color:var(--hud-ui-muted)}
+/* v0.27.2：插件 / MCP 弹窗空态沿用变更文件浮窗空态：居中圆环图标与标题。 */
+.hud-plugin-popup-card .hud-dialog-empty{
+  flex:1 1 auto;min-width:0;min-height:0;display:flex;box-sizing:border-box;padding:24px 22px
+}
+.hud-plugin-popup-card .hud-dialog-empty-inner{
+  display:flex;flex-direction:column;align-items:center;gap:6px;margin:auto;max-width:100%;text-align:center
+}
+.hud-plugin-popup-card .hud-dialog-empty-art{
+  position:relative;width:72px;height:72px;margin-bottom:8px;display:flex;align-items:center;justify-content:center
+}
+.hud-plugin-popup-card .hud-dialog-empty-art-ring{
+  display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;
+  background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,transparent);
+  color:var(--dsw-alias-state-business-primary)
+}
+.hud-plugin-popup-card .hud-dialog-empty-art-ring .hud-icon{color:inherit}
+.hud-plugin-popup-card .hud-dialog-empty-art-ring .hud-icon[data-size="24"] svg{width:24px!important;height:24px!important}
+.hud-plugin-popup-card .hud-dialog-empty-title{
+  font-size:14px;line-height:22px;font-weight:600;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere
+}
 
 /* 便笺、待办的清空与覆盖确认：独立说明，次操作与危险确认分开。 */
 :is([data-hud-dialog=clear],[data-hud-dialog=overwrite-chat]){--hud-dialog-width:365px}

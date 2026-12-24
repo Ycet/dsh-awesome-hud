@@ -1,4 +1,7 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.2", date: "2026-12-24", groups: [
+					{ title: "changelogGroupUi", items: ["changelog0272DialogEmpty"] },
+				] },
 				{ version: "v0.27.1", date: "2026-12-23", groups: [
 					{ title: "changelogGroupFix", items: ["changelog0271WindowsFileActions"] },
 				] },
@@ -93,12 +96,6 @@
 					{ title: "changelog0232GroupPluginsPopup", items: ["changelog0232PluginsPopup", "changelog0232PluginsPagedDisabled"] },
 					{ title: "changelog0232GroupMcp", items: ["changelog0232McpPaged"] },
 					{ title: "changelog0232GroupLook", items: ["changelog0232IconSparkle", "changelog0232NoSelect"] },
-				] },
-				{ version: "v0.23.1", date: "2026-12-10", groups: [
-					{ title: "changelog0231GroupPlan", items: ["changelog0231PlanActions"] },
-					{ title: "changelog0231GroupOutputs", items: ["changelog0231ForkInherit"] },
-					{ title: "changelog0231GroupPlugins", items: ["changelog0231PluginsPaged"] },
-					{ title: "changelog0231GroupWeb", items: ["changelog0231WebDetail", "changelog0231WebOutputs"] },
 				] },
 			];
 

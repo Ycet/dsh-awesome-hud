@@ -88,6 +88,7 @@ function makeWorld(options = {}) {
       "async " + extractFunction("openOfficialPluginUpdate"),
       extractFunction("useOverlayDismiss"),
       extractFunction("HudListDialog"),
+      extractFunction("renderDialogEmptyState"),
       `let officialDialogRestore = ${JSON.stringify(options.restore ?? null)};`,
       "function officialDialogRestoreOf(kind) { return officialDialogRestore !== null && officialDialogRestore.kind === kind ? officialDialogRestore : null; }",
       "function clearOfficialDialogRestore(kind) { if (officialDialogRestore !== null && officialDialogRestore.kind === kind) officialDialogRestore = null; }",
@@ -257,10 +258,24 @@ test("插件模块：点击标题直接打开完整列表，关闭后只显示�
   assert.equal(nodes(world.render(props)).some((node) => node.props?.role === "dialog"), false);
 });
 
-test("插件模块：空列表也能打开弹窗", () => {
+/** 断言弹窗空态的结构：圆环图标 + 标题（与变更文件浮窗空态一致）。 */
+const assertDialogEmpty = (tree, kind, title) => {
+  const empty = byClass(tree, "hud-dialog-empty");
+  assert.equal(empty.length, 1, "空态使用独立容器");
+  assert.equal(empty[0].props["data-kind"], kind);
+  assert.equal(byClass(tree, "hud-row-label").length, 0, "不再渲染旧的行式空态");
+  assert.equal(byClass(empty[0], "hud-dialog-empty-art")[0].props["aria-hidden"], "true");
+  const icon = nodes(empty[0]).find((node) => node.type === "Icon");
+  assert.equal(icon.props.name, "plugins");
+  assert.equal(icon.props.size, 24, "圆环内图标与变更文件浮窗一致为 24px");
+  assert.equal(textOf(byClass(empty[0], "hud-dialog-empty-title")[0]), title);
+  assert.equal(byClass(empty[0], "hud-dialog-empty-hint").length, 0, "空态只显示图标和标题，不带说明文字");
+};
+
+test("插件模块：空列表也能打开弹窗，显示与变更文件浮窗一致的空态", () => {
   const world = makeWorld();
   const opened = openList(world, baseProps(world, []));
-  assert.equal(byClass(opened, "hud-row-label")[0].children[0], zh.pluginsEmpty);
+  assertDialogEmpty(opened, "plugins-custom", zh.pluginsEmpty);
 });
 
 test("插件模块：弹窗标签页默认展示自定义插件，官方插件在另一标签页", async () => {
@@ -314,7 +329,7 @@ test("插件模块：官方插件为空时显示官方空态，重新打开弹�
   const world = makeWorld();
   const props = { ...baseProps(world, [selfRow]), officialPlugins: [] };
   const officialTree = openTab(world, props, zh.pluginsTabOfficial);
-  assert.equal(textOf(byClass(officialTree, "hud-row-label")[0]), zh.pluginsOfficialEmpty);
+  assertDialogEmpty(officialTree, "plugins-official", zh.pluginsOfficialEmpty);
 
   const dialog = nodes(officialTree).find((node) => node.props?.role === "dialog");
   byClass(dialog, "hud-modal-close")[0].props.onClick();
