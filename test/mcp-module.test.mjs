@@ -19,6 +19,7 @@ function makeWorld(options = {}) {
       ...(options.layout === null ? { selectPanel: undefined } : {}),
     },
     pluginNavigation: {
+      openSection: options.openSection,
       openList: () => { calls.openList += 1; },
       ...(options.noOpenBundle === true ? {} : {
         openBundle: (name) => {
@@ -320,6 +321,28 @@ test("齿轮 L1：官方连接器调用官方 openBundle 打开插件详情；�
   assert.deepEqual(world.calls.tabs, ["connectors"]);
   assert.deepEqual(plain(world.calls.views), [{ kind: "tabPage", tab: "connectors", page: "server:mcp-gpt-image" }]);
   assert.deepEqual(plain(world.context.__officialReturnLog.at(-1)), ["mcp", "custom"]);
+});
+
+test("DSH 0.4 自定义 MCP 齿轮直达所选服务，保留弹窗来源且不触发开关", () => {
+  const opened = [];
+  const world = makeWorld({ openSection: (...args) => opened.push(args) });
+  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
+  const gears = nodes(tree).filter(node => node.props?.className?.includes("hud-mcp-gear"));
+  gears[0].props.onClick();
+  assert.deepEqual(opened, [["connectors", "server:mcp-gpt-image"]]);
+  assert.deepEqual(world.calls.tabs, []);
+  assert.deepEqual(world.calls.views, []);
+  assert.deepEqual(world.calls.rpc, []);
+  assert.deepEqual(plain(world.context.__officialReturnLog), [["mcp", "custom"]]);
+});
+
+test("DSH 0.4 导航服务抛错时仍按分区定位停用中的自定义 MCP", () => {
+  const world = makeWorld({ openSection() { throw new Error("暂不可用"); } });
+  const tree = world.openList({ servers: ROWS, enabled: 2, total: 4 });
+  gearOf(byClass(tree, "hud-mcp-row")[1]).props.onClick();
+  assert.deepEqual(world.calls.tabs, ["installed"]);
+  assert.deepEqual(plain(world.calls.views), [{ kind: "section", sectionId: "connectors", entryId: "server:mcp-tencent-docs" }]);
+  assert.deepEqual(world.calls.rpc, []);
 });
 
 test("MCP 模块：从官方详情返回后按原标签页恢复弹窗", () => {

@@ -21,7 +21,7 @@
 					const list = loadJsonStorage(TODOS_STORAGE_KEY)?.[scope.key];
 					return normalizeTodoList(list);
 				}
-				migrateWorkspaceStorage(scope.key, props.workspaceCandidates);
+				migrateWorkspaceStorage(scope.key, props.workspaceCandidates, props.workspacePaths);
 				return normalizeTodoList(loadJsonStorage(TODOS_STORAGE_KEY)?.[scope.key]);
 			}
 
@@ -56,9 +56,9 @@
 				}, [scope.key]);
 				react.useEffect(() => {
 					if (!scope.workspace || !props.workspaceCandidates?.length) return;
-					migrateWorkspaceStorage(scope.key, props.workspaceCandidates);
+					migrateWorkspaceStorage(scope.key, props.workspaceCandidates, props.workspacePaths);
 					setTodos(normalizeTodoList(loadJsonStorage(TODOS_STORAGE_KEY)?.[scope.key]));
-				}, [scope.key, props.workspaceCandidates?.join("\0")]);
+				}, [scope.key, props.workspaceCandidates?.join("\0"), props.workspacePaths?.join("\0")]);
 				/**
 				 * @param next 本次操作后的列表
 				 * @param removedIds 本次显式删除的条目 id（差量语义，见 persistWorkspaceTodos）

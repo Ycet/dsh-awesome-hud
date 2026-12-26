@@ -110,7 +110,7 @@ test('宿主 workspace/reveal-dir：非文件夹、越界软链与不存在分�
 
 test('客户端：Git 文件夹定位改走 workspace/reveal-dir，菜单不再给文件夹提供默认应用打开', async () => {
   const client = await readFile(join(root, 'lib/client.js'), 'utf8');
-  assert.match(client, /await call\("workspace\/reveal-dir", \{ sessionId: props\.sessionId, cwd: props\.cwd, path \}\)/);
+  assert.match(client, /await call\("workspace\/reveal-dir", \{ \.\.\.gitTarget, path \}\)/);
   // v0.22.0：文件夹主路径是 workspace/reveal-dir；`workspace/reveal` 只作为旧宿主（无该路由）的兜底。
   const dirBranch = client.slice(
     client.indexOf('if (isDirectory) {'),

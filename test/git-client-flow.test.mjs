@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { clientSource, extractArrowHandler, extractFunction as extractRaw, hudClient, moduleOf, nodes } from './helpers/client-harness.mjs';
+import { clientSource, extractConst, extractArrowHandler, extractFunction as extractRaw, hudClient, moduleOf, nodes } from './helpers/client-harness.mjs';
 
 test('保存和恢复 Git 提交提示词均显示成功 toast', async () => {
   const toasts = [];
@@ -66,6 +66,7 @@ function createStub(extra = {}) {
     __calls: calls,
     ...extra.globals,
   });
+  vm.runInContext(extractConst("gitTarget"), context);
   return { context, calls, toasts };
 }
 

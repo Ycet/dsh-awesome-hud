@@ -273,7 +273,9 @@
 					// 标题编号只增不复用：nextNumber 存在旧值就沿用，否则取现有最大编号 + 1。
 					const highest = notes.length === 0 ? 0 : nextNoteNumber(notes) - 1;
 					const stored = Number.isFinite(raw.nextNumber) && raw.nextNumber >= 1 ? Math.floor(raw.nextNumber) : 0;
-					return { notes, height, legacy: false, imageSource: raw.imageSource, nextNumber: Math.max(stored, highest + 1, 1) };
+					return { notes, height, legacy: false, imageSource: raw.imageSource,
+						...(Array.isArray(raw.imageSources) ? { imageSources: raw.imageSources } : {}),
+						nextNumber: Math.max(stored, highest + 1, 1) };
 				}
 				if (typeof raw.text === "string" || Number.isFinite(raw.updatedAt)) {
 					return {
@@ -312,7 +314,7 @@
 					if (doc.legacy) persistNoteDocument(scope, doc);
 					return doc;
 				}
-				migrateWorkspaceStorage(scope.key, props.workspaceCandidates);
+				migrateWorkspaceStorage(scope.key, props.workspaceCandidates, props.workspacePaths);
 				const doc = readNoteDocument(scope.key);
 				if (doc === null) return empty;
 				// v3 单便笺：首帧即写回 v4（幂等），避免面板在 effect 未执行时仍停留旧结构。
@@ -325,6 +327,7 @@
 				const payload = {
 					v: NOTE_STORAGE_VERSION,
 					...(typeof doc.imageSource === "string" ? { imageSource: doc.imageSource } : {}),
+					...(Array.isArray(doc.imageSources) ? { imageSources: doc.imageSources } : {}),
 					height: typeof doc.height === "number" ? doc.height : NOTE_DEFAULT_HEIGHT,
 					notes: Array.isArray(doc.notes) ? doc.notes : [],
 					nextNumber: Number.isFinite(doc.nextNumber) && doc.nextNumber >= 1 ? Math.floor(doc.nextNumber) : 1,
@@ -1016,12 +1019,12 @@ const COMPOSER_IMAGE_LIMIT = 20;
 			}
 
 			function openNoteFloat(props, noteId) {
-				const { sessionId, workspaceKey, workspaceCandidates, sendSessionId, noteMaxCount } = props;
+				const { sessionId, workspaceKey, workspaceCandidates, workspacePaths, sendSessionId, noteMaxCount } = props;
 				const targetSessionId = sendSessionId ?? sessionId;
 				// 列表按设置打开。编辑器内切换便笺时沿用标签页当前所在的位置。
 				const destination = (props.editorPlacement ?? props.noteDestination) === "sidebar" ? "sidebar" : "float";
 				return openHudContentTab(NOTE_EDITOR_TAB, targetSessionId,
-					{ sessionId, workspaceKey, workspaceCandidates, sendSessionId, noteMaxCount, noteId },
+					{ sessionId, workspaceKey, workspaceCandidates, workspacePaths, sendSessionId, noteMaxCount, noteId },
 					{ destination, key: targetSessionId });
 			}
 
@@ -1088,12 +1091,12 @@ const COMPOSER_IMAGE_LIMIT = 20;
 				docRef.current = doc;
 				react.useEffect(() => {
 					if (!scope.workspace || !props.workspaceCandidates?.length) return;
-					migrateWorkspaceStorage(scope.key, props.workspaceCandidates);
+					migrateWorkspaceStorage(scope.key, props.workspaceCandidates, props.workspacePaths);
 					const next = readNoteDocument(scope.key);
 					if (next === null) return;
 					if (next.legacy) persistNoteDocument(scope, next);
 					setDoc(next);
-				}, [scope.key, props.workspaceCandidates?.join("\0")]);
+				}, [scope.key, props.workspaceCandidates?.join("\0"), props.workspacePaths?.join("\0")]);
 				const viewRef = react.useRef(view);
 				viewRef.current = view;
 				const imagesRef = react.useRef(images);
@@ -1456,8 +1459,22 @@ const COMPOSER_IMAGE_LIMIT = 20;
 				// 迁入的旧图片首次读取时继承。空映射也会覆盖继承值。
 				const readScopeImages = async () => {
 					const own = await readNoteImageValue(scope.key);
+					if (own !== null) return own;
+					if (Array.isArray(docRef.current.imageSources)) {
+						const map = Object.create(null);
+						for (const source of docRef.current.imageSources) {
+							if (!Array.isArray(source?.keys) || !source.keys.length) continue;
+							const images = await readNoteImageValue(source.path) ?? await readNoteImageValue(source.fallback);
+							// v3 的数组只属于首条便笺，v4 的映射按便笺图片键读取。
+							if (Array.isArray(images)) map[source.keys[0]] ??= images;
+							else for (const key of source.keys) {
+								if (Array.isArray(images?.[key])) map[key] ??= images[key];
+							}
+						}
+						return map;
+					}
 					const source = docRef.current.imageSource;
-					if (own !== null || typeof source !== "string" || source === scope.key) return own;
+					if (typeof source !== "string" || source === scope.key) return null;
 					return readNoteImageValue(source);
 				};
 				const imageKeyFor = noteId => docRef.current.notes.find(note => note.id === noteId)?.imageKey ?? noteId;

@@ -38,7 +38,7 @@ test('文件行左键优先打开官方「本地变更」，右键弹原菜单',
   assert.ok(local > 0 && official > local && fallback > official, '本地变更优先，旧入口依次回退');
   assert.ok(preview > fallback, 'better-sidebar 之后退回官方文件预览');
   assert.match(source, /sidebarRight\.openResource\(review\.address, \{ params: \{ index: review\.index \} \}\)/);
-  assert.match(source, /call\("git\/file-preview", \{ sessionId: props\.sessionId, cwd: props\.cwd, path: file\.path \}\)/);
+  assert.match(source, /call\("git\/file-preview", \{ \.\.\.gitTarget, path: file\.path \}\)/);
 });
 
 test('官方「本地变更」定位仓库根相对路径，同一标签页切换暂存范围', () => {

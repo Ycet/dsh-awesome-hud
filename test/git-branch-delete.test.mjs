@@ -70,7 +70,7 @@ test('客户端：分支行非当前分支才显示删除，二次确认后调�
   assert.match(client, /v0\.22\.0：当前分支不显示删除按钮/);
   assert.match(client, /current \? null : react\.createElement\("span", \{\s*className: "hud-branch-actions"/);
   assert.match(client, /"aria-label": t\("gitBranchDeleteConfirm"\)/);
-  assert.match(client, /call\("git\/delete-branch", \{ sessionId: props\.sessionId, cwd: props\.cwd, deferSnapshot: true, branch: name \}\)/);
+  assert.match(client, /call\("git\/delete-branch", \{ \.\.\.gitTarget, deferSnapshot: true, branch: name \}\)/);
   assert.match(client, /setBranchList\(\(prev\) => \(Array\.isArray\(prev\) \? prev\.filter\(\(item\) => item !== name\) : prev\)\)/);
 });
 

@@ -563,6 +563,7 @@ window.__ModuleLoader__.load({
 			const request = deps.call("workspace/open-file", {
 				sessionId: deps.sessionId,
 				cwd: deps.cwd,
+				...(deps.workspaceId ? { workspaceId: deps.workspaceId } : {}),
 				path,
 				...(application === undefined ? {} : { application }),
 			});
@@ -2014,8 +2015,9 @@ window.__ModuleLoader__.load({
 				if (existing !== undefined) return existing;
 				let workspaceKey = null;
 				try {
-					const summary = ctx.get("sessions")?.list?.getSnapshot?.()?.byId?.[sessionId];
-					if (typeof summary?.cwd === "string" && summary.cwd !== "") workspaceKey = summary.cwd;
+					const snapshot = ctx.get("sessions")?.list?.getSnapshot?.();
+					const items = ctx.get("workspaces")?.list?.getSnapshot?.()?.items;
+					workspaceKey = resolveTargetWorkspace(snapshot, items, sessionId).workspaceKey;
 				} catch { /* 快照暂不可用时按会话 id 匹配 */ }
 				const request = { id: ++composerNoteRequestSeq, sessionId, workspaceKey };
 				composerNoteRequests.push(request);
@@ -5472,7 +5474,7 @@ window.__ModuleLoader__.load({
 			const MCP_CONNECTOR_TAB_LABELS = Object.freeze(["连接器", "Connectors"]);
 			/**
 			 * 读取官方「插件」页注册时声明的导航 store。
-			 * 官方没有暴露跨插件切子页面的公开服务，只能从 slots 的 main/plugins 注册项上取；
+			 * 旧版宿主缺少分区导航服务，从 slots 的 main/plugins 注册项上取；
 			 * 取不到返回 null，由调用方走降级分支。
 			 */
 			function pluginPageNavigationStore() {
@@ -5605,7 +5607,17 @@ window.__ModuleLoader__.load({
 					return false;
 				}
 
+				// DSH 0.4 把自定义 MCP 移到「我的」分区，仍以配置行 ID 定位服务。
 				const page = `server:${row?.id ?? ""}`;
+				let hasSections = false;
+				try {
+					const navigation = ctx.get?.("pluginNavigation");
+					if (typeof navigation?.openSection === "function") {
+						hasSections = true;
+						navigation.openSection(MCP_CONNECTOR_TAB_ID, page);
+						return "detail";
+					}
+				} catch { /* 导航服务不可用时，按宿主支持的视图格式直接设置。 */ }
 				try {
 					const layout = ctx.get?.("layout");
 					if (layout !== undefined && layout !== null && typeof layout.selectPanel === "function") layout.selectPanel("plugins");
@@ -5614,15 +5626,17 @@ window.__ModuleLoader__.load({
 				// L1：精确子页（自定义 MCP → server:<行id>）。
 				if (actions !== undefined && actions !== null && typeof actions.setTab === "function" && typeof actions.setView === "function") {
 					try {
-						actions.setTab(MCP_CONNECTOR_TAB_ID);
-						actions.setView({ kind: "tabPage", tab: MCP_CONNECTOR_TAB_ID, page });
+						actions.setTab(hasSections ? MCP_INSTALLED_TAB_ID : MCP_CONNECTOR_TAB_ID);
+						actions.setView(hasSections
+							? { kind: "section", sectionId: MCP_CONNECTOR_TAB_ID, entryId: page }
+							: { kind: "tabPage", tab: MCP_CONNECTOR_TAB_ID, page });
 						return "detail";
 					} catch { /* 落到 L2 */ }
 				}
 				// L2：只切到「连接器」标签页（列表）。
 				if (actions !== undefined && actions !== null && typeof actions.setTab === "function") {
 					try {
-						actions.setTab(MCP_CONNECTOR_TAB_ID);
+						actions.setTab(hasSections ? MCP_INSTALLED_TAB_ID : MCP_CONNECTOR_TAB_ID);
 						if (typeof actions.setView === "function") actions.setView({ kind: "list" });
 						return "page";
 					} catch { /* 落到 DOM 兜底 */ }
@@ -6740,7 +6754,12 @@ window.__ModuleLoader__.load({
 				const gitKey = `git:${summary?.cwd ?? target.path ?? moduleSessionId}`;
 				const [git, setGit] = useModuleSnapshot(gitKey, null);
 				const gitRevision = react.useRef(0);
-				const gitScope = react.useMemo(() => ({ sessionId: moduleSessionId, cwd: target.path ?? summary?.cwd ?? "" }), [gitKey, moduleSessionId, target.path, summary?.cwd]);
+				// 切换主目录后可能还没有新会话。此时直接绑定已登记的工作区，不发送旧会话 ID。
+				const gitWorkspaceId = current == null && target.workspacePath ? target.workspaceId : null;
+				const gitScope = react.useMemo(() => ({
+					sessionId: moduleSessionId, cwd: target.path ?? summary?.cwd ?? "",
+					...(gitWorkspaceId ? { workspaceId: gitWorkspaceId } : {}),
+				}), [moduleSessionId, target.path, summary?.cwd, gitWorkspaceId]);
 				const activeGitScope = react.useRef(gitScope);
 				activeGitScope.current = gitScope;
 				// v0.22.1：上一次写入状态的快照指纹（内容去重，避免 5s 轮询触发整面板重渲染）。
@@ -7299,10 +7318,7 @@ window.__ModuleLoader__.load({
 					const refreshGit = singleFlight(async () => {
 						const revision = gitRevision.current;
 						try {
-							const scope = newSessionPage
-								? { sessionId: moduleSessionId, cwd: target.path ?? "" }
-								: { sessionId, cwd: summary?.cwd ?? target.path ?? "" };
-							const body = await call("git", scope);
+							const body = await call("git", gitScope);
 							// v0.22.1：内容未变不写状态——5s 轮询下大多数轮次快照完全相同。
 							if (!alive || revision !== gitRevision.current) return;
 							const snapshotKey = gitSnapshotKeyOf(body);
@@ -7327,7 +7343,7 @@ window.__ModuleLoader__.load({
 						setSubagents([]);
 						setPlans([]);
 						setOutputs(null);
-						if (moduleSessionId === "") { setGit(null); return undefined; }
+						if (moduleSessionId === "" && !gitWorkspaceId) { setGit(null); return undefined; }
 						refreshGit();
 						const timer = window.setInterval(refreshGit, 5000);
 						return () => { alive = false; window.clearInterval(timer); };
@@ -7466,7 +7482,7 @@ window.__ModuleLoader__.load({
 						if (sessionActivityRefreshRef.current === refreshSessionFailure) sessionActivityRefreshRef.current = null;
 						if (typeof subagentsRefreshRef !== "undefined" && subagentsRefreshRef.current === refreshSubagents) subagentsRefreshRef.current = null;
 					};
-				}, [sessionId, gitKey, moduleSessionId, newSessionPage]);
+				}, [sessionId, gitKey, moduleSessionId, newSessionPage, gitScope]);
 
 				// 切换会话：若面板滚动区已滚动过（不在顶层），复位滚动到顶部
 				react.useEffect(() => {
@@ -7527,7 +7543,7 @@ window.__ModuleLoader__.load({
 				}, [sessionId, panelStyle, moduleOrder, folds, normalizePinned(pinnedModule)]);
 
 
-				const workspaceTitle = target.workspaceTitle ?? resolveWorkspaceTitle(summary?.cwd ?? target.path, workspaceItems);
+				const workspaceTitle = target.workspaceTitle ?? resolveWorkspaceTitle(target.workspacePath ?? summary?.cwd ?? target.path);
 				// 当前会话的投影值（contextPressure / contextBreakdown / sessionStats / todos …）：
 				// 统一取会话列表快照（客户端 sessions 服务没有 projectionValues(sessionId) 方法）。
 				const projection = projectionValuesOf(summary);
@@ -7639,12 +7655,13 @@ window.__ModuleLoader__.load({
 				// （与会话模块同一「固定头区」语义）。模块被隐藏时不渲染置顶区，也不留空容器。
 				const pinnedKey = normalizePinned(pinnedModule);
 				const pinnedActive = pinnedKey !== "" && activeModules[pinnedKey] !== false;
-				// 便笺/待办作用域：工作区路径优先，无 cwd 时降级为会话级隔离
-				const workspaceKey = target.path ?? resolveWorkspaceKey(summary?.cwd, workspaceItems);
+				// 便笺、待办按稳定的工作区 ID 共享；没有注册信息时沿用目录或会话键。
+				const workspaceKey = target.workspaceKey;
 				const scopeProps = {
 					sessionId: moduleSessionId,
 					workspaceKey,
 					workspaceCandidates: target.candidates,
+					workspacePaths: target.legacyPaths,
 					sendSessionId: current ?? target.sendSessionId ?? null,
 				};
 				const scopeKey = workspaceKey ?? moduleSessionId;
@@ -7901,12 +7918,10 @@ window.__ModuleLoader__.load({
 					// v0.21.2：一进会话页就渲染 Git 模块（不等快照）——快照未到时模块内展示加载态，
 					// 标题行不摆分支/初始化按钮，正文说明正在加载，避免模块整块迟到。
 					// 例外：没有可探测的会话（例如刚打开的空工作区新建页）时保持隐藏，避免永远转圈。
-					git: () => activeModules.git === false || (git === null && moduleSessionId === "") ? null : react.createElement(MemoGitModule, {
+					git: () => activeModules.git === false || (git === null && moduleSessionId === "" && !gitWorkspaceId) ? null : react.createElement(MemoGitModule, {
 						key: `${moduleSessionId}-${target.path ?? ""}`,
-						sessionId: moduleSessionId,
+						...gitScope,
 						localChangesSessionId: sessionId,
-						// v0.21.8：工作区路径——会话不在宿主 live 表时，宿主用它兜底解析目标工作区。
-						cwd: target.path ?? summary?.cwd ?? "",
 						git: git ?? null,
 						// v0.21.7（issue #3）：轮询终态错误传给 GitModule，加载态让位给错误提示 + 重试
 						gitError: git === null ? (gitError ?? null) : null,
@@ -7943,6 +7958,7 @@ window.__ModuleLoader__.load({
 							truncated: outputs?.truncated === true,
 							// v0.21.0：右键「添加至聊天」的目标输入框 / 「在文件管理器中显示」的会话身份。
 							sessionId,
+							cwd: target.path ?? summary?.cwd ?? "",
 							sendSessionId: scopeProps.sendSessionId,
 							onOpen: openOutputFile,
 							// v0.23.0：手动添加入口与手动条数（v0.23.2：宿主暂不可用时按设置展示入口）。
@@ -8250,13 +8266,8 @@ window.__ModuleLoader__.load({
 						renderOrderedModules()));
 			}
 
-			function resolveWorkspaceTitle(cwd, items) {
-				if (typeof cwd !== "string" || cwd === "" || !Array.isArray(items)) return t("workspaceFallback");
-				for (const item of items) {
-					if (item !== null && typeof item === "object" && typeof item.path === "string" && item.path === cwd && typeof item.title === "string" && item.title.length > 0) {
-						return item.title;
-					}
-				}
+			function resolveWorkspaceTitle(cwd) {
+				if (typeof cwd !== "string" || cwd === "") return t("workspaceFallback");
 				// 仅标题拆分路径；工作区存储键保留宿主原始路径，避免 Windows 旧数据失联。
 				const base = String(cwd).split(/[\\/]/).filter(Boolean).pop();
 				return base ?? t("workspaceFallback");

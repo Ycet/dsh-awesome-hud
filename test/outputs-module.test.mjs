@@ -944,7 +944,7 @@ test("v0.21.0：产物右键菜单：五项、分割线、添加至聊天/定位
     call: async (method, body) => { calls.push([method, body]); return { opened: true }; },
   });
   const files = [{ path: "docs/a.md", name: "a.md", dir: "docs", display: "docs/a.md", absolutePath: "/abs/docs/a.md" }];
-  const props = { files, limit: 10, truncated: false, fold: false, sessionId: "s1", sendSessionId: "s1", onOpen() {}, onFoldChange() {} };
+  const props = { files, limit: 10, truncated: false, fold: false, sessionId: "s1", cwd: "/abs", sendSessionId: "s1", onOpen() {}, onFoldChange() {} };
   let tree = runtime.render(props);
   const row = walk(tree).find((node) => node.type === "button" && node.props.className === "hud-output-row");
   assert.ok(row, "应渲染产物行");
@@ -983,7 +983,7 @@ test("v0.21.0：产物右键菜单：五项、分割线、添加至聊天/定位
   // 定位：调用 Host workspace/reveal-file，使用产物相对路径。
   menu.props.items[1].run();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["workspace/reveal-file", { sessionId: "s1", path: "docs/a.md" }]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["workspace/reveal-file", { sessionId: "s1", cwd: "/abs", path: "docs/a.md" }]]);
 
   // 三个复制项：名称 / 相对路径 / 绝对路径。
   menu.props.items[2].run();

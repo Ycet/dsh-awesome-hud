@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.27.3）](#️-升级说明v011x--v0273)
+- [⬆️ 升级说明（v0.11.x → v0.27.4）](#️-升级说明v011x--v0274)
 - [📄 许可证](#-许可证)
 
 ---
@@ -227,7 +227,7 @@
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.27.3
+dsh plugin --profile web add dsh-awesome-hud@0.27.4
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -239,7 +239,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.3
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.3"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.4"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -257,7 +257,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.3/dsh-awesome-hud-0.27.3.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.4/dsh-awesome-hud-0.27.4.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -270,7 +270,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.3
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.4
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -328,7 +328,7 @@ npm run changelog:date
 
 「更新日志」最新版本的日期由 `scripts/changelog-date.mjs` 把关：已发布到 npm 的版本日期永久冻结；尚未发布的版本在有未提交改动（`lib/client.js`、`lib/index.js`、`package.json`）时取写入日期，工作树干净时取这三个文件最后一次提交的日期，不一致就自动对齐；npm 查询失败时跳过不改、只给提示（`package.json` 升了版本但还没补更新日志条目时同样跳过）。`npm test` 的 `pretest` 会先跑这一步。更新日志文案的口径（五类分组与顺序、句长与句数、标点、禁用词、不写实现细节）由 `test/changelog-ste.test.mjs` 把关。
 
-当前基线：**1405 tests / 1402 pass / 0 fail / 3 skipped**。
+当前基线：**1417 tests / 1414 pass / 0 fail / 3 skipped**。
 
 ```
 dsh-awesome-hud/
@@ -352,10 +352,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.27.3）
+## ⬆️ 升级说明（v0.11.x → v0.27.4）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.27.4** 适配 DSH 0.4。点击自定义 MCP 的齿轮可直接打开对应配置。修复切换主目录后的工作区识别、Git 操作和目录定位问题，恢复历史会话的 Git 记录与产物显示。同一工作区继续共享便笺和待办。
 
 **v0.27.3** 修复悬停框被页面截断和文字超出提示框范围的问题。浮窗和侧边栏页面的悬停框改为在鼠标左右两侧展开，Git graph 页面保持原来的上下定位。上下文模块折叠时，进度条悬停框新增工具、命令、技能和子 Agent 数量行。
 

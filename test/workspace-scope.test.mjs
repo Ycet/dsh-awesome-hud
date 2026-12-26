@@ -40,7 +40,7 @@ const WORKSPACE_FUNCTIONS = [
   "persistWorkspaceTodos", "resolveWorkspaceKey", "isNewSessionPage", "liveSessionsOf",
   "resolveTargetWorkspace", "panelVisibleModules",
   // v0.24.3：工作区悬停框的创建时间解析（ISO 字符串 / 毫秒数 → 时间戳）。
-  "workspaceCreationStamp",
+  "workspaceTimestamp", "workspaceCreationStamp",
 ];
 const scopeHelpers = clip('const NOTES_STORAGE_KEY = "dsh-awesome-hud:notes"', "const CSS_TAG = ")
   + extractFunction("loadJsonStorage")

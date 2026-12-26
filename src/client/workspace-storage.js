@@ -138,7 +138,7 @@
 			 * 首次访问某工作区键时的一次性迁移：把候选会话的旧会话级数据按工作区归并。
 			 * 便笺取 updatedAt 最新的一份；待办按条目 id 去重合并（本地优先）。
 			 */
-			function migrateWorkspaceScope(storage, workspaceKey, candidates) {
+			function migrateWorkspaceScope(storage, workspaceKey, candidates, paths = []) {
 				if (!isStorageRecord(storage) || typeof workspaceKey !== "string" || workspaceKey.trim() === "") return { migrated: false };
 				const list = Array.isArray(candidates) ? candidates.filter((id) => typeof id === "string" && id !== "") : [];
 				const marks = isStorageRecord(storage[WORKSPACE_MIGRATED_KEY]) ? storage[WORKSPACE_MIGRATED_KEY] : {};
@@ -164,24 +164,48 @@
 					const entry = todosById[id];
 					if (Array.isArray(entry)) todos = mergeTodoLists(todos, entry);
 				}
-				const noteValue = best === null ? null : best.entry;
+				// 目录级数据优先于更早的会话级备份。已清空的列表也是有效记录。
+				const sources = paths.filter(path => !marks[`owner:${path}`] || marks[`owner:${path}`] === workspaceKey);
+				const documents = sources.flatMap(path => {
+					const doc = normalizeNoteDocument(notesById[path]);
+					return doc ? [{ path, doc }] : [];
+				});
+				const lists = sources.filter(path => Array.isArray(todosById[path]));
+				if (lists.length) todos = lists.reduce((all, path) => mergeTodoLists(all, todosById[path]), []);
+				let noteValue = best === null ? null : { ...best.entry, imageSource: best.id };
+				if (documents.length) {
+					const notes = new Map();
+					const imageSources = [];
+					for (const { path, doc } of documents) {
+						for (const note of doc.notes) {
+							if (!notes.has(note.id) || notes.get(note.id).updatedAt < note.updatedAt) notes.set(note.id, note);
+						}
+						// 不移动 IndexedDB 原件。首次写入新键前，按来源读取旧图片与更早的会话备份。
+						imageSources.push({ path, fallback: doc.imageSource, keys: doc.notes.map(note => note.imageKey ?? note.id) });
+					}
+					noteValue = { v: NOTE_STORAGE_VERSION, height: documents[0].doc.height, notes: [...notes.values()],
+						nextNumber: Math.max(...documents.map(item => item.doc.nextNumber)), imageSources };
+				}
 				const mergedNotes = { ...notesById };
 				const mergedTodos = { ...todosById };
-				if (noteValue !== null && !Object.hasOwn(mergedNotes, workspaceKey)) mergedNotes[workspaceKey] = { ...noteValue, imageSource: best.id };
-				if (todos.length > 0 && !Object.hasOwn(mergedTodos, workspaceKey)) mergedTodos[workspaceKey] = todos;
+				if (noteValue !== null && !Object.hasOwn(mergedNotes, workspaceKey)) mergedNotes[workspaceKey] = noteValue;
+				if ((lists.length || todos.length) && !Object.hasOwn(mergedTodos, workspaceKey)) mergedTodos[workspaceKey] = todos;
 				const next = { ...storage };
 				if (noteValue !== null) next[NOTES_STORAGE_KEY] = mergedNotes;
-				if (todos.length > 0) next[TODOS_STORAGE_KEY] = mergedTodos;
+				if (lists.length || todos.length) next[TODOS_STORAGE_KEY] = mergedTodos;
 				next[WORKSPACE_MIGRATED_KEY] = { ...marks, [workspaceKey]: WORKSPACE_MIGRATED_VERSION };
+				for (const path of sources) {
+					if (Object.hasOwn(notesById, path) || Object.hasOwn(todosById, path)) next[WORKSPACE_MIGRATED_KEY][`owner:${path}`] = workspaceKey;
+				}
 				return { migrated: true, storage: next, note: noteValue, todos };
 			}
 			/** 写入两个存储表后再标记迁移完成；候选晚到或写入失败时可安全重试。 */
-			function migrateWorkspaceStorage(workspaceKey, candidates) {
-				if (!candidates?.length) return;
+			function migrateWorkspaceStorage(workspaceKey, candidates, paths) {
+				if (!candidates?.length && !paths?.length) return;
 				const keys = [NOTES_STORAGE_KEY, TODOS_STORAGE_KEY, WORKSPACE_MIGRATED_KEY];
 				const snapshot = Object.fromEntries(keys.map(key => [key, loadJsonStorage(key) ?? {}]));
-				const result = migrateWorkspaceScope(snapshot, workspaceKey, candidates);
-				if (!result.migrated || (result.note === null && result.todos.length === 0)) return;
+				const result = migrateWorkspaceScope(snapshot, workspaceKey, candidates, paths);
+				if (!result.migrated || (result.note === null && result.storage[TODOS_STORAGE_KEY] === snapshot[TODOS_STORAGE_KEY])) return;
 				for (const key of keys) {
 					if (result.storage[key] !== snapshot[key] && !commitStorage(key, result.storage[key])) return;
 				}

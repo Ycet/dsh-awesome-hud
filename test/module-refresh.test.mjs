@@ -64,7 +64,7 @@ test("failed polling retains modules; responses after session cleanup are ignore
   const values = { git: { isRepo: true }, subagents: ["child"], mcp: { total: 1 }, plans: ["plan"] };
   const context = vm.createContext({
     sessionId: "A", gitKey: "git:A", gitRevision: { current: 0 },
-    moduleSessionId: "A", newSessionPage: false,
+    moduleSessionId: "A", newSessionPage: false, gitScope: { sessionId: "A", cwd: "/workspace" },
     // v0.21.7：依赖数组加入 git（错误终态需要判断是否已有快照）
     git: null,
     // v0.21.7 交互修正：快照有无与失败计数改用 ref 跟踪，effect 开头复位
@@ -93,7 +93,7 @@ test("failed polling retains modules; responses after session cleanup are ignore
   const marker = source.indexOf('// git / 子代理 / 计划');
   assert.ok(marker > 0, '会话级轮询位置应存在');
   const start = source.indexOf('react.useEffect(() => {', marker);
-  const endMarker = '}, [sessionId, gitKey, moduleSessionId, newSessionPage]);';
+  const endMarker = '}, [sessionId, gitKey, moduleSessionId, newSessionPage, gitScope]);';
   const end = source.indexOf(endMarker, start) + endMarker.length;
   assert.ok(start > 0 && end > start, "polling effect slice must be located");
   vm.runInContext(source.slice(start, end), context);
@@ -116,7 +116,7 @@ test("git poll: first failure stays loading; two consecutive failures raise term
   const errors = [];
   const context = vm.createContext({
     sessionId: "A", gitKey: "git:A", gitRevision: { current: 0 },
-    moduleSessionId: "A", newSessionPage: false,
+    moduleSessionId: "A", newSessionPage: false, gitScope: { sessionId: "A", cwd: "/workspace" },
     // v0.21.8：轮询请求带工作区路径（宿主用于非 live 会话兜底）
     summary: { cwd: "/workspace" }, target: { path: "/workspace" },
     git: null,
@@ -142,7 +142,7 @@ test("git poll: first failure stays loading; two consecutive failures raise term
   });
   const marker = source.indexOf('// git / 子代理 / 计划');
   const start = source.indexOf('react.useEffect(() => {', marker);
-  const endMarker = '}, [sessionId, gitKey, moduleSessionId, newSessionPage]);';
+  const endMarker = '}, [sessionId, gitKey, moduleSessionId, newSessionPage, gitScope]);';
   const end = source.indexOf(endMarker, start) + endMarker.length;
   vm.runInContext(source.slice(start, end), context);
   // 第 1 拍失败：不得落错误（保持加载态，交给 5s 轮询自愈）
@@ -174,7 +174,7 @@ test("git poll: missing-session stays loading for 3 beats then raises a terminal
   const errors = [];
   const context = vm.createContext({
     sessionId: "A", gitKey: "git:A", gitRevision: { current: 0 },
-    moduleSessionId: "A", newSessionPage: false,
+    moduleSessionId: "A", newSessionPage: false, gitScope: { sessionId: "A", cwd: "/workspace" },
     summary: { cwd: "/workspace" }, target: { path: "/workspace" },
     git: null,
     gitSnapshotRef: { current: false },
@@ -203,7 +203,7 @@ test("git poll: missing-session stays loading for 3 beats then raises a terminal
   });
   const marker = source.indexOf('// git / 子代理 / 计划');
   const start = source.indexOf('react.useEffect(() => {', marker);
-  const endMarker = '}, [sessionId, gitKey, moduleSessionId, newSessionPage]);';
+  const endMarker = '}, [sessionId, gitKey, moduleSessionId, newSessionPage, gitScope]);';
   const end = source.indexOf(endMarker, start) + endMarker.length;
   vm.runInContext(source.slice(start, end), context);
   const beat = async () => { await new Promise(resolve => setImmediate(resolve)); };
@@ -228,7 +228,7 @@ test("git poll: legacy host session-not-found (no code) is bounded too", async (
   const errors = [];
   const context = vm.createContext({
     sessionId: "A", gitKey: "git:A", gitRevision: { current: 0 },
-    moduleSessionId: "A", newSessionPage: false,
+    moduleSessionId: "A", newSessionPage: false, gitScope: { sessionId: "A", cwd: "/workspace" },
     summary: { cwd: "/workspace" }, target: { path: "/workspace" },
     git: null,
     gitSnapshotRef: { current: false },
@@ -256,7 +256,7 @@ test("git poll: legacy host session-not-found (no code) is bounded too", async (
   });
   const marker = source.indexOf('// git / 子代理 / 计划');
   const start = source.indexOf('react.useEffect(() => {', marker);
-  const endMarker = '}, [sessionId, gitKey, moduleSessionId, newSessionPage]);';
+  const endMarker = '}, [sessionId, gitKey, moduleSessionId, newSessionPage, gitScope]);';
   const end = source.indexOf(endMarker, start) + endMarker.length;
   vm.runInContext(source.slice(start, end), context);
   const beat = async () => { await new Promise(resolve => setImmediate(resolve)); };

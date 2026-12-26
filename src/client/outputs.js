@@ -284,7 +284,7 @@
 				/** v0.21.0：在 Finder / 资源管理器中选中该文件。 */
 				const revealOutput = async (file) => {
 					try {
-						await call("workspace/reveal-file", { sessionId: props.sessionId, path: file.path });
+						await call("workspace/reveal-file", { sessionId: props.sessionId, cwd: props.cwd, path: file.path });
 					} catch (error) {
 						toast(interpolate(t("outputsRevealFailed"), { detail: error?.message ?? String(error) }), "error");
 					}
@@ -327,7 +327,7 @@
 					}
 					setAddBusy(true);
 					try {
-						const body = await call("outputs/resolve", { sessionId: props.sessionId, path: raw });
+						const body = await call("outputs/resolve", { sessionId: props.sessionId, cwd: props.cwd, path: raw });
 						const path = typeof body?.path === "string" ? body.path : "";
 						if (path === "") throw Object.assign(new Error("invalid"), { code: "invalid" });
 						// 已在列表（自动产物或手动条目）里：提示后不重复添加。

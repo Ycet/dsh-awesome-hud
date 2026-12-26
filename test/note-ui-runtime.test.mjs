@@ -193,7 +193,8 @@ function loadNoteUi(options = {}) {
   const runTimers = () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } };
   return { render, flush, toasts, states, storage, emit, listeners, runTimers,
     storedImages: () => context.readNoteImageValue('/tmp/w'),
-    seedImages: images => context.writeNoteImageMap('/tmp/w', images), requests: context.composerNoteRequests };
+    mountEffects: () => effects.splice(0).map(effect => effect()),
+    seedImages: (images, key = '/tmp/w') => context.writeNoteImageMap(key, images), requests: context.composerNoteRequests };
 }
 
 test('列表视图：空态标题与提示 + 两个半宽按钮 + 空列表不显示删除全部', () => {
@@ -950,6 +951,29 @@ const savedNote = () => ({
   }),
 });
 const savedText = ui => JSON.parse(ui.storage.get(noteStoreKey))['/tmp/w'].notes[0]?.text;
+
+test('切换主目录后便笺编辑器可读回旧图片数组及另一目录的会话图片，清空后不复活', async () => {
+  for (const id of ['one', 'two']) {
+    const doc = { v: 4, notes: [{ id: 'one', text: 'A' }, { id: 'two', text: 'B', imageKey: 'k' }],
+      imageSources: [{ path: '/former', keys: ['one'] }, { path: '/current', fallback: 's2', keys: ['k'] }] };
+    const ui = loadNoteUi({ storage: { [noteStoreKey]: JSON.stringify({ '/tmp/w': doc }) } });
+    await ui.seedImages([{ id: 'a', blob: new Blob(['a']) }], '/former');
+    await ui.seedImages({ k: [{ id: 'b', blob: new Blob(['b']) }] }, 's2');
+    const props = { editorNoteId: id };
+    ui.render(props);
+    const cleanups = ui.mountEffects();
+    await new Promise(resolve => setImmediate(resolve));
+    const thumbs = byClass(ui.render(props), 'hud-note-thumb');
+    assert.deepEqual(thumbs.map(node => node.props.key), [id === 'one' ? 'a' : 'b']);
+    for (const cleanup of cleanups) cleanup?.();
+    await ui.seedImages({});
+    ui.render(props);
+    const stops = ui.mountEffects();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(byClass(ui.render(props), 'hud-note-thumb').length, 0);
+    for (const cleanup of stops) cleanup?.();
+  }
+});
 
 test('从聊天覆盖在保存失败后保留原正文和原图片', async () => {
   const ui = loadNoteUi({

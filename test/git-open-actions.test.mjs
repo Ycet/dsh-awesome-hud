@@ -65,6 +65,19 @@ test("文件菜单提供浮窗与默认应用，文件夹菜单不提供（v0.22
   assert.equal(findItem(dir.raw, "open-app"), undefined, "文件夹菜单不提供默认应用项");
 });
 
+test("新主目录无对应会话时，仅限制依赖会话的文件操作", () => {
+  const build = loadMenuItems();
+  const { raw } = build({ kind: "file", file: { path: "a.md" }, group: "changes" },
+    { props: { sessionId: "", workspaceId: "project", sendSessionId: null } });
+  for (const key of ["add-to-outputs", "float"]) {
+    assert.equal(findItem(raw, key).props.disabled, true);
+    assert.equal(findItem(raw, key).props.title, "gitNeedsFolderSession");
+  }
+  for (const key of ["open-app", "reveal", "stage"]) {
+    assert.equal(findItem(raw, key).props.disabled, false);
+  }
+});
+
 test("浮窗项：点击转交 sidebarRight（地址由宿主 git/file-preview 提供）", () => {
   const build = loadMenuItems();
   const file = { path: "dsh-awesome-hud/lib/client.js" };
@@ -122,7 +135,7 @@ test("源码：浮窗走 git/file-preview + destination float；默认应用优�
   const menuStart = source.indexOf("const openFileMenu = (event, file, group) => {");
   assert.ok(floatStart > 0 && appStart > floatStart && menuStart > appStart, "三个函数顺序固定");
   const floatBody = source.slice(floatStart, appStart);
-  assert.match(floatBody, /call\("git\/file-preview", \{ sessionId: props\.sessionId, cwd: props\.cwd, path: file\.path \}\)/);
+  assert.match(floatBody, /call\("git\/file-preview", \{ \.\.\.gitTarget, path: file\.path \}\)/);
   assert.match(floatBody, /sidebar\.openResource\(address, \{ destination: "float" \}\)/);
   assert.match(floatBody, /outputsOpenFloatFailed/);
 

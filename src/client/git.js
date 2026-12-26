@@ -25,8 +25,8 @@
 			/** 读取按会话分键的 localStorage 对象存储（缺失/损坏 → null）。 */
 /* @include workspace-storage */
 			/**
-			 * 会话/工作区快照 → 工作区级存储键。
-			 * 会话自身 cwd 优先（与宿主 sidebar 的分组口径一致），其次工作区实体 path；
+			 * 未提供工作区 ID 的旧版宿主按目录读取历史记录。
+			 * 会话自身 cwd 优先，其次取归属工作区的 path；
 			 * 两者都不可用 → null，调用方降级为会话级隔离（不跨项目共享）。
 			 */
 			function resolveWorkspaceKey(cwd, workspaceItems) {
@@ -48,7 +48,7 @@
 					if (typeof id !== "string" || id === "" || archived.has(id)) continue;
 					const row = snapshot?.byId?.[id];
 					if (row === undefined || row === null) continue;
-					rows.push({ id, updatedAt: Number.isFinite(row.updatedAt) ? row.updatedAt : 0 });
+					rows.push({ id, updatedAt: workspaceTimestamp(row.updatedAt) ?? 0 });
 				}
 				rows.sort((left, right) => right.updatedAt - left.updatedAt);
 				return rows.map((row) => row.id);
@@ -57,8 +57,7 @@
 			 * v0.24.3：工作区创建时间戳。宿主条目里的 createdAt 可能是 ISO 字符串或毫秒数，
 			 * 取不到时返回 null，悬停框据此省略「创建于」这一行（与官方的省略规则一致）。
 			 */
-			function workspaceCreationStamp(item) {
-				const raw = item === null || item === undefined ? undefined : item.createdAt;
+			function workspaceTimestamp(raw) {
 				if (typeof raw === "number" && Number.isFinite(raw)) return raw;
 				if (typeof raw === "string" && raw !== "") {
 					const parsed = Date.parse(raw);
@@ -67,51 +66,64 @@
 				return null;
 			}
 
-			/**
-			 * 解析「目标工作区」：工作区级存储键 + git 模块与便笺「发送到对话」的代理会话。
-			 * current 存在时用其 cwd；新建会话页用最近更新的非空工作区。
-			 */
+			function workspaceCreationStamp(item) {
+				return workspaceTimestamp(item?.createdAt);
+			}
+
+			/** 工作区归属按会话 ID 识别。Git 目录与工作区主目录在 0.4 起允许不同。 */
 			function resolveTargetWorkspace(snapshot, workspaceItems, current) {
 				if (arguments.length < 3) current = snapshot?.current;
-				// v0.18.1：额外回传 workspaceId / workspacePath，供工作区标题菜单做重命名与定位。
-				// v0.24.3：额外回传 workspaceCreatedAt，供名称悬停框展示「创建于 …」。
-				const empty = { path: null, candidates: [], gitSessionId: null, sendSessionId: null, workspaceTitle: null, workspaceId: null, workspacePath: null, workspaceCreatedAt: null };
 				const items = Array.isArray(workspaceItems) ? workspaceItems : [];
-				const row = current === undefined || current === null ? null : (snapshot?.byId?.[current] ?? null);
 				const archived = new Set(Array.isArray(snapshot?.archivedSessionIds) ? snapshot.archivedSessionIds : []);
-				if (row !== null && typeof row.cwd === "string" && row.cwd !== "") {
-					const owner = items.find((item) => item !== null && typeof item === "object" && item.path === row.cwd) ?? null;
-					return {
-						path: row.cwd,
-						candidates: [current, ...liveSessionsOf(snapshot, owner, archived).filter((id) => id !== current)],
-						gitSessionId: current,
-						sendSessionId: current,
-						workspaceTitle: typeof owner?.title === "string" && owner.title !== "" ? owner.title : null,
-						workspaceId: typeof owner?.workspaceId === "string" && owner.workspaceId !== "" ? owner.workspaceId : null,
-						workspacePath: typeof owner?.path === "string" && owner.path !== "" ? owner.path : null,
-						workspaceCreatedAt: workspaceCreationStamp(owner),
-					};
+				const bound = current !== undefined && current !== null;
+				const cwd = snapshot?.byId?.[current]?.cwd;
+				const sessionPath = typeof cwd === "string" && cwd !== "" ? cwd : null;
+				let owner, candidates;
+				if (bound) {
+					owner = items.find(item => Array.isArray(item?.sessionIds) && item.sessionIds.includes(current));
+					// 旧版工作区没有环境，列表同步期间仍可通过唯一目录识别。
+					if (!owner && sessionPath) {
+						const matches = items.filter(item => item?.path === sessionPath && !item.defaultEnvironmentId);
+						if (matches.length === 1) owner = matches[0];
+					}
+					candidates = [current, ...liveSessionsOf(snapshot, owner, archived).filter(id => id !== current)];
+				} else {
+					const chosen = items.filter(item => typeof item?.path === "string" && item.path !== "")
+						.map(item => ({ item, ids: liveSessionsOf(snapshot, item, archived), time: workspaceTimestamp(item.updatedAt) ?? 0 }))
+						.filter(entry => entry.ids.length > 0)
+						.sort((left, right) => right.time - left.time)[0];
+					owner = chosen?.item;
+					candidates = chosen?.ids ?? [];
 				}
-				const ordered = items
-					.filter((item) => item !== null && typeof item === "object" && typeof item.path === "string" && item.path !== "")
-					.map((item) => ({ item, ids: liveSessionsOf(snapshot, item, archived) }))
-					.filter((entry) => entry.ids.length > 0)
-					.sort((left, right) => {
-						const leftStamp = Number.isFinite(left.item.updatedAt) ? left.item.updatedAt : 0;
-						const rightStamp = Number.isFinite(right.item.updatedAt) ? right.item.updatedAt : 0;
-						return rightStamp - leftStamp;
-					});
-				const chosen = ordered[0];
-				if (chosen === undefined) return empty;
+				const workspacePath = typeof owner?.path === "string" && owner.path !== "" ? owner.path : null;
+				const workspaceId = typeof owner?.workspaceId === "string" && owner.workspaceId !== "" ? owner.workspaceId : null;
+				// 旧数据按目录保存。多个项目共用目录时不能推断归属，保留原记录，避免跨项目复制。
+				const legacyPaths = new Set();
+				if (workspaceId) {
+					if (workspacePath) legacyPaths.add(workspacePath);
+					for (const id of owner.sessionIds ?? candidates) {
+						const path = snapshot?.byId?.[id]?.cwd;
+						if (typeof path === "string" && path !== "") legacyPaths.add(path);
+					}
+					for (const item of items) {
+						if (!item || item === owner) continue;
+						legacyPaths.delete(item.path);
+						for (const id of item.sessionIds ?? []) legacyPaths.delete(snapshot?.byId?.[id]?.cwd);
+					}
+				}
+				// 未绑定会话的新建页只借用同目录会话，旧目录的会话不能代理新目录的操作。
+				const proxy = bound ? current : candidates.find(id => snapshot.byId[id]?.cwd === workspacePath) ?? null;
 				return {
-					path: chosen.item.path,
-					candidates: chosen.ids,
-					gitSessionId: chosen.ids[0],
-					sendSessionId: chosen.ids[0],
-					workspaceTitle: typeof chosen.item.title === "string" && chosen.item.title !== "" ? chosen.item.title : null,
-					workspaceId: typeof chosen.item.workspaceId === "string" && chosen.item.workspaceId !== "" ? chosen.item.workspaceId : null,
-					workspacePath: typeof chosen.item.path === "string" && chosen.item.path !== "" ? chosen.item.path : null,
-					workspaceCreatedAt: workspaceCreationStamp(chosen.item),
+					path: bound ? sessionPath : workspacePath,
+					candidates,
+					gitSessionId: proxy,
+					sendSessionId: proxy,
+					workspaceTitle: typeof owner?.title === "string" && owner.title !== "" ? owner.title : null,
+					workspaceId,
+					workspaceKey: workspaceId ? `workspace:${workspaceId}` : resolveWorkspaceKey(sessionPath, owner ? [owner] : []),
+					legacyPaths: [...legacyPaths],
+					workspacePath,
+					workspaceCreatedAt: workspaceCreationStamp(owner),
 				};
 			}
 
@@ -1599,6 +1611,9 @@
 			}
 
 			function GitModule(props) {
+				// 所有 Git 请求与面板轮询共用相同的目标，包括没有代理会话的新主目录。
+				const gitTarget = { sessionId: props.sessionId, cwd: props.cwd,
+					...(props.workspaceId ? { workspaceId: props.workspaceId } : {}) };
 				// v0.21.2：快照还没到手（null）视为「加载中」——模块照常占位展示，
 				// 标题行不出分支/初始化按钮，正文给一行加载提示，避免切会话时模块整块迟到。
 				// v0.21.7（issue #3）：有终态错误（props.gitError）时改为错误提示 + 重试，不再永远转圈。
@@ -1655,7 +1670,7 @@
 					setBranchMenu({ top: rect.bottom + 4, left: rect.left, ready: false });
 					setBranchList(null);
 					setBranchError("");
-					call("git/branches", { sessionId: props.sessionId, cwd: props.cwd })
+					call("git/branches", gitTarget)
 						.then((body) => setBranchList(Array.isArray(body?.branches) ? body.branches : []))
 						.catch((error) => { setBranchError(error?.message ?? String(error)); setBranchList([]); });
 				};
@@ -1672,7 +1687,7 @@
 					if (name === "" || branchAddBusy) return;
 					setBranchAddBusy(true);
 					try {
-						const snapshot = await call("git/create-branch", { sessionId: props.sessionId, cwd: props.cwd, deferSnapshot: true, branch: name });
+						const snapshot = await call("git/create-branch", { ...gitTarget, deferSnapshot: true, branch: name });
 						emitGitResult(snapshot);
 						toast(interpolate(t("gitBranchCreated"), { branch: name }), "success");
 						closeBranchMenu();
@@ -1692,7 +1707,7 @@
 					}
 					setBranchBusy(name);
 					try {
-						const snapshot = await call("git/checkout", { sessionId: props.sessionId, cwd: props.cwd, deferSnapshot: true, branch: name });
+						const snapshot = await call("git/checkout", { ...gitTarget, deferSnapshot: true, branch: name });
 						emitGitResult(snapshot);
 						toast(interpolate(t("gitBranchSwitched"), { branch: name }), "success");
 					} catch (error) {
@@ -1715,7 +1730,7 @@
 					if (branchBusy !== null) return;
 					setBranchBusy(name);
 					try {
-						const snapshot = await call("git/delete-branch", { sessionId: props.sessionId, cwd: props.cwd, deferSnapshot: true, branch: name });
+						const snapshot = await call("git/delete-branch", { ...gitTarget, deferSnapshot: true, branch: name });
 						emitGitResult(snapshot);
 						toast(interpolate(t("gitBranchDeleted"), { branch: name }), "success");
 						setBranchDeleteConfirm(null);
@@ -1733,7 +1748,7 @@
 					if (retryBusy) return;
 					setRetryBusy(true);
 					try {
-						const snapshot = await call("git", { sessionId: props.sessionId, cwd: props.cwd });
+						const snapshot = await call("git", gitTarget);
 						props.onGit?.(snapshot);
 					} catch { /* 失败保持错误态，等待下一轮 5s 轮询；不重复弹提示 */ }
 					finally { setRetryBusy(false); }
@@ -1744,7 +1759,7 @@
 					if (initBusy) return;
 					setInitBusy(true);
 					try {
-						const snapshot = await call("git/init", { sessionId: props.sessionId, cwd: props.cwd, deferSnapshot: true });
+						const snapshot = await call("git/init", { ...gitTarget, deferSnapshot: true });
 						emitGitResult(snapshot);
 						// v0.21.2：建仓同时创建或补全 .gitignore——按宿主回报的 mode 给不同提示；
 						// 写盘失败时仍提示建仓成功，再补一条失败原因（不改变建仓结果）。
@@ -1793,7 +1808,7 @@
 				}, [branchMenu, branchList, branchError]);
 				/** 按 offset 拉取一页（host 每页最多 80 条并返回 hasMore）。 */
 				const fetchGraphPage = async (offset) => {
-					const body = await call("git/graph", { sessionId: props.sessionId, cwd: props.cwd, offset });
+					const body = await call("git/graph", { ...gitTarget, offset });
 					if (!Array.isArray(body.commits)) throw new Error(body.error ?? t("gitGraphFailed"));
 					return body;
 				};
@@ -1845,7 +1860,7 @@
 					if (hash === "") return;
 					setMergeBusy(true);
 					try {
-						const body = await call("git/merge-commit", { sessionId: props.sessionId, cwd: props.cwd, deferSnapshot: true, commit: hash });
+						const body = await call("git/merge-commit", { ...gitTarget, deferSnapshot: true, commit: hash });
 						emitGitResult(body);
 						if (body.upToDate === true) {
 							toast(interpolate(t("gitMergeUpToDate"), { commit: hash.slice(0, 7) }), "warn");
@@ -1878,7 +1893,7 @@
 					if (hash === "" || name === "") return false;
 					setBranchCreateBusy(true);
 					try {
-						const body = await call("git/create-branch", { sessionId: props.sessionId, cwd: props.cwd, deferSnapshot: true, branch: name, commit: hash });
+						const body = await call("git/create-branch", { ...gitTarget, deferSnapshot: true, branch: name, commit: hash });
 						emitGitResult(body);
 						toast(interpolate(t("gitBranchCreatedHere"), { branch: name, commit: hash.slice(0, 7) }), "success");
 						// 已切到新分支：旧分页偏移失效，图回到首页以显示新的当前分支标签
@@ -1906,7 +1921,7 @@
 					if (hash === "" || !["soft", "mixed", "hard"].includes(mode)) return false;
 					setResetBusy(true);
 					try {
-						const body = await call("git/reset", { sessionId: props.sessionId, cwd: props.cwd, deferSnapshot: true, commit: hash, mode, resetRevision });
+						const body = await call("git/reset", { ...gitTarget, deferSnapshot: true, commit: hash, mode, resetRevision });
 						emitGitResult(body);
 						const notice = mode === "soft" ? t("gitResetSoftDone") : mode === "mixed" ? t("gitResetMixedDone") : t("gitResetHardDone");
 						toast(interpolate(notice, { commit: hash.slice(0, 7) }), "success");
@@ -1989,7 +2004,7 @@
 										onLoadMore: () => loadMore(),
 										onMergeCommit: (commit) => doMergeCommit(commit),
 										mergeBusy,
-										onResetStatus: (commit) => call("git/reset-status", { sessionId: props.sessionId, cwd: props.cwd, commit: commit.hash }),
+										onResetStatus: (commit) => call("git/reset-status", { ...gitTarget, commit: commit.hash }),
 										onResetCommit: doResetCommit,
 										resetBusy,
 										onCreateBranch: (commit, name) => doCreateBranchHere(commit, name),
@@ -2140,7 +2155,7 @@
 					writingRef.current = true;
 					setWriting(method);
 					try {
-						const body = await call(method, { sessionId: props.sessionId, cwd: props.cwd, ...extra, deferSnapshot: true });
+						const body = await call(method, { ...gitTarget, ...extra, deferSnapshot: true });
 						emitGitResult(body);
 						if (onOk !== undefined) onOk(body);
 					} catch (error) {
@@ -2202,7 +2217,7 @@
 					const sidebar = ctx.get?.("sidebarRight");
 					if (typeof sidebar?.openResource !== "function") { toast(t("outputsOpenFloatFailed"), "error"); return; }
 					try {
-						const body = await call("git/file-preview", { sessionId: props.sessionId, cwd: props.cwd, path: file.path });
+						const body = await call("git/file-preview", { ...gitTarget, path: file.path });
 						const address = typeof body?.address === "string" ? body.address : "";
 						if (address !== "") { sidebar.openResource(address, { destination: "float" }); return; }
 					} catch { /* 落到下面的提示 */ }
@@ -2220,8 +2235,7 @@
 					if (relative !== null) {
 						void requestOpenWithApplication({
 							call, toast, t, interpolate, ctx,
-							sessionId: props.sessionId,
-							cwd: props.cwd,
+							...gitTarget,
 							timeoutMs: GIT_OPEN_TIMEOUT_MS,
 						}, { path: relative, absolutePath: absolute }, application);
 						return;
@@ -2309,7 +2323,7 @@
 						}
 						if (path !== null) {
 							try {
-								await call("workspace/reveal-dir", { sessionId: props.sessionId, cwd: props.cwd, path });
+								await call("workspace/reveal-dir", { ...gitTarget, path });
 								return;
 							} catch (error) {
 								// 旧宿主（进程里还是 v0.22.0 之前的宿主半边）没有这条路由：
@@ -2326,7 +2340,7 @@
 					const path = gitWorkspacePath(target);
 					if (path === null) { toast(t("chatAddOutside")); return; }
 					try {
-						await call("workspace/reveal-file", { sessionId: props.sessionId, cwd: props.cwd, path });
+						await call("workspace/reveal-file", { ...gitTarget, path });
 					} catch (error) { failure(error); }
 				};
 				/**
@@ -2348,7 +2362,7 @@
 				 */
 				const openFilePreview = async (file) => {
 					try {
-						const body = await call("git/file-preview", { sessionId: props.sessionId, cwd: props.cwd, path: file.path });
+						const body = await call("git/file-preview", { ...gitTarget, path: file.path });
 						const sidebarRight = ctx.get?.("sidebarRight");
 						if (typeof body?.address === "string" && typeof sidebarRight?.openResource === "function") {
 							sidebarRight.openResource(body.address);
@@ -2359,12 +2373,14 @@
 				};
 				const openFileDiff = async (file, group) => {
 					cancelFileTip();
+					// 预览和差异地址绑定会话，不能让侧栏自行回退到旧目录的会话。
+					if (props.sessionId === "") { toast(t("gitNeedsFolderSession"), "info"); return; }
 					if (openOfficialGitFileDiff(props.localChangesSessionId, file.path, group)) {
 						setHudOverlayOpen(false);
 						return;
 					}
 					try {
-						const review = await call("git/changes-review", { sessionId: props.sessionId, cwd: props.cwd, path: file.path });
+						const review = await call("git/changes-review", { ...gitTarget, path: file.path });
 						const sidebarRight = ctx.get?.("sidebarRight");
 						if (review !== null && typeof review?.address === "string" && typeof sidebarRight?.openResource === "function") {
 							sidebarRight.openResource(review.address, { params: { index: review.index } });
@@ -2522,7 +2538,7 @@
 					setAiBusy(true);
 					try {
 						// 固定由 host 使用 DeepSeek 官方 Flash（effort low），客户端不再传当前会话模型。
-						const body = await call("git/commit-ai", { sessionId: props.sessionId, cwd: props.cwd });
+						const body = await call("git/commit-ai", gitTarget);
 						// v0.21.1：默认路径在宿主侧已把版本号校正为项目当前版本，不再有「版本未递增」告警。
 						setCommitMessage((body.message ?? "").trim());
 					} catch (error) {
@@ -2743,6 +2759,7 @@
 					 */
 					const target = isDirMenu ? { path: menu.path } : menu.file;
 					const noTarget = props.sendSessionId === "" || props.sendSessionId === null || props.sendSessionId === undefined;
+					const needsSession = props.sessionId === "";
 					const deleted = !isDirMenu && menu.file.status === "D";
 					const outside = gitWorkspacePath(target) === null;
 					const absolutePath = gitAbsolutePath(target);
@@ -2757,13 +2774,15 @@
 						!isDirMenu
 							// v0.23.0：图标用产物模块自身的模块图标（assets/icons/outputs.svg），与模块标题一致。
 							? menuItem("add-to-outputs", { asset: "outputs" }, t("chatAddToOutputs"), () => { void addGitFileToOutputs(menu.file); }, {
-								disabled: deleted || outside,
-								title: deleted ? t("gitChatDeleted") : outside ? t("chatAddOutside") : undefined,
+								disabled: deleted || outside || needsSession,
+								title: deleted ? t("gitChatDeleted") : outside ? t("chatAddOutside") : needsSession ? t("gitNeedsFolderSession") : undefined,
 							})
 							: null,
 						// v0.22.0：仅文件行提供「在浮窗中打开」（文件夹没有单文件预览资源）。
 						!isDirMenu && gitCanOpenFloat
-							? menuItem("float", { official: "IconRightUpOutlineRegular" }, t("outputsOpenInFloat"), () => { void openGitFileInFloat(menu.file); })
+							? menuItem("float", { official: "IconRightUpOutlineRegular" }, t("outputsOpenInFloat"), () => { void openGitFileInFloat(menu.file); }, {
+								disabled: needsSession, title: needsSession ? t("gitNeedsFolderSession") : undefined,
+							})
 							: null,
 						// v0.22.3：文案与会话模块工作区菜单一致（Finder / 资源管理器 / 文件夹）。
 						menuItem("reveal", { asset: "folder" }, revealFolderLabel(t, props.fileManager), () => { void revealGitFile(target, isDirMenu); }, {

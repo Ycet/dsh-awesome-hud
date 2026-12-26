@@ -218,7 +218,7 @@ test("Git 模块：加载中先给提示，非仓库只展示提示，仓库正�
   assert.doesNotMatch(source, /const summaryText = interpolate\(t\("gitSummary"\)/);
   // 模块不再被「快照为空」挡掉：只要模块启用、且存在可探测的会话就渲染（加载态由模块内部处理）；
   // 例外是没有可探测会话时（空工作区新建页）保持隐藏，避免永远转圈。
-  assert.match(source, /git: \(\) => activeModules\.git === false \|\| \(git === null && moduleSessionId === ""\) \? null : react\.createElement\(MemoGitModule, \{/);
+  assert.match(source, /git: \(\) => activeModules\.git === false \|\| \(git === null && moduleSessionId === "" && !gitWorkspaceId\) \? null : react\.createElement\(MemoGitModule, \{/);
   assert.match(source, /git: git \?\? null,/);
   assert.doesNotMatch(source, /activeModules\.git === false \|\| git === null \|\| git === undefined/);
   // 变更分组读取安全（非仓库快照没有 files）
@@ -261,7 +261,7 @@ test("端到端：非仓库快照渲染「初始化仓库」，init 后的快照
 test("初始化仓库的调用、提示与中英文案齐备", () => {
   assert.match(source, /const initRepo = async \(event\) => \{/);
   assert.match(source, /event\?\.stopPropagation\?\.\(\); \/\/ 避免触发模块折叠/);
-  assert.match(source, /const snapshot = await call\("git\/init", \{ sessionId: props\.sessionId, cwd: props\.cwd, deferSnapshot: true \}\);/);
+  assert.match(source, /const snapshot = await call\("git\/init", \{ \.\.\.gitTarget, deferSnapshot: true \}\);/);
   // v0.21.2：成功提示按宿主回报的 .gitignore 结果分流（新建 / 补全 / 未改动 / 写盘失败）。
   assert.match(source, /toast\(t\(mode === "created" \? "gitInitIgnoreCreated" : mode === "merged" \? "gitInitIgnoreMerged" : "gitInitDone"\), "success"\);/);
   assert.match(source, /if \(mode === "failed"\) toast\(interpolate\(t\("gitIgnoreFailed"\), \{ detail: ignore\?\.error \?\? "" \}\), "error"\);/);

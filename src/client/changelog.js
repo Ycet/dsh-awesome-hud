@@ -1,4 +1,7 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.4", date: "2026-12-26", groups: [
+					{ title: "changelogGroupFix", items: ["changelog0274McpDetail", "changelog0274WorkspaceGit", "changelog0274WorkspaceMenu", "changelog0274WorkspaceHistory", "changelog0274WorkspaceNotes"] },
+				] },
 				{ version: "v0.27.3", date: "2026-12-26", groups: [
 					{ title: "changelogGroupExperience", items: ["changelog0273FoldedTipActivity", "changelog0273PointerTooltip"] },
 					{ title: "changelogGroupFix", items: ["changelog0273TooltipClip", "changelog0273Reset", "changelog0273Revert", "changelog0273Batch", "changelog0273Ignore", "changelog0273Activity"] },
@@ -86,11 +89,6 @@
 				] },
 				{ version: "v0.24.0", date: "2026-12-13", groups: [
 					{ title: "changelog0240GroupPanel", items: ["changelog0240OfficialPriority", "changelog0240OfficialRestore", "changelog0240OfficialJudge", "changelog0240OfficialDegrade"] },
-				] },
-				{ version: "v0.23.3", date: "2026-12-12", groups: [
-					{ title: "changelog0233GroupPlugins", items: ["changelog0233PendingBadge", "changelog0233PendingFirst"] },
-					{ title: "changelog0233GroupNote", items: ["changelog0233NoteAt", "changelog0233NoteSlash", "changelog0233NoteFilter", "changelog0233NoteStyle"] },
-					{ title: "changelog0233GroupTodo", items: ["changelog0233TodoCopy"] },
 				] },
 			];
 
