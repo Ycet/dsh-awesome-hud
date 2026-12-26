@@ -95,8 +95,8 @@ test('桌面真实 subprocess：Git 全部操作与 host 路由、设置、MCP�
     assert.equal(aiCall.model, 'deepseek-flash');
     assert.equal(aiCall.reasoningEffort, 'low');
     assert.equal(aiCall.sessionId, 'fixture');
-    await ok('git/unstage-all');
-    await ok('git/revert-file', { path: 'new.txt' });
+    const unstaged = await ok('git/unstage-all');
+    await ok('git/revert-file', { path: 'new.txt', revertRevision: unstaged.files.find(file => file.path === 'new.txt').revertRevision });
     const { revertRevision } = await ok('git', { fresh: true });
     await ok('git/revert-all', { revertRevision });
     assert.equal(await readFile(join(root, 'tracked.txt'), 'utf8'), 'initial\n');
@@ -121,14 +121,18 @@ test('桌面真实 subprocess：Git 全部操作与 host 路由、设置、MCP�
     await ok('git/create-branch', { branch: 'fixture-history', commit: first });
     assert.equal((await ok('git/branches')).current, 'fixture-history');
     await ok('git/checkout', { branch: 'main' });
-    await ok('git/reset', { mode: 'soft', commit: first });
+    const confirmReset = async (mode) => {
+      const { resetRevision } = await ok('git/reset-status', { commit: first });
+      return ok('git/reset', { mode, commit: first, resetRevision });
+    };
+    await confirmReset('soft');
     assert.equal((await ok('git')).counts.staged, 1);
     await git('reset', '--hard', second);
-    await ok('git/reset', { mode: 'mixed', commit: first });
+    await confirmReset('mixed');
     assert.equal((await ok('git')).counts.staged, 0);
     assert.equal((await ok('git')).counts.unstaged, 1);
     await git('reset', '--hard', second);
-    await ok('git/reset', { mode: 'hard', commit: first });
+    await confirmReset('hard');
     await ok('git/merge-commit', { commit: second });
     assert.equal(await git('rev-parse', 'HEAD'), second);
     // 冲突合并必须自动回滚，保留执行前分支和文件内容。

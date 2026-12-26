@@ -102,6 +102,9 @@ test('悬停文件/文件夹行 0.2s 后在 HUD 面板外侧显示信息卡（v0
   assert.doesNotMatch(source, /fileTipPosRef|onMouseMove: \(event\) => \{ fileTipPosRef/);
   assert.match(source, /\}, FILE_TIP_DELAY_MS\);/);
   assert.match(source, /hudOutsideTipStyle\(anchorEl, 340\)/);
+  // v0.27.3：浮窗与侧栏改为鼠标左右侧定位，内联列表继续贴 HUD 面板外侧。
+  assert.match(source, /const pointer = hudPointerOf\(event, anchorEl\);/);
+  assert.match(source, /filesOnly \? hudPointerTipStyle\(pointer, 340, 220\) : hudOutsideTipStyle\(anchorEl, 340\)/);
   assert.match(source, /hudHoverCardContent\(gitChangeHoverInfo\(fileTip, props\.git\?\.root, t\)\)/);
   // 文件四行：名称 / 绝对路径 / 编辑时间 / 暂存状态；文件夹三行：名称 / 绝对路径 / 暂存状态。
   assert.match(source, /function gitChangeHoverInfo\(tip, root, translate\) \{/);

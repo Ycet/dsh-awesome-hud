@@ -478,7 +478,7 @@
 
 				/**
 				 * 悬停 500ms 后显示完整提交信息提示；离开后延迟收起，点击/滚动立即取消。
-				 * v0.25.3：提交提示框贴在对应提交行上方或下方，不再放到 HUD 面板外侧。
+				 * v0.27.3：git graph 页面保持原来的上下定位，提示框贴在对应提交行上方或下方。
 				 */
 				const hoverTip = (event, commit) => {
 					cancelTipClose();
@@ -494,7 +494,7 @@
 						setTip({ style, placement, commit });
 					}, 500);
 				};
-				/** 提交抽屉里的变更文件行：悬停 0.2s 后把完整路径贴到面板外侧。 */
+				/** 提交抽屉里的变更文件行：悬停 0.2s 后把完整路径贴在对应行上方或下方（与 git graph 提交悬停框同一套上下定位）。 */
 				const hoverFileTip = (event, file) => {
 					cancelFileTipClose();
 					const text = file.oldPath === null || file.oldPath === undefined ? file.path : `${file.oldPath} → ${file.path}`;
@@ -504,8 +504,9 @@
 					fileTipTimer.current = globalThis.setTimeout(() => {
 						fileTipTimer.current = null;
 						if (anchorEl?.isConnected === false) return;
-						const style = hudOutsideTipStyle(anchorEl, 520);
-						if (style === null) return;
+						const placed = gitGraphTipStyle(anchorEl, 520);
+						if (placed === null) return;
+						const { placement, ...style } = placed;
 						setFileTip({ text, style });
 					}, FILE_TIP_DELAY_MS);
 				};
@@ -518,14 +519,19 @@
 					const x = Math.max(margin, Math.min(event.clientX, globalThis.innerWidth - menuW - margin));
 					const y = Math.max(margin, Math.min(event.clientY, globalThis.innerHeight - menuH - margin));
 					menuItemRefs.current = [];
-					setMenu({ x, y, commit, reset: { allowed: null, code: "checking" }, confirmMode: null, branchCreate: null });
+					const checking = { allowed: null, code: "checking" };
+					setMenu({ x, y, commit, reset: checking, confirmMode: null, branchCreate: null });
 					if (onResetStatus !== null) {
 						onResetStatus(commit).then((status) => {
-							setMenu((prev) => prev !== null && prev.commit.hash === commit.hash
-								? { ...prev, reset: { allowed: status?.allowed === true, code: status?.code ?? null } }
-								: prev);
+							// 同一提交连续打开菜单时，旧预检结果不能覆盖新菜单的确认信息。
+							const head = commits.find((item) => item.refs?.some((ref) => ref.kind === "head"));
+							const stale = status?.allowed && (status.branch !== currentBranch || (head && status.head !== head.hash));
+							const reset = stale ? { allowed: false, code: "reset-snapshot-changed" }
+								: { allowed: status?.allowed === true && typeof status.resetRevision === "string",
+									code: status?.code ?? (status?.resetRevision ? null : "check-failed"), revision: status?.resetRevision };
+							setMenu((prev) => prev?.reset === checking ? { ...prev, reset } : prev);
 						}).catch(() => {
-							setMenu((prev) => prev !== null && prev.commit.hash === commit.hash
+							setMenu((prev) => prev?.reset === checking
 								? { ...prev, reset: { allowed: false, code: "check-failed" } }
 								: prev);
 						});
@@ -608,6 +614,7 @@
 						case "detached-head": return t("gitResetDetachedHead");
 						case "operation-in-progress": return t("gitResetOperationInProgress");
 						case "check-failed": return t("gitResetCheckFailed");
+						case "reset-snapshot-changed": return t("gitResetChanged");
 						default: return t("gitResetChecking");
 					}
 				};
@@ -700,8 +707,8 @@
 				};
 				const executeReset = async (mode) => {
 					if (menu === null || menu.reset?.allowed !== true || menu.confirmMode !== mode || resetBusy || mergeBusy || onResetCommit === null) return;
-					const succeeded = await onResetCommit(menu.commit, mode);
-					if (succeeded === true) closeMenu(false);
+					const result = await onResetCommit(menu.commit, mode, menu.reset.revision);
+					if (result === true || result === "stale") closeMenu(false);
 				};
 				const renderResetItem = (mode, labelKey) => {
 					if (menu === null) return null;
@@ -985,7 +992,7 @@
 			}
 
 			/**
-			 * v0.25.3：git graph 提交悬停框只放在对应提交行的上方或下方（纯函数）。
+			 * v0.25.3：git graph 悬停框只放在对应提交行的上方或下方（纯函数）。
 			 * 优先放在下方；下方空间不足预计高度时翻到上方，两侧都不足预计高度则选更宽敞的一侧。
 			 * 水平方向以提交行左边为基准并限制在视口安全边距内，纵向绝不覆盖提交行本身。
 			 * @param {{left:number,right:number,top:number,bottom:number}} anchorRect 提交行矩形。
@@ -1030,7 +1037,7 @@
 			}
 
 			/**
-			 * 从 git graph 提交行读取实际位置并生成上方/下方悬停框样式。
+			 * 从 git graph 提交行或抽屉文件行读取实际位置并生成上方/下方悬停框样式。
 			 * 行矩形、视口或入参不可用时返回 null，由调用方省略提示框。
 			 */
 			function gitGraphTipStyle(anchorEl, maxWidth) {
@@ -1039,6 +1046,85 @@
 				const viewportHeight = globalThis.innerHeight ?? globalThis.window?.innerHeight;
 				if (!Number.isFinite(viewportWidth) || !Number.isFinite(viewportHeight)) return null;
 				return gitGraphTipPlacement(anchorEl.getBoundingClientRect(), viewportWidth, viewportHeight, maxWidth);
+			}
+
+			/**
+			 * v0.27.3：浮窗 / 侧边栏页面的悬停框改为在鼠标位置左右两侧展开（纯函数）。
+			 * 优先放在鼠标右侧；右侧放不下首选可读宽度时换到左侧；两侧都不足时选空间更大的一侧。
+			 * 横向按所选一侧的可用空间收敛最大宽度；纵向以鼠标高度为上沿并在视口内夹取，
+			 * 同时给出最大高度，配合 overflow-y:auto 保证内容不越出提示框或被页面截断。
+			 * @param {number} pointerX 鼠标视口横坐标。
+			 * @param {number} pointerY 鼠标视口纵坐标。
+			 * @param {number} viewportWidth 视口宽度。
+			 * @param {number} viewportHeight 视口高度。
+			 * @param {number} maxWidth 提示框期望最大宽度。
+			 * @param {number} estimatedHeight 预计内容高度，默认 180px。
+			 * @returns {{placement:"left"|"right",left?:number,right?:number,top:number,maxWidth:number,maxHeight:number}|null}
+			 */
+			function hudPointerTipPlacement(pointerX, pointerY, viewportWidth, viewportHeight, maxWidth, estimatedHeight = 180) {
+				const margin = HUD_HOVERCARD_MARGIN;
+				const gap = HUD_HOVERCARD_GAP;
+				const values = [pointerX, pointerY, viewportWidth, viewportHeight, maxWidth];
+				if (!values.every((value) => Number.isFinite(value))) return null;
+				if (viewportWidth <= 0 || viewportHeight <= 0 || maxWidth <= 0) return null;
+				const widthLimit = Math.floor(Math.min(maxWidth, viewportWidth - margin * 2));
+				if (widthLimit < 80) return null;
+				const x = Math.min(Math.max(pointerX, margin), Math.max(margin, viewportWidth - margin));
+				const y = Math.min(Math.max(pointerY, margin), Math.max(margin, viewportHeight - margin));
+				const spaceRight = Math.floor(viewportWidth - x - gap - margin);
+				const spaceLeft = Math.floor(x - gap - margin);
+				const readable = Math.min(widthLimit, 160);
+				const side = spaceRight >= readable || (spaceLeft < readable && spaceRight >= spaceLeft) ? "right" : "left";
+				const available = side === "right" ? spaceRight : spaceLeft;
+				if (available < 80) return null;
+				const width = Math.max(80, Math.min(widthLimit, available));
+				const verticalRoom = Math.max(80, viewportHeight - margin * 2);
+				const estimated = Number.isFinite(estimatedHeight) && estimatedHeight > 0
+					? Math.max(80, Math.min(estimatedHeight, verticalRoom))
+					: Math.min(180, verticalRoom);
+				const top = Math.max(margin, Math.min(Math.round(y - gap), Math.round(viewportHeight - margin - estimated)));
+				const horizontal = side === "right"
+					? { left: Math.round(x + gap) }
+					: { right: Math.round(viewportWidth - x + gap) };
+				return {
+					placement: side,
+					...horizontal,
+					top,
+					maxWidth: width,
+					maxHeight: Math.max(80, Math.floor(viewportHeight - top - margin)),
+				};
+			}
+
+			/**
+			 * 读取鼠标事件的视口坐标；事件缺少坐标（键盘或测试触发）时退回触发元素中心。
+			 * @param {MouseEvent|null|undefined} event 鼠标事件。
+			 * @param {Element|null|undefined} anchorEl 触发元素。
+			 * @returns {{x:number,y:number}|null}
+			 */
+			function hudPointerOf(event, anchorEl) {
+				if (Number.isFinite(event?.clientX) && Number.isFinite(event?.clientY)) return { x: event.clientX, y: event.clientY };
+				if (anchorEl === null || anchorEl === undefined || typeof anchorEl.getBoundingClientRect !== "function") return null;
+				const rect = anchorEl.getBoundingClientRect();
+				if (![rect?.left, rect?.top].every((value) => Number.isFinite(value))) return null;
+				const right = Number.isFinite(rect.right) ? rect.right : rect.left;
+				const bottom = Number.isFinite(rect.bottom) ? rect.bottom : rect.top;
+				return { x: (rect.left + right) / 2, y: (rect.top + bottom) / 2 };
+			}
+
+			/**
+			 * v0.27.3：以鼠标位置为锚点生成左右侧悬停框样式（浮窗 / 侧边栏）。
+			 * 坐标或视口不可用时返回 null，由调用方省略提示框。
+			 * @param {{x:number,y:number}|null|undefined} pointer 鼠标视口坐标。
+			 * @param {number} maxWidth 提示框期望最大宽度。
+			 * @param {number} estimatedHeight 预计内容高度。
+			 * @returns {object|null} 固定定位样式片段（含 placement）。
+			 */
+			function hudPointerTipStyle(pointer, maxWidth, estimatedHeight = 180) {
+				if (pointer === null || pointer === undefined) return null;
+				const viewportWidth = globalThis.innerWidth ?? globalThis.window?.innerWidth;
+				const viewportHeight = globalThis.innerHeight ?? globalThis.window?.innerHeight;
+				if (!Number.isFinite(viewportWidth) || !Number.isFinite(viewportHeight)) return null;
+				return hudPointerTipPlacement(pointer.x, pointer.y, viewportWidth, viewportHeight, maxWidth, estimatedHeight);
 			}
 
 			/**
@@ -1235,7 +1321,7 @@
 					revertRevision: snapshot.revertRevision ?? null,
 					files: files.map((file) => [file?.path, file?.status, file?.staged === true, file?.unstaged === true,
 						file?.intentToAdd === true, file?.added ?? null, file?.deleted ?? null, file?.untrackedCounted === true,
-						file?.mtime ?? 0, file?.stagedStats, file?.unstagedStats]),
+						file?.mtime ?? 0, file?.stagedStats, file?.unstagedStats, snapshot.revertRevision ? null : file?.revertRevision]),
 				});
 			}
 
@@ -1814,13 +1900,13 @@
 					}
 				};
 				/** 重置当前本地分支到所选祖先提交；host 在执行前重新校验分支、Git 操作状态和祖先关系。 */
-				const doResetCommit = async (commit, mode) => {
+				const doResetCommit = async (commit, mode, resetRevision) => {
 					if (resetBusy) return false;
 					const hash = commit?.hash ?? "";
 					if (hash === "" || !["soft", "mixed", "hard"].includes(mode)) return false;
 					setResetBusy(true);
 					try {
-						const body = await call("git/reset", { sessionId: props.sessionId, cwd: props.cwd, deferSnapshot: true, commit: hash, mode });
+						const body = await call("git/reset", { sessionId: props.sessionId, cwd: props.cwd, deferSnapshot: true, commit: hash, mode, resetRevision });
 						emitGitResult(body);
 						const notice = mode === "soft" ? t("gitResetSoftDone") : mode === "mixed" ? t("gitResetMixedDone") : t("gitResetHardDone");
 						toast(interpolate(notice, { commit: hash.slice(0, 7) }), "success");
@@ -1831,7 +1917,18 @@
 						} catch { /* 图刷新失败不阻断已完成的 reset 提示 */ }
 						return true;
 					} catch (error) {
-						toast(interpolate(t("gitResetFailed"), { detail: error?.message ?? String(error) }), "error");
+						if (error?.code === "reset-snapshot-changed") {
+							emitGitResult({ refreshRequired: true });
+							toast(t("gitResetChanged"), "warn");
+							return "stale";
+						}
+						if (error?.code === "reset-untracked-conflict" && error.files?.length) {
+							toast(interpolate(t("gitResetUntrackedConflict"), { files: error.files.join("、") }), "warn");
+						} else if (error?.code === "reset-check-failed") {
+							toast(t("gitResetCheckFailed"), "warn");
+						} else {
+							toast(interpolate(t("gitResetFailed"), { detail: error?.message ?? String(error) }), "error");
+						}
 						return false;
 					} finally {
 						setResetBusy(false);
@@ -1893,7 +1990,7 @@
 										onMergeCommit: (commit) => doMergeCommit(commit),
 										mergeBusy,
 										onResetStatus: (commit) => call("git/reset-status", { sessionId: props.sessionId, cwd: props.cwd, commit: commit.hash }),
-										onResetCommit: (commit, mode) => doResetCommit(commit, mode),
+										onResetCommit: doResetCommit,
 										resetBusy,
 										onCreateBranch: (commit, name) => doCreateBranchHere(commit, name),
 										branchCreateBusy,
@@ -2000,9 +2097,10 @@
 					if (filesOnly || fileTip === null) { cancelFileTip(); return; }
 					armHoverTipClose(fileTipCloseTimerRef, window, () => setFileTip(null));
 				};
-				/** 鼠标进入变更文件或文件夹行后 0.2s 显示信息卡；位置贴在 HUD 面板外侧、与行纵向对齐。 */
+				/** 鼠标进入变更文件或文件夹行后 0.2s 显示信息卡；内联列表贴在 HUD 面板外侧，浮窗与侧栏在鼠标左右两侧展开。 */
 				const scheduleFileTip = (event, target, group, kind) => {
 					const anchorEl = event?.currentTarget ?? null;
+					const pointer = hudPointerOf(event, anchorEl);
 					cancelFileTipClose();
 					// 延迟收起期间回到同一文件/文件夹行（或从提示框移回热区）保持原卡片。
 					if (fileTip !== null && fileTip.kind === kind && fileTip.group === group && fileTip.target?.path === target?.path) return;
@@ -2011,9 +2109,12 @@
 					fileTipTimerRef.current = window.setTimeout(() => {
 						fileTipTimerRef.current = null;
 						if (anchorEl?.isConnected === false) return;
-						const style = filesOnly ? gitGraphTipStyle(anchorEl, 340) : hudOutsideTipStyle(anchorEl, 340);
-						if (style === null) return;
-						// 定位与「产物」文件行共用同一套外侧算法；文件/文件夹内容由下方统一组装。
+						// 浮窗 / 侧栏的悬停卡不可接收指针（避免挡住行交互），预留更高的内容高度，长路径也能完整展示。
+						const placed = filesOnly ? hudPointerTipStyle(pointer, 340, 220) : hudOutsideTipStyle(anchorEl, 340);
+						if (placed === null) return;
+						// 浮窗 / 侧栏的鼠标侧定位带 placement 字段，去掉后再作为内联样式传入。
+						const style = { ...placed };
+						delete style.placement;
 						setFileTip({ target, group, kind, style });
 					}, FILE_TIP_DELAY_MS);
 				};
@@ -2046,6 +2147,8 @@
 						if (error?.code === "revert-snapshot-changed") {
 							emitGitResult({ refreshRequired: true });
 							toast(t("gitRevertSnapshotChanged"), "warn");
+						} else if (error?.code === "revert-path-conflict" && error.files?.length) {
+							toast(interpolate(t("gitRevertPathConflict"), { path: error.files[0] }), "warn");
 						} else if (error?.code === "revert-confirmation-required") {
 							toast(t("gitRevertRefreshRequired"), "warn");
 						} else {
@@ -2308,6 +2411,10 @@
 					runWrite("git/ignore", { path, kind }, (body) => {
 						const info = body?.ignore ?? null;
 						const shown = typeof info?.path === "string" && info.path !== "" ? info.path : path;
+						if (info?.conflict === "nested-negation") {
+							toast(interpolate(t("gitIgnoreConflict"), { path: shown }), "warn");
+							return;
+						}
 						if (info?.verified === false) {
 							toast(interpolate(t("gitIgnoreUnverified"), { path: shown }), "warn");
 						} else if (info?.duplicate === true) {
@@ -2348,7 +2455,10 @@
 					setConfirm(null);
 					if (current.kind === "revert-paths") {
 						const count = current.files.length;
-						runWrite("git/revert-file", { paths: current.files.map((file) => file.path) }, (body) => {
+						runWrite("git/revert-file", {
+							paths: current.files.map((file) => file.path),
+							revertRevisions: current.files.map((file) => file.revertRevision),
+						}, (body) => {
 							const skipped = Array.isArray(body?.skippedRevert) ? body.skippedRevert : [];
 							const paths = skipped.slice(0, 3).join("、") + (skipped.length > 3 ? "…" : "");
 							if (skipped.length > 0 && skipped.length >= count) {
@@ -2375,7 +2485,8 @@
 							}
 						});
 					} else {
-						runWrite("git/revert-file", { path: current.file.path }, () => toast(interpolate(t("gitRevertDone"), { path: current.file.path }), "success"));
+						runWrite("git/revert-file", { path: current.file.path, revertRevision: current.file.revertRevision },
+							() => toast(interpolate(t("gitRevertDone"), { path: current.file.path }), "success"));
 					}
 				};
 				const openCommit = async () => {

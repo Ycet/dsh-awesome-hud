@@ -31,7 +31,8 @@ test('SHA-256 仓库能加载图谱，并对完整提交 ID 执行分支和回�
     assert.deepEqual(graph.commits[0].parents, [first]);
     assert.equal((await call('git/reset-status', { commit: first })).allowed, true);
     assert.equal((await call('git/create-branch', { branch: 'fixture', commit: second })).status, 200);
-    assert.equal((await call('git/reset', { commit: first, mode: 'soft' })).status, 200);
+    const { resetRevision } = await call('git/reset-status', { commit: first });
+    assert.equal((await call('git/reset', { commit: first, mode: 'soft', resetRevision })).status, 200);
     assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), first);
   } finally { await cleanupRepo(root); }
 });
@@ -221,28 +222,33 @@ test('撤销：未跟踪文件删除、已跟踪文件还原、revert-all 不影
   try {
     const { call } = createHarness(root);
     // 未跟踪：revert 即删除
+    const revertFile = async (path) => {
+      const snapshot = await call('git', { fresh: true });
+      return call('git/revert-file', { path, revertRevision: fileOf(snapshot, path).revertRevision });
+    };
     await writeFile(join(root, 'fresh.txt'), 'new\n');
-    const removed = await call('git/revert-file', { path: 'fresh.txt' });
+    const removed = await revertFile('fresh.txt');
     assert.equal(removed.status, 200);
     assert.equal(await exists(join(root, 'fresh.txt')), false);
 
     // 已跟踪未暂存：还原内容
     await writeFile(join(root, 'tracked.txt'), 'changed\n');
-    const restored = await call('git/revert-file', { path: 'tracked.txt' });
+    const restored = await revertFile('tracked.txt');
     assert.equal(restored.status, 200);
     assert.equal(await readFile(join(root, 'tracked.txt'), 'utf8'), 'one\n');
 
     // 已删除的已跟踪文件：还原
     await rm(join(root, 'docs/a.md'));
-    const undeleted = await call('git/revert-file', { path: 'docs/a.md' });
+    const undeleted = await revertFile('docs/a.md');
     assert.equal(undeleted.status, 200);
     assert.equal(await readFile(join(root, 'docs/a.md'), 'utf8'), 'a\n');
 
     // 暂存中的新文件：revert-file 不得误删（客户端也只对 changes 组提供 revert）
     await writeFile(join(root, 'fresh2.txt'), 'new\n');
     await call('git/stage', { path: 'fresh2.txt' });
-    const stagedFile = await call('git/revert-file', { path: 'fresh2.txt' });
-    assert.equal(stagedFile.status, 200);
+    const stagedFile = await revertFile('fresh2.txt');
+    assert.equal(stagedFile.status, 409);
+    assert.equal(stagedFile.code, 'revert-confirmation-required');
     assert.equal(await exists(join(root, 'fresh2.txt')), true, '暂存中的新文件不得被 revert 删除');
     assert.equal(fileOf(await call('git'), 'fresh2.txt').staged, true);
 
@@ -456,7 +462,7 @@ test('reset：资格校验与 soft / mixed / hard 三种模式', { timeout: 3000
     assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), head, '被拒绝的 reset 不得改动仓库');
 
     // soft：回退但保留暂存（随后重新提交，保证下一次 reset 的目标不是当前 HEAD）
-    const soft = await call('git/reset', { commit: base, mode: 'soft' });
+    const soft = await call('git/reset', { commit: base, mode: 'soft', resetRevision: ancestor.resetRevision });
     assert.equal(soft.status, 200, JSON.stringify(soft));
     assert.equal(soft.mode, 'soft');
     assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), base);
@@ -467,7 +473,7 @@ test('reset：资格校验与 soft / mixed / hard 三种模式', { timeout: 3000
     assert.notEqual(head2, base);
 
     // mixed：取消暂存但保留工作区
-    const mixed = await call('git/reset', { commit: base, mode: 'mixed' });
+    const mixed = await call('git/reset', { commit: base, mode: 'mixed', resetRevision: (await call('git/reset-status', { commit: base })).resetRevision });
     assert.equal(mixed.status, 200, JSON.stringify(mixed));
     assert.equal(mixed.counts.staged, 0);
     assert.equal(await readFile(join(root, 'tracked.txt'), 'utf8'), 'two\n');
@@ -476,7 +482,7 @@ test('reset：资格校验与 soft / mixed / hard 三种模式', { timeout: 3000
     await call('git/stage-all');
     await call('git/commit', { message: '[261015] hud-regression v0.0.5：hard 前提交' });
     await writeFile(join(root, 'tracked.txt'), 'dirty\n');
-    const hard = await call('git/reset', { commit: base, mode: 'hard' });
+    const hard = await call('git/reset', { commit: base, mode: 'hard', resetRevision: (await call('git/reset-status', { commit: base })).resetRevision });
     assert.equal(hard.status, 200, JSON.stringify(hard));
     assert.equal(hard.changedCount, 0);
     assert.equal(await readFile(join(root, 'tracked.txt'), 'utf8'), 'one\n');

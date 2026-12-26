@@ -68,7 +68,7 @@ test("Git 模块接线：gitView、悬浮操作、文件夹批量、右键图标
   assert.match(source, /doStagePaths\(files\.map\(\(file\) => file\.path\)\)/);
   assert.match(source, /openRevertPathsConfirm\(files\)/);
   assert.match(source, /runWrite\("git\/stage", \{ paths \}/);
-  assert.match(source, /runWrite\("git\/revert-file", \{ paths: current\.files\.map\(\(file\) => file\.path\) \}/);
+  assert.match(source, /runWrite\("git\/revert-file", \{\s+paths: current\.files\.map\(\(file\) => file\.path\),\s+revertRevisions: current\.files\.map\(\(file\) => file\.revertRevision\)/);
   // 右键菜单图标：暂存区 minus、变更区 plus、撤销保持 revert；v0.21.1 追加忽略项并复用批量接口。
   assert.match(source, /menuItem\("unstage", "minus", t\("gitRemoveFromStage"\)/);
   assert.match(source, /menuItem\("stage", "plus", t\("gitAddToStage"\)/);

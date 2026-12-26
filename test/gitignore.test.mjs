@@ -74,6 +74,30 @@ test("host：同名目录规则或反选覆盖时，不会误报普通文件已�
   }
 });
 
+test("子目录反选覆盖根规则时重复点击不会创建或追加无效规则", async (t) => {
+  const root = await createRepo("hud-ignore-nested-");
+  t.after(() => cleanupRepo(root));
+  const dir = "docs/子 目录";
+  await mkdir(join(root, dir));
+  const path = dir + "/generated.foo";
+  await writeFile(join(root, path), "keep");
+  await writeFile(join(root, dir, ".gitignore"), "!generated.foo\n");
+  const { call } = createHarness(join(root, dir));
+  const first = await call("git/ignore", { path });
+  assert.equal(first.ignore?.conflict, "nested-negation");
+  assert.equal(first.ignore.verified, false);
+  await assert.rejects(readGitignore(root), { code: "ENOENT" });
+  const existing = "/" + path + "\n# 留下原有内容\n";
+  await writeFile(join(root, ".gitignore"), existing);
+  for (let i = 0; i < 3; i += 1) {
+    const result = await call("git/ignore", { path });
+    assert.equal(result.ignore?.conflict, "nested-negation");
+    assert.equal(result.ignore.verified, false);
+    assert.equal(await readGitignore(root), existing);
+  }
+  assert.equal(await readFile(join(root, dir, ".gitignore"), "utf8"), "!generated.foo\n");
+});
+
 test("host：仓库没有 .gitignore 时新建模板并写入规则", async () => {
   const root = await createRepo("hud-ignore-");
   try {

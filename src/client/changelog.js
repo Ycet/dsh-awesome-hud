@@ -1,4 +1,8 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.3", date: "2026-12-26", groups: [
+					{ title: "changelogGroupExperience", items: ["changelog0273FoldedTipActivity", "changelog0273PointerTooltip"] },
+					{ title: "changelogGroupFix", items: ["changelog0273TooltipClip", "changelog0273Reset", "changelog0273Revert", "changelog0273Batch", "changelog0273Ignore", "changelog0273Activity"] },
+				] },
 				{ version: "v0.27.2", date: "2026-12-24", groups: [
 					{ title: "changelogGroupUi", items: ["changelog0272DialogEmpty"] },
 				] },
@@ -87,15 +91,6 @@
 					{ title: "changelog0233GroupPlugins", items: ["changelog0233PendingBadge", "changelog0233PendingFirst"] },
 					{ title: "changelog0233GroupNote", items: ["changelog0233NoteAt", "changelog0233NoteSlash", "changelog0233NoteFilter", "changelog0233NoteStyle"] },
 					{ title: "changelog0233GroupTodo", items: ["changelog0233TodoCopy"] },
-				] },
-				{ version: "v0.23.2", date: "2026-12-10", groups: [
-					{ title: "changelog0232GroupSession", items: ["changelog0232FailedSession", "changelog0232RenameHide"] },
-					{ title: "changelog0232GroupSubagents", items: ["changelog0232FailedLabel", "changelog0232History"] },
-					{ title: "changelog0232GroupSubagentMention", items: ["changelog0232SubagentMention"] },
-					{ title: "changelog0232GroupOutputs", items: ["changelog0232EmptyHide"] },
-					{ title: "changelog0232GroupPluginsPopup", items: ["changelog0232PluginsPopup", "changelog0232PluginsPagedDisabled"] },
-					{ title: "changelog0232GroupMcp", items: ["changelog0232McpPaged"] },
-					{ title: "changelog0232GroupLook", items: ["changelog0232IconSparkle", "changelog0232NoSelect"] },
 				] },
 			];
 

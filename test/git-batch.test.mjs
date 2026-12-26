@@ -8,6 +8,35 @@ import { createHarness, createRepo, cleanupRepo, gitIn } from "./helpers/host-ha
 
 const exists = async (path) => stat(path).then(() => true, () => false);
 
+test("超过 64 KiB 的中文路径列表可整组暂存、取消暂存和撤销，其他接口保持原限制", { timeout: 30000 }, async (t) => {
+  const root = await createRepo("hud-large-paths-");
+  t.after(() => cleanupRepo(root));
+  const { call } = createHarness(root);
+  const paths = Array.from({ length: 450 }, (_, i) => "docs/" + "汉".repeat(50) + i + ".txt");
+  assert.ok(Buffer.byteLength(JSON.stringify({ paths })) > 64 * 1024);
+  for (const path of paths) await writeFile(join(root, path), "new\n");
+  await writeFile(join(root, "unrelated.txt"), "keep");
+  const oversized = await call("git", { paths });
+  assert.equal(oversized.status, 400);
+  assert.equal(oversized.error, "request body too large");
+  const excessive = await call("git/stage", { paths: Array(2001).fill(paths[0]) });
+  assert.equal(excessive.status, 400);
+  assert.match(excessive.error, /2000/);
+  const staged = await call("git/stage", { paths });
+  assert.equal(staged.status, 200, staged.error);
+  assert.equal(staged.counts.staged, paths.length);
+  const unstaged = await call("git/unstage", { paths });
+  assert.equal(unstaged.status, 200, unstaged.error);
+  assert.equal(unstaged.counts.staged, 0);
+  const versions = new Map(unstaged.files.map((file) => [file.path, file.revertRevision]));
+  const revertRevisions = paths.map((path) => versions.get(path));
+  const reverted = await call("git/revert-file", { paths, revertRevisions });
+  assert.equal(reverted.status, 200, reverted.error);
+  assert.equal(reverted.skippedRevert, undefined);
+  assert.deepEqual(reverted.files.map((file) => file.path), ["unrelated.txt"]);
+  assert.equal(await readFile(join(root, "unrelated.txt"), "utf8"), "keep");
+});
+
 test("git/stage、git/unstage、git/revert-file 支持 paths 批量（文件夹操作）", { timeout: 30000 }, async () => {
   const root = await createRepo("hud-batch-");
   try {
@@ -25,7 +54,9 @@ test("git/stage、git/unstage、git/revert-file 支持 paths 批量（文件夹�
     assert.equal(unstaged.status, 200, JSON.stringify(unstaged));
     assert.equal(unstaged.counts.staged, 0, "批量移出暂存区");
 
-    const reverted = await call("git/revert-file", { paths: ["tracked.txt", "docs/a.md", "new.txt"] });
+    const paths = ["tracked.txt", "docs/a.md", "new.txt"];
+    const revertRevisions = paths.map((path) => unstaged.files.find((file) => file.path === path).revertRevision);
+    const reverted = await call("git/revert-file", { paths, revertRevisions });
     assert.equal(reverted.status, 200, JSON.stringify(reverted));
     assert.equal(await readFile(join(root, "tracked.txt"), "utf8"), "one\n");
     assert.equal(await readFile(join(root, "docs/a.md"), "utf8"), "a\n");
@@ -61,7 +92,9 @@ test("git/revert-file 批量部分失败：返回 skippedRevert 而不是整体�
     await writeFile(join(root, "tracked.txt"), "two\n");
     const before = await call("git");
     assert.equal(before.files.some((file) => file.path === "nested/"), true, "快照应包含嵌套仓库目录条目");
-    const reverted = await call("git/revert-file", { paths: ["tracked.txt", "nested/"] });
+    const paths = ["tracked.txt", "nested/"];
+    const revertRevisions = paths.map((path) => before.files.find((file) => file.path === path).revertRevision);
+    const reverted = await call("git/revert-file", { paths, revertRevisions });
     assert.equal(reverted.status, 200, JSON.stringify(reverted));
     assert.deepEqual(JSON.parse(JSON.stringify(reverted.skippedRevert)), ["nested/"]);
     assert.equal(await readFile(join(root, "tracked.txt"), "utf8"), "one\n", "其余文件仍然撤销成功");
@@ -92,6 +125,14 @@ test("取消暂存单项、文件夹和全部时移除重命名的两个路径�
   } finally {
     await cleanupRepo(root);
   }
+});
+
+test("macOS 长路径批次按 UTF-8 字节数控制，保留文件顺序", () => {
+  const paths = Array.from({ length: 480 }, (_, i) => "多字节目录/".repeat(48) + i + ".txt");
+  const batches = batchGitPaths(paths, "darwin");
+  assert.ok(batches.length > 1);
+  assert.deepEqual(batches.flat(), paths);
+  assert.ok(batches.every((items) => Buffer.byteLength(items.join("\0")) < 192 * 1024));
 });
 
 test("Windows 长路径分批计入空格、分隔符和参数转义", () => {

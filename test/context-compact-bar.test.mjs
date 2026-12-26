@@ -110,6 +110,36 @@ test("有七类分段但缺少上下文窗口时：计数仍为「—」，分�
 	assert.equal(byClass(segmented, "hud-context-segments").props.style.width, "100%");
 });
 
+test("活动统计不被较早的慢响应回滚，切换会话也不会残留上个会话的数据", async () => {
+	const pending = [];
+	let poll;
+	const client = hudClient({
+		state: { current: "sess", byId: { sess: { cwd: "/work/session", updatedAt: 2 } } },
+		current: "sess",
+		workspaces: [{ path: "/work/session", title: "session", updatedAt: 2, sessionIds: ["sess"] }],
+		respond: (call) => call.url.endsWith("/context/breakdown")
+			? new Promise((resolve) => pending.push((n) => resolve({ ok: true, stats: { toolTally: { bash: n } } })))
+			: { ok: true },
+		globals: { setInterval(fn) { poll = fn; return 1; }, clearInterval() {} },
+	});
+	const context = moduleOf(client.panel(), "ContextModule");
+	const render = client.mount(context);
+	const toolCount = () => nodes(render()).find((node) => node.props?.className === "hud-context-activity-item"
+		&& node.props["data-kind"] === "tools")?.children[0].children[0];
+	render();
+	const cleanup = client.effects.splice(0).find((effect) => String(effect).includes("context/breakdown"))();
+	void poll();
+	pending[1](2);
+	await settled();
+	assert.equal(toolCount(), "2");
+	pending[0](1);
+	await settled();
+	assert.equal(toolCount(), "2");
+	cleanup();
+	context.props.sessionId = "other";
+	assert.equal(toolCount(), undefined);
+});
+
 test("上下文活动统计：工具数取工具计数表合计，与悬停卡「工具调用 N 项 · M 次」的 M 一致", async () => {
 	const stats = {
 		toolTally: { bash: 225, read: 47, skill: 12, job_output: 10, cua: 9 },

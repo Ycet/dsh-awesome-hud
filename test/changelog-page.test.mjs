@@ -288,8 +288,8 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
   // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
   assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
-  // v0.27.2：加入新版本后，原最旧的 v0.23.1 移出 20 条窗口。
-  assert.equal(entries[entries.length - 1].version, 'v0.23.2', '当前最旧条目为 v0.23.2');
+  // v0.27.3：加入新版本后，原最旧的 v0.23.2 移出 20 条窗口。
+  assert.equal(entries[entries.length - 1].version, 'v0.23.3', '当前最旧条目为 v0.23.3');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。

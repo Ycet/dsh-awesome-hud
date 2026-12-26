@@ -3310,17 +3310,21 @@ window.__ModuleLoader__.load({
 			}
 			/**
 			 * v0.25.3：计算上下文进度条悬停框要展示的内容。
-			 * 展开态只在有七类明细时展示原明细；折叠态额外附带已启用的统计/用量两行。
+			 * 展开态只在有七类明细时展示原明细；折叠态额外附带活动统计、会话统计与用量。
+			 * v0.27.3：折叠态新增工具 / 命令 / 技能 / 子 Agent 数量行（与展开态活动统计同口径）。
 			 * @param fold 当前模块是否折叠。
 			 * @param partCount 七类明细数量。
 			 * @param statsLine 已按设置与数据可用性计算出的统计行；不可用为 null。
 			 * @param usageLine 已按设置与数据可用性计算出的用量行；不可用为 null。
-			 * @returns {{ hasParts: boolean, extraLines: Array<{kind:string,icon:string,text:string}>, showsBreakdown: boolean }}
+			 * @param activityItems 活动统计项（value 已格式化、label 已本地化）；无数据时为空数组。
+			 * @returns {{ hasParts: boolean, extraLines: Array<object>, showsBreakdown: boolean }}
 			 */
-			function contextTipPresentation(fold, partCount, statsLine, usageLine) {
+			function contextTipPresentation(fold, partCount, statsLine, usageLine, activityItems = []) {
 				const hasParts = Number.isFinite(partCount) && partCount > 0;
+				const activity = Array.isArray(activityItems) ? activityItems.filter((item) => item !== null && typeof item === "object") : [];
 				const extraLines = fold === true
 					? [
+						...(activity.length > 0 ? [{ kind: "activity", items: activity }] : []),
 						...(typeof statsLine === "string" && statsLine !== "" ? [{ kind: "stats", icon: "gauge", text: statsLine }] : []),
 						...(typeof usageLine === "string" && usageLine !== "" ? [{ kind: "usage", icon: "database", text: usageLine }] : []),
 					]
@@ -3333,7 +3337,8 @@ window.__ModuleLoader__.load({
 				const cacheHit = cacheHitPercent(props.usage);
 				const settings = normalizeContextSettings(props.settings);
 				// v0.21.6：七类明细由宿主扫描当前 surface 得出；拉不到时退回三段视图。
-				const [detail, setDetail] = react.useState(null);
+				const [detailSnapshot, setDetail] = react.useState(null);
+				const detail = detailSnapshot?.sessionId === props.sessionId ? detailSnapshot?.body ?? null : null;
 				// 本轮：宿主判定的「当前会话正在压缩」状态，随明细的 4 秒轮询一起下发。
 				// 按会话 id 键控：切到别的会话时不会被上一个会话的压缩态牵连。
 				const [remoteCompactingMap, setRemoteCompactingMap] = react.useState({});
@@ -3341,11 +3346,16 @@ window.__ModuleLoader__.load({
 					const sessionId = typeof props.sessionId === "string" ? props.sessionId : "";
 					if (sessionId === "") { setDetail(null); return undefined; }
 					let cancelled = false;
+					// Web 端慢响应可能跨越轮询周期，不能让旧统计或旧压缩态覆盖新结果。
+					let requested = 0;
+					let applied = 0;
 					const load = async () => {
+						const request = ++requested;
 						try {
 							const body = await call("context/breakdown", { sessionId });
-							if (cancelled) return;
-							setDetail(body ?? null);
+							if (cancelled || request < applied) return;
+							applied = request;
+							setDetail({ sessionId, body });
 							// 宿主在每次明细响应里带上 compacting；只依赖这一个来源，不额外发请求。
 							const compactingNow = body?.compacting === true;
 							setRemoteCompactingMap((prev) => (prev[sessionId] === compactingNow ? prev : { ...prev, [sessionId]: compactingNow }));
@@ -3572,8 +3582,14 @@ window.__ModuleLoader__.load({
 							: react.createElement("span", { className: "hud-context-tip-numbers" },
 								react.createElement("span", { className: "hud-context-tip-value" }, row.value),
 								react.createElement("span", { className: "hud-context-tip-percent" }, row.percent)))));
-				// v0.25.3：折叠态进度条悬停框额外展示统计与用量两行；展开态保持原七类明细提示。
-				const contextTip = contextTipPresentation(props.fold === true, parts.length, statsLine, usageLine);
+				// v0.27.3：折叠态悬停框里的活动统计项（与展开态活动行同一组数值与文案）。
+				const activityTipItems = activityRow === null ? [] : activityItems.map((item) => ({
+					kind: item.kind,
+					value: formatExactTokens(item.value),
+					label: t(item.labelKey),
+				}));
+				// v0.25.3：折叠态进度条悬停框额外展示活动统计、统计与用量；展开态保持原七类明细提示。
+				const contextTip = contextTipPresentation(props.fold === true, parts.length, statsLine, usageLine, activityTipItems);
 				const foldedTipLines = contextTip.extraLines;
 				/** 工具 / 命令 / 技能 / 子 Agent 悬停卡：只做信息展示，不提供打开上下文标签页的入口。 */
 				const renderActivityTip = (kind) => {
@@ -3649,12 +3665,23 @@ window.__ModuleLoader__.load({
 						const extraLines = foldedTipLines.length === 0 ? null : react.createElement(react.Fragment, null,
 							breakdownRows === null ? null : react.createElement("div", { className: "hud-context-tip-rule" }),
 							react.createElement("div", { className: "hud-context-tip-lines" },
-								foldedTipLines.map((line) => react.createElement("div", {
-									key: line.kind,
-									className: "hud-context-tip-line",
-								},
-									react.createElement(Icon, { name: line.icon, size: 14 }),
-									react.createElement("span", null, line.text)))));
+								foldedTipLines.map((line) => line.kind === "activity"
+									? react.createElement("div", {
+										key: line.kind,
+										className: "hud-context-tip-line hud-context-tip-activity",
+									},
+										line.items.map((item, index) => react.createElement(react.Fragment, { key: item.kind },
+											index === 0 ? null : react.createElement("span", { className: "hud-context-activity-sep", "aria-hidden": "true" }, "·"),
+											react.createElement("span", { className: "hud-context-tip-activity-item" },
+												react.createElement("b", { className: "hud-context-activity-value" }, item.value),
+												" ",
+												react.createElement("span", null, item.label)))))
+									: react.createElement("div", {
+										key: line.kind,
+										className: "hud-context-tip-line",
+									},
+										react.createElement(Icon, { name: line.icon, size: 14 }),
+										react.createElement("span", null, line.text)))));
 						body = react.createElement(react.Fragment, null, breakdownRows, extraLines);
 					} else if (tip.kind === "stats" && statsRows.length > 0) {
 						body = react.createElement(react.Fragment, null,

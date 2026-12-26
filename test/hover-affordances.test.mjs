@@ -236,10 +236,10 @@ test("四处「···」入口与样式类都在源码里，且各自打开对�
   for (const rule of [".hud-name-row{", ".hud-name-hover{", ".hud-more-btn{", ".hud-hovercard{", ".hud-hovercard-title{"]) {
     assert.ok(clientSource.includes(rule), `样式表必须包含 ${rule}`);
   }
-  assert.ok(clientSource.includes(".hud-hovercard-title{font-size:14px;line-height:20px;color:var(--dsw-alias-label-primary)"), "悬停框标题使用主题主文字色");
-  assert.ok(clientSource.includes(".hud-hovercard-path{font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary)"), "悬停框路径使用主题次要文字色");
-  assert.ok(clientSource.includes(".hud-hovercard-time{font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary)}"), "悬停框时间使用主题次要文字色");
-  assert.ok(clientSource.includes(".hud-hovercard-status{display:flex;align-items:center;gap:8px;font-size:12px;line-height:20px;color:var(--dsw-alias-label-tertiary)}"), "悬停框状态使用主题三级文字色");
+  assert.ok(clientSource.includes(".hud-hovercard-title{min-width:0;max-width:100%;font-size:14px;line-height:20px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}"), "悬停框标题使用主题主文字色并允许长词换行");
+  assert.ok(clientSource.includes(".hud-hovercard-path{min-width:0;max-width:100%;font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;word-break:break-all}"), "悬停框路径使用主题次要文字色并允许长词换行");
+  assert.ok(clientSource.includes(".hud-hovercard-time{min-width:0;max-width:100%;font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}"), "悬停框时间使用主题次要文字色");
+  assert.ok(clientSource.includes(".hud-hovercard-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%;font-size:12px;line-height:20px;color:var(--dsw-alias-label-tertiary)}"), "悬停框状态使用主题三级文字色并允许标签换行");
   assert.equal(clientSource.includes("--dsw-alias-hovercard-label-"), false, "不再使用仅适配深色表面的文字色");
   // 「···」在名称行里默认隐藏、悬浮时才出现（避免常驻遮挡名称）。
   assert.ok(clientSource.includes(".hud-name-row .hud-more-btn{opacity:0;visibility:hidden"), "名称行内默认隐藏");

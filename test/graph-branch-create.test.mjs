@@ -35,7 +35,8 @@ test("graph menu state always initializes the branch-create field (regression: u
   const client = await readFile(join(root, "lib/client.js"), "utf8");
 
   // openMenu 必须显式初始化该字段：缺失时 undefined 会被误判为「已展开」，读取 .text 直接抛错使整个菜单渲染失败
-  assert.match(client, /setMenu\(\{ x, y, commit, reset: \{ allowed: null, code: "checking" \}, confirmMode: null, branchCreate: null \}\);/);
+  assert.match(client, /const checking = \{ allowed: null, code: "checking" \};/);
+  assert.match(client, /setMenu\(\{ x, y, commit, reset: checking, confirmMode: null, branchCreate: null \}\);/);
   // 读取统一走归一化后的 branchCreate，禁止直接读 menu.branchCreate.text
   assert.doesNotMatch(client, /menu\.branchCreate\.text/);
   assert.match(client, /const branchCreate = menu !== null && menu\.branchCreate !== null && menu\.branchCreate !== undefined \? menu\.branchCreate : null;/);

@@ -93,11 +93,13 @@ test("子目录会话的建仓、忽略、取消暂存、撤销和提交都在�
 		assert.equal(await gitIn(root, ["diff", "--cached", "--name-only", "-z"]), "docs/" + name + "\0");
 		await write("git/unstage", payload, 3);
 		assert.equal(await gitIn(root, ["diff", "--cached", "--name-only", "-z"]), "");
-		await write("git/revert-file", payload, 4);
+		const selection = await call("git", { sessionId: "subdir", fresh: true });
+		await write("git/revert-file", { ...payload, revertRevision: fileOf(selection, payload.path).revertRevision }, 4);
 		await assert.rejects(access(join(subdir, name)), { code: "ENOENT" });
 		assert.equal(await readFile(join(subdir, "中文 x.txt"), "utf8"), "leave\n");
 
-		const ignore = await write("git/ignore", { ...payload, path: "docs/中文 x.txt" }, 3);
+		// 子目录还需在写入前确认更高优先级的反选规则。
+		const ignore = await write("git/ignore", { ...payload, path: "docs/中文 x.txt" }, 4);
 		assert.equal(ignore.ignore.verified, true);
 		const after = await call("git");
 		assert.equal(fileOf(after, "docs/中文 x.txt"), undefined);

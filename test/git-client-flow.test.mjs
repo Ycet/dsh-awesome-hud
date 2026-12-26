@@ -202,12 +202,29 @@ test('文件操作：stage / unstage / revert 的请求参数与成功提示', a
   vm.runInContext(runWriteStub, revertContext.context);
   const confirmRevertHandler = loadHandler(revertContext.context, 'confirmRevert', confirmStub);
   const setConfirm = (value) => vm.runInContext(`confirm = ${JSON.stringify(value)};`, revertContext.context);
-  setConfirm({ kind: 'revert-file', file: { path: 'docs/a.md' } });
+  setConfirm({ kind: 'revert-file', file: { path: 'docs/a.md', revertRevision: 'v1' } });
   confirmRevertHandler();
-  assert.deepEqual(plain(revertContext.context.__run.map((entry) => [entry.method, entry.extra])), [['git/revert-file', { path: 'docs/a.md' }]]);
+  setConfirm({ kind: 'revert-paths', files: [{ path: 'a', revertRevision: 'v2' }, { path: 'b', revertRevision: 'v3' }] });
+  confirmRevertHandler();
+  assert.deepEqual(plain(revertContext.context.__run.map((entry) => [entry.method, entry.extra])), [
+    ['git/revert-file', { path: 'docs/a.md', revertRevision: 'v1' }],
+    ['git/revert-file', { paths: ['a', 'b'], revertRevisions: ['v2', 'v3'] }],
+  ]);
   setConfirm({ kind: 'revert-all', files: [{ path: 'a' }, { path: 'b' }], revertRevision: 'confirmed' });
   confirmRevertHandler();
-  assert.deepEqual(plain(revertContext.context.__run.slice(1).map((entry) => [entry.method, entry.extra])), [['git/revert-all', { revertRevision: 'confirmed' }]]);
+  assert.deepEqual(plain(revertContext.context.__run.slice(2).map((entry) => [entry.method, entry.extra])), [['git/revert-all', { revertRevision: 'confirmed' }]]);
+});
+
+test('重置确认携带预检版本，分支变化时只提示刷新', async () => {
+  const { context, calls, toasts } = createStub({ globals: { resetBusy: false, setResetBusy() {} } });
+  const doReset = loadHandler(context, 'doResetCommit');
+  context.__failure = { code: 'reset-snapshot-changed' };
+  await doReset({ hash: 'target' }, 'hard', 'confirmed');
+  assert.deepEqual(recorded(calls, 'git/reset'), [
+    { sessionId: 'session', deferSnapshot: true, commit: 'target', mode: 'hard', resetRevision: 'confirmed' },
+  ]);
+  assert.deepEqual(recorded(calls, '__onGit'), [{ refreshRequired: true }]);
+  assert.deepEqual(toasts, [{ text: 'gitResetChanged', kind: 'warn' }]);
 });
 
 test('分支菜单：当前分支勾选，点击行调用切换；空列表给出提示', () => {

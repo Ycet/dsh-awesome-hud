@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.2)](#️-upgrade-notes-v011x--v0272)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.3)](#️-upgrade-notes-v011x--v0273)
 - [📄 License](#-license)
 
 ---
@@ -82,7 +82,7 @@ Shows the workspace name, the session name, the session state, and one chip with
 
 ### Context module
 
-The title shows the current fill, the limit and the ratio; the bar color shows the fill ratio. The two lines below hold the session stats (turns, steps, tok/s) and the token usage (total, cache hits). The bar is single color by default. While the pointer is anywhere in the Context module (its title row, bar and action buttons, breakdown and stats lines), the bar switches to the segmented style; leaving the module restores single color. With “Always show segmented bar” on in HUD settings → Context, it stays segmented all the time. The seven segments are system prompt, tool definitions, user messages, injected content, skill injections, assistant messages and tool results. The unused part of the window stays grey. Hovering the bar shows the seven categories with their share; hovering the stats or usage line shows its full details. When the module is folded, hovering the bar shows the seven categories below which the tooltip adds two lines for session stats and token usage, each controlled by the existing stats / usage display switches and data availability; an unfolded bar tooltip does not add those two lines. The breakdown, session stats and token usage hover cards close as soon as the pointer leaves their trigger area, with no delay.
+The title shows the current fill, the limit and the ratio; the bar color shows the fill ratio. The two lines below hold the session stats (turns, steps, tok/s) and the token usage (total, cache hits). The bar is single color by default. While the pointer is anywhere in the Context module (its title row, bar and action buttons, breakdown and stats lines), the bar switches to the segmented style; leaving the module restores single color. With “Always show segmented bar” on in HUD settings → Context, it stays segmented all the time. The seven segments are system prompt, tool definitions, user messages, injected content, skill injections, assistant messages and tool results. The unused part of the window stays grey. Hovering the bar shows the seven categories with their share; hovering the stats or usage line shows its full details. When the module is folded, hovering the bar shows the seven categories below which the tooltip adds three lines for activity counts (tools, commands, skills and sub agents, matching the expanded activity row), session stats and token usage; the stats and usage lines follow the existing stats / usage display switches and data availability, and an unfolded bar tooltip does not add these lines. The breakdown, session stats and token usage hover cards close as soon as the pointer leaves their trigger area, with no delay.
 
 With “Always show usage breakdown” on in HUD settings → Context (off by default), the same seven groups stay below the bar without a hover, which makes them easier to read on touch devices.
 
@@ -124,7 +124,7 @@ The title shows the current branch and the current changed file count. The count
 - **Branch button**: switch to an existing branch or create a new one; a hover on another branch shows a delete button that asks for a second confirm (the current branch has none, and Git refuses an unmerged branch);
 - **Init repository**: outside a repository the button reads this; a click makes the repository and writes a `.gitignore`;
 - **Hover actions**: the leftmost `@` quotes the file or folder into the chat input; staged files can then leave the index, and unstaged files can be reverted or staged (a folder row applies this to its whole subtree);
-- **Hover info**: a 0.2-second hover on a file row shows its name, absolute path, edit time and staged or unstaged state in four lines; a folder row shows its name, absolute path and staged or unstaged state in three lines. In inline mode, the card sits outside the HUD panel and closes after a short delay. Move the pointer onto the card to select text. In the floating panel or sidebar, the card opens above or below the row and closes as soon as the pointer leaves it.
+- **Hover info**: a 0.2-second hover on a file row shows its name, absolute path, edit time and staged or unstaged state in four lines; a folder row shows its name, absolute path and staged or unstaged state in three lines. In inline mode, the card sits outside the HUD panel and closes after a short delay. Move the pointer onto the card to select text. In the floating panel or sidebar, the card opens to the left or right of the pointer and closes as soon as the pointer leaves it.
 - **Context menu**: stage, revert and add to the `.gitignore` in the repository root sit at the top, followed by add to chat and copy name / relative path / absolute path (the same icons the Outputs module uses); **file rows** also offer open in a floating panel and open in the default application, exactly like the Outputs module (the floating panel goes through the official `sidebarRight`, the default application through the plugin host's `workspace/open-file` launch chain with the official call as the fallback, and the label shows the associated application), while folder rows do not;
 - **Diff**: a left click opens the diff in the right sidebar;
 - **Add to chat**: a right click on a file writes it into the chat input as an `@` reference, in both the staged and the unstaged group; a deleted file, a file outside the workspace, or a page without a chat input greys it out;
@@ -215,7 +215,7 @@ Panel behaviour:
 - **Right-side width limit**: while the HUD panel is open and docked on the right, the chat body and composer have a width limit. Opening the panel fits an already wide chat automatically, and dragging wider stops at the limit, so they stay left of the panel and never slide beneath it.
 - **Sidebar**: the panel hides while the right sidebar is open. A press on the entry button then opens a floating panel: the sidebar stays open, the body and the composer keep their place, and a click outside the panel or on the button closes it. Once the sidebar closes, the panel returns to the open state it had before the sidebar opened.
 - **More entry**: a More button appears on the right of a workspace name, a session name, or a Product/Git file row on hover, and opens the same menu as the context menu; the whole name row is a hover and click target.
-- **Hover hints**: hovering a name for 200ms shows the official hover card, which gives the name, the path and the creation time for a workspace and adds the relative time and the status dot for a session; plan, output, context detail and Git file and folder info cards also sit 10px outside the HUD panel and never cover it. The Git graph commit info card shows just above or below its commit row and flips to the side with enough space near a viewport edge. After the pointer leaves the hot area, these cards close after a 200ms delay; moving onto the card cancels the close and keeps it open so its text can be selected. The Context breakdown, session stats and token usage cards hide immediately when the pointer leaves their trigger. Hovering the entry button for 200ms shows the official tooltip under it, with copy that follows the panel state.
+- **Hover hints**: hovering a name for 200ms shows the official hover card, which gives the name, the path and the creation time for a workspace and adds the relative time and the status dot for a session; plan, output, context detail and inline Git file and folder info cards also sit 10px outside the HUD panel and never cover it. Info cards in floating panels and sidebar pages sit to the left or right of the pointer, stay within the viewport margin and scroll when they are taller than the available space; the Git graph commit info and drawer file path cards keep their original above-or-below placement beside the row. After the pointer leaves the hot area, these cards close after a 200ms delay; moving onto the card cancels the close and keeps it open so its text can be selected. The Context breakdown, session stats and token usage cards hide immediately when the pointer leaves their trigger. Hovering the entry button for 200ms shows the official tooltip under it, with copy that follows the panel state.
 - **Chat tab**: the panel shows only on the Chat tab of a chat page. Switching to the Trajectory, Context, Fleet or any other tab hides the panel and greys out the top-right entry button, which then ignores clicks and explains the reason on hover. Switching back to Chat restores the previous state.
 - **Official panel**: the HUD panel and the official session panel never stay open at the same time. Opening the HUD first clicks the official panel's own toggle to close it (the plugin never reads or writes the official saved state); while the official panel is open the HUD panel closes automatically and later returns by its saved open state. On narrow windows (conversation area < 1040px) the HUD hides automatically; opening it shows an opaque overlay that does not reflow content and closes on an outside click.
 
@@ -227,7 +227,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.2
+dsh plugin --profile web add dsh-awesome-hud@0.27.3
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -239,7 +239,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.2
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.2"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.3"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -257,7 +257,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.2/dsh-awesome-hud-0.27.2.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.3/dsh-awesome-hud-0.27.3.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -270,7 +270,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.2
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.3
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -328,7 +328,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
-Current baseline: **1369 tests / 1366 passed / 0 failed / 3 skipped**.
+Current baseline: **1405 tests / 1402 passed / 0 failed / 3 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -352,10 +352,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.2)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.3)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.3** Fixed tooltips being clipped by the page or letting text overflow their box. Tooltips in floating panels and sidebar pages now open on the left or right side of the pointer; the Git graph page keeps its original placement. The folded Context bar tooltip now shows the tool, command, skill and sub agent counts.
 
 **v0.27.2** The Plugins and MCP dialogs use the same empty state as the Changed files panel: a centered icon and title.
 

@@ -90,8 +90,8 @@ test("词典与使用说明：空态标题中英成对且不再保留说明文�
 
 test("更新日志：v0.27.2 收录弹窗空态 UI 调整，位于 UI调整 分组", () => {
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
-  const release = entries[0];
-  assert.equal(release.version, "v0.27.2");
+  const release = entries.find((entry) => entry.version === "v0.27.2");
+  assert.ok(release, "更新日志应保留 v0.27.2");
   assert.equal(release.date, "2026-12-24");
   assert.deepEqual(JSON.parse(JSON.stringify(release.groups.map((group) => [group.title, group.items]))), [
     ["changelogGroupUi", ["changelog0272DialogEmpty"]],

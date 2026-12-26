@@ -254,6 +254,38 @@ test("context/breakdown：工具调用次数按全会话事件累计，压缩后
 	assert.deepEqual(body.stats.skillNames, ["dsh-doc"]);
 });
 
+for (const mode of ["live", "live-seq", "inspectSession", "observeSession"]) {
+	test("上下文节点未变时更新代码模式的命令和技能统计：" + mode, async () => {
+		const events = [
+			{ seq: 0, type: "user/message", surfaceOp: "append", data: { content: [{ type: "text", text: "hello" }] } },
+		];
+		const session = fakeSessions(events).get("fixture");
+		let derived = 0;
+		session.deriveEventMessage = (event) => { derived += 1; return event.data; };
+		if (mode === "live-seq") Object.defineProperty(session, "seq", { get: () => events.length });
+		const { call } = createHarness(process.cwd(), {
+			sessions: { get: () => mode.startsWith("live") ? session : undefined },
+			sessionQuery: mode === "observeSession" ? { observeSession: async () => ({ events }) }
+				: { inspectSession: async (_, read) => read(session) },
+		});
+		const first = await call("context/breakdown");
+		assert.equal(first.stats.toolCalls, 0);
+		events.push(
+			{ seq: 1, type: "tool/ptc-dispatch-start", data: { name: "bash", subCallId: "sub", arguments: { command: "git status" } } },
+			{ seq: 2, type: "tool/ptc-dispatch", data: { name: "bash", subCallId: "sub", content: [] } },
+			{ seq: 3, type: "tool/ptc-dispatch", data: { name: "skill", arguments: { name: "test-skill" } } },
+		);
+		const next = await call("context/breakdown");
+		assert.equal(next.stats.toolCalls, 2);
+		assert.equal(next.stats.commandRuns, 1);
+		assert.deepEqual(next.stats.programTally, { git: 1 });
+		assert.deepEqual(next.stats.skillNames, ["test-skill"]);
+		assert.deepEqual(next.tokens, first.tokens);
+		assert.deepEqual((await call("context/breakdown")).stats, next.stats);
+		if (mode !== "observeSession") assert.equal(derived, 1);
+	});
+}
+
 test("context/breakdown：追加节点后缓存必须失效（v0.21.7 回归）", { timeout: 30000 }, async () => {
 	// contentGeneration 只在 surface 被替换/投影时递增，普通追加不动它。
 	// 旧实现的缓存键只看 contentGeneration，导致明细冻结在首次快照上。
