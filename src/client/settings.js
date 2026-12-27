@@ -46,7 +46,7 @@
 					? props.side
 					: (getPanelSide() === "left" ? "end" : "start");
 				return react.createElement(Official, {
-					anchor,
+					key: props.key, anchor,
 					content: props.content,
 					openDelayMs: Number.isFinite(props.openDelayMs) ? props.openDelayMs : 200,
 					disabled: props.disabled === true,
@@ -741,7 +741,7 @@
 					{ key: "settings", title: "guidePanelGroupSettings", items: ["guidePanelSettingsEntry", "guidePanelSettingsLayout", "guidePanelSettingsPin", "guidePanelSettingsCards", "guidePanelSettingsSave", "guidePanelSettingsLocked", "guidePanelSettingsChangelog", "guidePanelSettingsDisabled", "guidePanelNoSelect"] },
 				] },
 				{ key: "session", title: "guideSessionTitle", summary: "guideSessionSummary", groups: [
-					{ key: "module", title: "guideGroupModule", items: ["guideSessionShowNames", "guideSessionShowModel", "guideSessionShowTeam", "guideSessionWorkspaceMenu", "guideSessionSessionMenu", "guideSessionRename", "guideSessionNewPage"] },
+					{ key: "module", title: "guideGroupModule", items: ["guideSessionShowNames", "guideSessionShowModel", "guideSessionShowTeam", "guideSessionWorkspaceMenu", "guideSessionPaths", "guideSessionSessionMenu", "guideSessionRename", "guideSessionNewPage"] },
 				] },
 				{ key: "context", title: "guideContextTitle", summary: "guideContextSummary", groups: [
 					{ key: "module", title: "guideGroupModule", items: ["guideContextShowBar", "guideContextShowRatio", "guideContextShowLines", "guideContextBreakdown", "guideContextActivity", "guideContextHoverBar", "guideContextHoverLines", "guideContextHoverPanel", "guideContextCompress", "guideContextHandoff", "guideContextFoldedBar"] },

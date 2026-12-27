@@ -28,6 +28,7 @@ function menuContext() {
   return {
     context,
     workspaceMenuItems: vm.runInContext('workspaceMenuItems', context),
+    folderMenuItems: context.folderMenuItems,
     sessionMenuItems: vm.runInContext('sessionMenuItems', context),
     clampMenuPosition: vm.runInContext('clampMenuPosition', context),
     menuAnchorFrom: vm.runInContext('menuAnchorFrom', context),
@@ -61,8 +62,11 @@ test('工作区标题是按钮：hover 灰底、点击与右键都能打开菜�
   assert.equal(session.props.canRenameWorkspace, true);
   const title = moduleOf(session.type(session.props), 'WorkspaceTitle');
   assert.equal(typeof title.props.onRename, 'function');
-  assert.equal(typeof title.props.onReveal, 'function');
-  assert.equal(typeof title.props.onCopyPath, 'function');
+  assert.equal(typeof title.props.onCopyName, 'function');
+  const folders = moduleOf(session.type(session.props), 'WorkspaceFolders');
+  assert.equal(typeof folders.props.onRevealWorkspace, 'function');
+  assert.equal(typeof folders.props.onCopyWorkspacePath, 'function');
+  assert.deepEqual([...folders.props.folders], ['/work/session']);
   const tree = nodes(title.type(title.props));
   const button = tree.find((node) => node.props.className === 'hud-module-title hud-workspace-name');
   assert.equal(button.type, 'button');
@@ -98,54 +102,85 @@ test('工作区标题不再渲染铅笔/确认类按钮，编辑态只有输入�
   assert.match(body, /removeEventListener\("pointerdown", onPointerDown, true\)/);
 });
 
-test('工作区菜单三项顺序固定，文案跟随宿主文件管理器', () => {
-  const { workspaceMenuItems } = menuContext();
-  const base = { t, workspacePath: '/work/session', canRename: true, desktopAvailable: true };
-  for (const [fileManager, label] of [['finder', 'workspaceMenuRevealFinder'], ['explorer', 'workspaceMenuRevealExplorer'], ['directory', 'workspaceMenuRevealFolder'], [null, 'workspaceMenuRevealFolder']]) {
-    const items = workspaceMenuItems({ ...base, fileManager });
-    // vm 内构造的数组原型不同，先展开成本地数组再比较
-    assert.deepEqual([...items.map((item) => item.key)], ['rename', 'reveal', 'copy-path']);
-    assert.equal(items[1].label, label);
-    assert.equal(items[1].icon.asset, "folder");
-    assert.equal(items[0].disabled, false);
-    assert.equal(items[1].disabled, false);
-    assert.equal(items[2].disabled, false);
+test('工作区菜单只提供名称和编辑操作，文件夹菜单使用官方平台文案', () => {
+  const { workspaceMenuItems, folderMenuItems } = menuContext();
+  const items = workspaceMenuItems({ t, canRename: true, onEdit() {}, onCopyName() {}, workspaceTitle: "Project" });
+  assert.deepEqual([...items.map(item => item.key)], ['rename', 'edit', 'copy-name']);
+  assert.ok(items.every(item => !item.disabled));
+  for (const fileManager of ['finder', 'explorer', 'directory', null]) {
+    const folder = folderMenuItems({ t, desktopAvailable: true, fileManager }, '/work');
+    assert.deepEqual([...folder.map(item => item.label)], [fileManager === 'finder' ? 'workspaceMenuRevealFinder' : 'folderMenuReveal', 'workspaceMenuCopyPath']);
+    assert.equal(folder[0].disabled, false);
   }
 });
 
-test('工作区菜单能力缺失时置灰并带原因，其余项照常可用', () => {
-  const { workspaceMenuItems } = menuContext();
-  const unregistered = workspaceMenuItems({ t, workspacePath: '/work/session', canRename: false, renameReason: 'workspaceRenameUnregistered', desktopAvailable: true, fileManager: 'finder' });
-  assert.equal(unregistered[0].disabled, true);
-  assert.equal(unregistered[0].reason, 'workspaceRenameUnregistered');
-  assert.equal(unregistered[1].disabled, false);
-
-  const noDesktop = workspaceMenuItems({ t, workspacePath: '/work/session', canRename: true, desktopAvailable: false, fileManager: null });
-  assert.equal(noDesktop[1].disabled, true);
-  assert.equal(noDesktop[1].reason, 'revealUnavailable');
-
-  const noPath = workspaceMenuItems({ t, workspacePath: null, canRename: true, desktopAvailable: true });
-  assert.equal(noPath[1].disabled, true);
-  assert.equal(noPath[1].reason, 'workspacePathMissing');
-  assert.equal(noPath[2].disabled, true);
-  assert.equal(noPath[2].reason, 'workspacePathMissing');
+test('旧版缺少编辑服务时可复制名称，文件管理器不可用时仍可复制路径', () => {
+  const { workspaceMenuItems, folderMenuItems } = menuContext();
+  const items = workspaceMenuItems({ t, workspaceTitle: 'Project', onCopyName() {}, canRename: false, renameReason: 'workspaceRenameUnregistered' });
+  assert.equal(items[0].reason, 'workspaceRenameUnregistered');
+  assert.equal(items[1].disabled, true);
+  assert.equal(items[1].reason, 'workspaceEditUnavailable');
+  assert.equal(items[2].disabled, false);
+  const folder = folderMenuItems({ t, desktopAvailable: false }, '/work');
+  assert.equal(folder[0].disabled, true);
+  assert.equal(folder[0].reason, 'revealUnavailable');
+  assert.ok(!folder[1].disabled);
 });
 
-test('工作区菜单项回调分别触发重命名、定位与复制', () => {
-  const { workspaceMenuItems } = menuContext();
+test('编辑调用官方工作区服务并传递当前工作区 ID', async () => {
   const fired = [];
-  const items = workspaceMenuItems({
-    t,
-    workspacePath: '/work/session',
-    canRename: true,
-    desktopAvailable: true,
-    fileManager: 'finder',
-    onRename: () => fired.push('rename'),
-    onReveal: () => fired.push('reveal'),
-    onCopyPath: () => fired.push('copy'),
+  const client = workspaceClient({ extraServices: { uiWorkspace: { editProject: id => fired.push(id) } } });
+  const session = moduleOf(client.panel(), 'SessionModule');
+  const title = moduleOf(session.type(session.props), 'WorkspaceTitle');
+  const items = menuContext().workspaceMenuItems({ ...title.props, t,
+    onRename: () => fired.push('rename'), onCopyName: () => fired.push('copy') });
+  for (const item of items) await item.run();
+  assert.deepEqual(fired, ['rename', 'w1', 'copy']);
+});
+
+test('多个目录以工作区主目录为首，展开、右键、更多按钮和收起互不干扰', async () => {
+  const main = 'C:/work/main', other = 'C:/extra/tools';
+  const values = [];
+  let cursor = 0;
+  const client = workspaceClient({
+    primitives: { IconFolderCloseRegular: () => null },
+    workspaces: [{ ...workingWorkspace(), path: main, defaultEnvironmentId: 'env' }],
+    workspaceApi: { environments: { getSnapshot: () => [{ environmentId: 'env', resources:
+      [main, other, main].map(path => ({ kind: 'dir', path })) }], subscribe: () => () => {} } },
+    reactOverrides: { useState(initial) {
+      const i = cursor++;
+      if (!(i in values)) values[i] = typeof initial === 'function' ? initial() : initial;
+      return [values[i], value => { values[i] = typeof value === 'function' ? value(values[i]) : value; }];
+    } },
   });
-  items.forEach((item) => item.run());
-  assert.deepEqual([...fired], ['rename', 'reveal', 'copy']);
+  const session = moduleOf(client.panel(), 'SessionModule');
+  const view = moduleOf(session.type(session.props), 'WorkspaceFolders');
+  const start = cursor;
+  const copied = [];
+  const render = () => {
+    cursor = start;
+    return view.type({ ...view.props, desktopAvailable: true, onCopyWorkspacePath: path => copied.push(path) });
+  };
+  const rows = () => nodes(render()).filter(n => n.props.className === 'hud-name-row hud-folder-row');
+  assert.equal(rows().length, 1);
+  assert.equal(rows()[0].children[0].props.title, main);
+  assert.ok(nodes(render()).some(n => n.props.name === 'IconFolderCloseRegular'));
+  assert.ok(nodes(render()).some(n => n.children.includes('+1')));
+  rows()[0].children[0].props.onClick();
+  assert.equal(rows().length, 2);
+  assert.equal(rows()[1].children[0].props.title, other);
+  const event = { preventDefault() {}, stopPropagation() {}, clientX: 15, clientY: 24 };
+  rows()[1].props.onContextMenu(event);
+  const menu = () => moduleOf(render(), 'HudMenu').props;
+  await menu().items[0].run();
+  assert.deepEqual(JSON.parse(JSON.stringify(client.calls.at(-1).payload)), { path: other, action: 'reveal', workspaceId: 'w1' });
+  menu().onClose();
+  rows()[1].children[1].props.onClick(event);
+  menu().items[1].run();
+  assert.deepEqual(copied, [other]);
+  menu().onClose();
+  rows()[0].children[0].props.onClick();
+  assert.equal(rows().length, 1);
 });
 
 test('菜单坐标夹取到视口内，未知视口保持原始坐标', () => {
@@ -189,40 +224,20 @@ test('工作区标题样式：hover 灰底、编辑输入框与置顶图钉都�
   assert.equal(css.includes('.hud-session-name-row .hud-ic-btn'), false);
 });
 
-test('v0.25.3 工作区名称左侧：渲染官方文件夹图标，不拦截名称行的点击或悬停', () => {
-  const client = workspaceClient();
-  const session = moduleOf(client.panel(), 'SessionModule');
-  const title = moduleOf(session.type(session.props), 'WorkspaceTitle');
-  const tree = nodes(title.type(title.props));
-  const nameRow = tree.find((node) => node.props?.className === 'hud-name-row');
-  assert.ok(nameRow, '名称行存在');
-  const folder = nameRow.children.find((node) => node.props?.className === 'hud-workspace-folder');
-  assert.ok(folder, '工作区名称左侧渲染文件夹图标容器');
-  assert.equal(nameRow.children.indexOf(folder), 0, '文件夹图标排在名称行第一位');
-  const nameIndex = nameRow.children.findIndex((node) => node.props?.className === 'hud-module-title hud-workspace-name');
-  assert.ok(nameIndex > nameRow.children.indexOf(folder), '文件夹图标必须在工作区名称左侧');
-  assert.equal(folder.props['aria-hidden'], 'true');
-  assert.equal(typeof folder.props.onClick, 'undefined');
-  assert.ok(nodes(folder).some((node) => node.props?.name === 'folder' && node.props?.size === 16), '复用内置 folder.svg 官方图标（16px）');
-  // 整行仍在名称悬停框容器内，测距与点击委托不变。
-  assert.ok(tree.some((node) => node.props?.className === 'hud-name-hover'));
-  assert.equal(typeof nameRow.props.onClick, 'function');
-
-  // 编辑态同样保留在输入框左侧。
-  const start = source.indexOf('function WorkspaceTitle(props)');
-  const end = source.indexOf('function SessionTitleRow(props)', start);
-  const body = source.slice(start, end);
-  assert.match(body, /const folderIcon = react\.createElement\("span", \{\s*\n\s*className: "hud-workspace-folder",\s*\n\s*"aria-hidden": "true",\s*\n\s*\}, react\.createElement\(Icon, \{ name: "folder", size: 16 \}\)\);/);
-  assert.match(body, /if \(editing\) \{[\s\S]{0,760}className: "hud-workspace-edit-row" \},\s*\n\s*folderIcon,\s*\n\s*react\.createElement\("input"/);
-  assert.match(body, /onContextMenu: \(event\) => \{ if \(event\.target !== event\.currentTarget\) return; openMenu\(event\); \},\s*\n\s*\},\s*\n\s*folderIcon,/);
-
-  // 样式：16px 固定不收缩、三级文字色、纯装饰不接收指针。
-  const css = client.styles.join('');
-  assert.match(css, /\.hud-workspace-folder\{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;color:var\(--dsw-alias-label-tertiary\);pointer-events:none\}/);
-  assert.match(css, /\.hud-workspace-folder \.hud-icon\{color:inherit\}/);
-  assert.match(css, /\.hud-workspace-edit-row\{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0\}/);
-  assert.match(css, /\.hud-workspace-edit-row>\.hud-workspace-edit\{margin:-2px 0\}/, '编辑输入框在图标行内不再用横向负边距压住图标');
-  assert.match(css, /\.hud-name-row>\.hud-workspace-folder\{margin-right:2px\}/);
+test('工作区名称与编辑态使用官方立方体图标，保留旧版回退', () => {
+  for (const supported of [true, false]) {
+    const client = workspaceClient({ primitives: supported ? { IconCubeOutlineRegular: () => null } : {} });
+    const session = moduleOf(client.panel(), 'SessionModule');
+    const title = moduleOf(session.type(session.props), 'WorkspaceTitle');
+    const row = nodes(title.type(title.props)).find(n => n.props.className === 'hud-name-row');
+    const icon = row.children[0];
+    assert.equal(icon.props.className, 'hud-workspace-cube');
+    assert.equal(icon.props['aria-hidden'], 'true');
+    if (supported) assert.equal(icon.children[0].props.name, 'IconCubeOutlineRegular');
+    else assert.equal(icon.children[0].type, 'svg');
+    assert.match(client.styles.join(''), /\.hud-workspace-cube\{[^}]*pointer-events:none/);
+    assert.match(source, /className: "hud-workspace-edit-row" \},\s*workspaceIcon,/);
+  }
 });
 
 /** 在最小 react 桩里执行真实的 HudMenu：验证菜单结构、置灰原因与点击顺序。 */
@@ -274,7 +289,7 @@ test('菜单渲染：portal 遮罩 + role=menu + 置灰项带原因，点击项�
   assert.equal(rendered.buttons.length, 3);
   assert.equal(rendered.buttons[0].props.disabled, true);
   assert.equal(rendered.buttons[0].props.title, 'workspaceRenameUnregistered');
-  assert.equal(rendered.buttons[1].props.disabled, false);
+  assert.equal(rendered.buttons[1].props.disabled, true);
 
   const fired = [];
   const live = renderMenu([{ ...item, run: () => fired.push('run') }]);
@@ -289,11 +304,11 @@ test('菜单渲染：portal 遮罩 + role=menu + 置灰项带原因，点击项�
   assert.equal(disabled.closed.length, 0);
 });
 
-test('v0.18.7：复制路径项前有分割线，与改名/显示分组', () => {
+test('复制工作区名称项前有分割线', () => {
   const { workspaceMenuItems } = menuContext();
   const items = workspaceMenuItems({ t, workspacePath: '/work/session', canRename: true, desktopAvailable: true, fileManager: 'finder' });
   // 三项顺序不变，只有复制项前插入分割线（HudMenu 已支持 separatorBefore）
-  assert.deepEqual([...items.map((item) => item.key)], ['rename', 'reveal', 'copy-path']);
+  assert.deepEqual([...items.map((item) => item.key)], ['rename', 'edit', 'copy-name']);
   assert.deepEqual([...items.map((item) => item.separatorBefore === true)], [false, false, true]);
   // 分割线复用现有样式，不新增类名
   assert.equal(source.includes('.hud-menu-divider'), false);

@@ -138,40 +138,27 @@
 					: fileManager === "explorer" ? t("workspaceMenuRevealExplorer")
 						: t("workspaceMenuRevealFolder");
 			}
-			/** 工作区菜单项：重命名 / 在文件管理器中显示 / 复制路径。 */
+			/** 名称菜单只操作工作区实体，文件夹菜单单独绑定右键命中的路径。 */
 			function workspaceMenuItems(props) {
-				const t = props.t;
-				const revealLabel = revealFolderLabel(t, props.fileManager);
-				const hasPath = typeof props.workspacePath === "string" && props.workspacePath !== "";
-				const renameReason = props.canRename === true ? undefined : (props.renameReason ?? t("workspaceRenameServiceDown"));
-				const revealReason = props.desktopAvailable !== true ? t("revealUnavailable") : (hasPath ? undefined : t("workspacePathMissing"));
+				const { t, canRename, onEdit } = props;
 				return [
-					{
-						key: "rename",
-						label: t("workspaceMenuRename"),
-						icon: { official: "IconEditOutlineRegular", asset: "rename" },
-						disabled: props.canRename !== true,
-						reason: renameReason,
-						run: () => { props.onRename?.(); },
-					},
-					{
-						key: "reveal",
-						label: revealLabel,
-						icon: { asset: "folder" },
-						disabled: revealReason !== undefined,
-						reason: revealReason,
-						run: () => { props.onReveal?.(); },
-					},
-					{
-						key: "copy-path",
-						label: t("workspaceMenuCopyPath"),
-						icon: { asset: "copy" },
-						// v0.18.7：与「重命名 / 在文件管理器中显示」分组，复制类操作前加分割线。
-						separatorBefore: true,
-						disabled: !hasPath,
-						reason: hasPath ? undefined : t("workspacePathMissing"),
-						run: () => { props.onCopyPath?.(); },
-					},
+					{ key: "rename", label: t("workspaceMenuRename"), icon: { official: "IconEditOutlineRegular", asset: "rename" },
+						disabled: !canRename, reason: canRename ? undefined : props.renameReason ?? t("workspaceRenameServiceDown"), run: props.onRename },
+					{ key: "edit", label: t("workspaceMenuEdit"), icon: { official: "IconSettingsOutlineRegular", asset: "settings" },
+						disabled: !onEdit, reason: onEdit ? undefined : t("workspaceEditUnavailable"), run: onEdit },
+					{ key: "copy-name", label: t("workspaceMenuCopyName"), icon: { asset: "copy" }, separatorBefore: true,
+						disabled: !props.workspaceTitle || !props.onCopyName, run: props.onCopyName },
+				];
+			}
+
+			function folderMenuItems(props, path) {
+				const { t } = props;
+				return [
+					{ key: "reveal", label: t(props.fileManager === "finder" ? "workspaceMenuRevealFinder" : "folderMenuReveal"),
+						icon: { asset: "folder" }, disabled: !props.desktopAvailable,
+						reason: props.desktopAvailable ? undefined : t("revealUnavailable"), run: () => props.onRevealWorkspace(path) },
+					{ key: "copy-path", label: t("workspaceMenuCopyPath"), icon: { asset: "copy" },
+						run: () => props.onCopyWorkspacePath(path) },
 				];
 			}
 

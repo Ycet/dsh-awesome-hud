@@ -2527,6 +2527,67 @@ window.__ModuleLoader__.load({
 				return Math.abs(dx) >= 8 && Math.abs(dx) > Math.abs(dy);
 			}
 
+			function folderIcon() {
+				return officialIcon("IconFolderCloseRegular")
+					? react.createElement(OfficialIcon, { name: "IconFolderCloseRegular", size: 16, color: "currentColor" })
+					: react.createElement(Icon, { name: "folder", size: 16 });
+			}
+
+			function folderPathLine(path) {
+				return react.createElement("div", { key: path, className: "hud-folder-path-line" },
+					folderIcon(), react.createElement("span", { className: "hud-hovercard-path" }, path));
+			}
+
+			/** 展开状态仅属于当前工作区。菜单保存目标路径，避免点击更多时折叠列表。 */
+			function WorkspaceFolders(props) {
+				const [expanded, setExpanded] = react.useState(false);
+				const [menu, setMenu] = react.useState(null);
+				// 每行宽度相同，整组共用一次测距与订阅。
+				const foldersRef = react.useRef(null);
+				const layout = useHoverCardLayout(foldersRef);
+				const count = props.folders.length - 1;
+				const rows = expanded ? props.folders : props.folders.slice(0, 1);
+				return react.createElement("div", { className: "hud-folders", ref: foldersRef },
+					...rows.map((path, index) => {
+						const toggle = index === 0 && count > 0;
+						const trimmed = path.replace(/[\\/]+$/u, "");
+						const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1;
+						const name = trimmed.slice(cut) || path;
+						const parent = trimmed.slice(0, cut);
+						const open = event => {
+							event.preventDefault();
+							event.stopPropagation();
+							setMenu({ path, ...menuAnchorFrom(event) });
+						};
+						const anchor = react.createElement("div", {
+							key: path, className: "hud-name-row hud-folder-row", "data-child": index > 0, "data-first-child": index === 1,
+							onContextMenu: open,
+						},
+							react.createElement(toggle ? "button" : "span", {
+								className: "hud-folder-body", title: officialControl("HoverCard") ? undefined : path, tabIndex: 0,
+								...(toggle ? { type: "button", "aria-expanded": expanded, onClick: () => setExpanded(value => !value) } : {}),
+							},
+								folderIcon(),
+								react.createElement("span", { className: "hud-folder-name" }, name),
+								toggle ? react.createElement("span", { className: "hud-folder-count" }, "+" + count)
+									: parent ? react.createElement("span", { className: "hud-folder-parent" },
+										"· ", /^(?:[A-Za-z]:)?[\\/]$/u.test(parent) ? parent : parent.slice(0, -1)) : null),
+							react.createElement("button", {
+								type: "button", className: "hud-more-btn", "data-hud-more": "folder",
+								"aria-label": t("moreActions") + " · " + name, "aria-haspopup": "menu",
+								"aria-expanded": menu?.path === path, title: t("moreActions"), onClick: open,
+							}, moreIcon()));
+						return HudHoverCard({
+							key: path, anchor, content: folderPathLine(path), openDelayMs: 200,
+							side: layout.side, gap: layout.gap, disabled: menu !== null,
+						});
+					}),
+					menu && react.createElement(HudMenu, {
+						items: folderMenuItems({ ...props, t }, menu.path),
+						label: menu.path, x: menu.x, y: menu.y, onClose: () => setMenu(null),
+					}));
+			}
+
 			/**
 			 * v0.25.3：便笺图片拖动落点（按被拖图片中心最近的原始槽位）。
 			 * 调用方已把按下时的抓取偏移折算进 center，避免按在缩略图边缘时一移动就跳槽。
@@ -2605,19 +2666,17 @@ window.__ModuleLoader__.load({
 					onPointerCancel: onModulePointerLeave,
 				},
 					react.createElement("div", { className: "hud-module-head" },
-							// v0.25.3：工作区名称左侧显示官方文件夹图标，名称仍可点击重命名/打开菜单。
 						react.createElement(WorkspaceTitle, {
 							workspaceTitle: props.workspaceTitle,
+							folders: props.folders,
 							workspacePath: props.workspacePath,
 							// v0.24.3：名称悬停框展示「创建于 …」。
 							workspaceCreatedAt: props.workspaceCreatedAt,
 							canRename: props.canRenameWorkspace,
 							renameReason: props.workspaceRenameReason,
-							desktopAvailable: props.desktopAvailable,
-							fileManager: props.fileManager,
 							onRename: props.onRenameWorkspace,
-							onReveal: props.onRevealWorkspace,
-							onCopyPath: props.onCopyWorkspacePath,
+							onEdit: props.onEditWorkspace,
+							onCopyName: props.onCopyWorkspaceName,
 						}),
 						react.createElement("button", {
 							type: "button",
@@ -2632,6 +2691,11 @@ window.__ModuleLoader__.load({
 						}, react.createElement(Icon, { name: "settings", color: "var(--dsw-alias-label-primary)" })),
 						settingsDialog),
 					react.createElement("div", { className: "hud-session-meta" },
+						props.folders?.length ? react.createElement(WorkspaceFolders, {
+							key: JSON.stringify([props.workspaceId, props.folders]), folders: props.folders,
+							desktopAvailable: props.desktopAvailable, fileManager: props.fileManager,
+							onRevealWorkspace: props.onRevealWorkspace, onCopyWorkspacePath: props.onCopyWorkspacePath,
+						}) : null,
 						// v0.18.1：新建会话页（无会话/空白会话）不展示会话标题与状态徽标。
 						props.hasSession === false ? null : react.createElement("div", { className: "hud-session-name-row" },
 							react.createElement(SessionTitleRow, {
@@ -2692,11 +2756,11 @@ window.__ModuleLoader__.load({
 				const committing = react.useRef(false);
 				const inputRef = react.useRef(null);
 				const title = props.workspaceTitle ?? "";
-				// v0.25.3：工作区名称左侧复用官方文件夹图标资产；图标仅装饰，点击仍交给整行处理。
-				const folderIcon = react.createElement("span", {
-					className: "hud-workspace-folder",
-					"aria-hidden": "true",
-				}, react.createElement(Icon, { name: "folder", size: 16 }));
+				const workspaceIcon = react.createElement("span", { className: "hud-workspace-cube", "aria-hidden": "true" },
+					officialIcon("IconCubeOutlineRegular")
+						? react.createElement(OfficialIcon, { name: "IconCubeOutlineRegular", size: 16, color: "currentColor" })
+						: react.createElement("svg", { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeLinejoin: "round" },
+							react.createElement("path", { d: "M8 1 14 4.4V11.6L8 15 2 11.6V4.4ZM2 4.4 8 8l6-3.6M8 8v7" })));
 				// v0.24.3：名称区容器（测距用）与官方悬停框的横向 gap。
 				const nameAreaRef = react.useRef(null);
 				const hoverLayout = useHoverCardLayout(nameAreaRef);
@@ -2777,7 +2841,7 @@ window.__ModuleLoader__.load({
 				if (editing) {
 					return react.createElement(react.Fragment, null,
 						react.createElement("span", { className: "hud-workspace-edit-row" },
-							folderIcon,
+							workspaceIcon,
 							react.createElement("input", {
 								...IME_INPUT_PROPS,
 								ref: inputRef,
@@ -2804,7 +2868,7 @@ window.__ModuleLoader__.load({
 					onClick: (event) => { if (event.target !== event.currentTarget) return; onNameClick(event); },
 					onContextMenu: (event) => { if (event.target !== event.currentTarget) return; openMenu(event); },
 				},
-					folderIcon,
+					workspaceIcon,
 					react.createElement("button", {
 						type: "button",
 						className: "hud-module-title hud-workspace-name",
@@ -2818,6 +2882,7 @@ window.__ModuleLoader__.load({
 						type: "button",
 						className: "hud-more-btn",
 						"data-hud-more": "workspace",
+						onContextMenu: openMenu,
 						"aria-label": t("moreActions"),
 						"aria-haspopup": "menu",
 						"aria-expanded": menu !== null,
@@ -2831,11 +2896,11 @@ window.__ModuleLoader__.load({
 							setMenu({ x: rect.left, y: rect.bottom + 4 });
 						},
 					}, moreIcon()));
-				const hoverPath = typeof props.workspacePath === "string" ? props.workspacePath : "";
+				const hoverPaths = props.folders ?? (props.workspacePath ? [props.workspacePath] : []);
 				const hoverCreated = hudCreatedLabel(props.workspaceCreatedAt);
 				const hoverContent = react.createElement("div", { className: "hud-hovercard" },
 					react.createElement("div", { className: "hud-hovercard-title" }, title),
-					hoverPath === "" ? null : react.createElement("div", { className: "hud-hovercard-path" }, hoverPath),
+					hoverPaths.length ? react.createElement("div", { className: "hud-folder-paths" }, ...hoverPaths.map(folderPathLine)) : null,
 					hoverCreated === null ? null : react.createElement("div", { className: "hud-hovercard-time" }, hoverCreated));
 				return react.createElement(react.Fragment, null,
 					react.createElement("div", { className: "hud-name-hover", ref: nameAreaRef },
@@ -6714,6 +6779,9 @@ window.__ModuleLoader__.load({
 				const state = useSnapshot(sessionsStore, (s) => s, null);				const binding = useSnapshot(ctx.uiSession?.adapter?.current, (s) => s, null);
 				const workspacesStore = ctx.get("workspaces")?.list;
 				const workspaceItems = useSnapshot(workspacesStore, (s) => s.items, []);
+				const environmentStore = ctx.get("workspaces")?.environments;
+				const environments = useSnapshot(typeof environmentStore?.subscribe === "function" && typeof environmentStore.getSnapshot === "function"
+					? environmentStore : undefined, rows => rows, []);
 				// v0.18.1：会话置顶状态（宿主权威置顶集，决定菜单文案与名称右侧图钉）
 				const pinnedSessionIds = useSnapshot(workspacesStore, (s) => s.pinnedSessionIds, []);
 				// v0.18.1：宿主原生打开能力（决定「在 Finder 中显示」可用性与文案）
@@ -8107,13 +8175,23 @@ window.__ModuleLoader__.load({
 							: message);
 					}
 				};
-				/** 在 Finder / 资源管理器中显示工作区目录：原生操作在宿主侧执行。 */
-				const doRevealWorkspace = async () => {
-					if (workspacePath === null) { toast(t("workspacePathMissing"), "error"); return; }
-					try { await call("workspace/reveal", { path: workspacePath }); }
+				// 使用当前工作区的主目录，不把历史会话的旧 cwd 混入目录列表。
+				const owner = workspaceId ? workspaceItems.find(item => item?.workspaceId === workspaceId) : null;
+				const environment = owner?.defaultEnvironmentId && Array.isArray(environments)
+					? environments.find(row => row.environmentId === owner.defaultEnvironmentId) : null;
+				const folders = new Set(workspacePath ? [workspacePath] : []);
+				for (const resource of environment?.resources ?? []) {
+					if (resource.kind === "dir" && typeof resource.path === "string" && resource.path) folders.add(resource.path);
+				}
+				const doEditWorkspace = workspaceId && typeof uiWorkspaceApi?.editProject === "function" ? async () => {
+					try { await uiWorkspaceApi.editProject(workspaceId); }
+					catch { toast(t("workspaceEditUnavailable"), "error"); }
+				} : undefined;
+				const doRevealWorkspace = async (path) => {
+					try { await call("workspace/reveal", { path, action: "reveal", ...(workspaceId ? { workspaceId } : {}) }); }
 					catch (error) { toast(interpolate(t("revealFailed"), { detail: error?.message ?? String(error) }), "error"); }
 				};
-				const doCopyWorkspacePath = async () => { await copyWithToast(workspacePath, t("copiedWorkspacePath")); };
+				const doCopyWorkspacePath = path => copyWithToast(path, t("copiedWorkspacePath"));
 				/** 置顶 / 取消置顶：走官方 uiWorkspace，保证与侧栏的顺序 reconcile 一致。 */
 				const doTogglePin = async (nextPinned) => {
 					const api = ctx.get("uiWorkspace");
@@ -8206,6 +8284,10 @@ window.__ModuleLoader__.load({
 						desktopAvailable: hostDesktop.available,
 						fileManager: hostDesktop.fileManager,
 						onRenameWorkspace: doRenameWorkspace,
+						workspaceId,
+						folders: [...folders],
+						onEditWorkspace: doEditWorkspace,
+						onCopyWorkspaceName: workspaceId || workspacePath ? () => copyWithToast(workspaceTitle, t("copiedWorkspaceName")) : undefined,
 						onRevealWorkspace: doRevealWorkspace,
 						onCopyWorkspacePath: doCopyWorkspacePath,
 						// v0.18.1：新建会话页不展示会话标题与状态

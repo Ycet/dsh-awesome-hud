@@ -38,7 +38,7 @@
 			}
 
 			/** 丢弃越界、重叠、坏类型或不再像「图N」的引用元数据（正文不变）。 */
-			function normalizeNoteImageRefs(refs, text) {
+			function normalizeNoteImageRefs(refs, text, imageIds) {
 				const source = typeof text === "string" ? text : "";
 				const out = [];
 				for (const entry of Array.isArray(refs) ? refs : []) {
@@ -62,7 +62,22 @@
 					nonOverlapping.push(ref);
 					cursor = ref.start + ref.length;
 				}
-				return nonOverlapping;
+				if (!Array.isArray(imageIds)) return nonOverlapping;
+				// 完整匹配数字串，避免输入“图10”时把前缀“图1”误绑到第一张。
+				// 已绑定的编号始终跟随原图片，删除标记不会被同号新图覆盖。
+				const existing = new Map(nonOverlapping.map(ref => [ref.start, ref]));
+				const matched = [];
+				for (const match of source.matchAll(/图([1-9]\d*)/gu)) {
+					const start = match.index;
+					const length = match[0].length;
+					const ref = existing.get(start);
+					if (ref?.length === length) matched.push(ref);
+					else {
+						const imageId = imageIds[Number(match[1]) - 1];
+						if (imageId) matched.push({ imageId, start, length });
+					}
+				}
+				return matched;
 			}
 
 			/**
@@ -223,7 +238,7 @@
 			function noteMirrorSegments(text, refs, imageIds) {
 				const source = typeof text === "string" ? text : "";
 				const known = new Set(Array.isArray(imageIds) ? imageIds : []);
-				const ranges = normalizeNoteImageRefs(refs, source).filter((ref) => ref.deleted === true || known.has(ref.imageId));
+				const ranges = normalizeNoteImageRefs(refs, source, imageIds).filter((ref) => ref.deleted === true || known.has(ref.imageId));
 				if (ranges.length === 0) return noteTokenSegments(source);
 				const segments = [];
 				let cursor = 0;
@@ -1185,6 +1200,13 @@ const COMPOSER_IMAGE_LIMIT = 20;
 							mentionKinds: normalizeNoteMentionKinds(moveNoteMentionKinds(current.mentionKinds, noteTextEdit(current.text, patch.text)), patch.text),
 						};
 					}
+					// 文字和图片任一变化都重新识别，覆盖先输入后贴图、查找替换和撤销。
+					if (noteId === editNoteIdRef.current && (nextPatch.text !== undefined || nextImages !== undefined)) {
+						const ids = (nextImages ?? imagesRef.current).map(image => image.id);
+						nextPatch = { ...nextPatch, imageRefs: normalizeNoteImageRefs(
+							nextPatch.imageRefs ?? current.imageRefs, nextPatch.text ?? current.text, ids,
+						) };
+					}
 					const bodyChanged = (nextPatch.text !== undefined && nextPatch.text !== current.text)
 						|| (nextPatch.imageRefs !== undefined && JSON.stringify(nextPatch.imageRefs) !== JSON.stringify(current.imageRefs ?? []))
 						|| (nextPatch.mentionKinds !== undefined && JSON.stringify(nextPatch.mentionKinds) !== JSON.stringify(current.mentionKinds ?? []));
@@ -1773,7 +1795,8 @@ const COMPOSER_IMAGE_LIMIT = 20;
 				const replaceImages = (nextImages) => {
 					const note = docRef.current.notes.find((item) => item.id === editNoteId);
 					if (note === undefined || editNoteIdRef.current !== note.id) return;
-					const refs = normalizeNoteImageRefs(note.imageRefs, note.text);
+					// 旧便笺和刚加载的附件也要按操作前的顺序绑定，再改号。
+					const refs = normalizeNoteImageRefs(note.imageRefs, note.text, imagesRef.current.map(image => image.id));
 					const saved = selectionRef.current.noteId === note.id ? selectionRef.current : null;
 					const next = renumberNoteImageRefs(
 						note.text,
@@ -2297,8 +2320,7 @@ const COMPOSER_IMAGE_LIMIT = 20;
 										className: "hud-ic-btn",
 										"aria-label": t("settingsCancel"),
 										title: t("settingsCancel"),
-										// v0.25.3：取消时释放操作区焦点，并用不同 key 避免取消按钮被复用为 @ 按钮，
-										// 否则鼠标移开后 `.hud-note-bar-actions:focus-within` 会让操作栏继续停留。
+										// v0.25.3：取消时释放操作区焦点，并用不同 key 避免取消按钮被复用为 @ 按钮。
 										onClick: (event) => {
 											event?.currentTarget?.blur?.();
 											setDeleteConfirmId(null);

@@ -662,7 +662,7 @@ test('支持滚动时间轴时，弹窗和内联高亮编辑器不挂 JS 滚动�
     const tree = ui.render({ editorNoteId: popup ? 'n1' : undefined }, [doc, popup ? null : { noteId: 'n1' }, REF_IMAGES]);
     assert.equal(byClass(tree, 'hud-note-editorbox')[0].props['data-native-scroll'], true);
     assert.equal(byClass(tree, 'hud-note-mirror-text').length, 1);
-    assert.equal(byClass(tree, 'hud-note-ref').length, 1);
+    assert.equal(byClass(tree, 'hud-note-ref').length, 80, '除已登记的引用外，手输的相同图号也全部着色');
     const textarea = byClass(tree, popup ? 'hud-note-area hud-note-area-fixed' : 'hud-note-area')[0];
     assert.equal(textarea.props.onScroll, undefined);
     textarea.props.ref({ get scrollTop() { assert.fail('挂载原生高亮层时无需同步滚动'); } });
@@ -1010,4 +1010,22 @@ test('全部删除在保存失败后保留旧图片，成功重试才清理', as
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(savedText(ui), undefined);
   assert.equal((await ui.storedImages())['old-note'], undefined);
+});
+
+test("手动输入图号后追加附件立即着色，删除前一张图片后引用按原图跟随", () => {
+  const note = { id: 'n1', title: '便笺1', text: '', imageRefs: [] };
+  const ui = loadNoteUi();
+  let tree = ui.render({}, [{ notes: [note], height: 180, nextNumber: 2 }, { noteId: 'n1' }, REF_IMAGES]);
+  const area = () => byClass(tree, 'hud-note-area')[0].props;
+  const refs = () => byClass(tree, 'hud-note-ref').map(textOf);
+  area().onChange({ target: { value: '图1 图2 图3 图4 图10' } });
+  tree = ui.render();
+  assert.deepEqual(refs(), ['图1', '图2', '图3']);
+  area().onPaste({ clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => ({ type: 'image/png', name: '4.png' }) }] } });
+  tree = ui.render();
+  assert.deepEqual(refs(), ['图1', '图2', '图3', '图4']);
+  byClass(tree, 'hud-note-thumb-remove')[0].props.onClick({ stopPropagation() {} });
+  tree = ui.render();
+  assert.equal(area().value, '图1 图1 图2 图3 图10');
+  assert.deepEqual(byClass(tree, 'hud-note-ref').map(n => !!n.props['data-deleted']), [true, false, false, false]);
 });

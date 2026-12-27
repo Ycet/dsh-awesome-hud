@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.4)](#️-upgrade-notes-v011x--v0274)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.5)](#️-upgrade-notes-v011x--v0275)
 - [📄 License](#-license)
 
 ---
@@ -51,7 +51,7 @@ The screenshots below use demo data.
 
 | Module | What you see and what you can do |
 | --- | --- |
-| Session | Workspace (with an official folder icon on the left) and session names, run state (state name only by default, live elapsed time while hovering the whole session module, and a static Compacting label during compaction), one chip for model and reasoning level (plus an Agent Team chip while teamwork is on); menus for rename, pin, branch, archive and copy. |
+| Session | Workspace, folders and session name, run state (state name only by default, live elapsed time while hovering the whole session module, and a static Compacting label during compaction), one chip for model and reasoning level (plus an Agent Team chip while teamwork is on); menus for rename, pin, branch, archive and copy. |
 | Context | Fill ratio and a seven-category bar (hover anywhere in the Context module to see the segments by default), session stats and token usage; hover cards hide as soon as the pointer leaves their trigger; a folded module always keeps its bar and adds stats and usage lines to the bar tooltip; one-click compaction (with billion-context installed it explains that manual compaction is taken over), or a subagent that writes a handoff document. |
 | Usage | DeepSeek balance, OpenCode Go quota and Codex quota; one of them can show in the title while folded. |
 | Outputs | Documents, sheets, slides, images, videos and txt files this session and its subagents wrote, delivered files and AI-generated images (folds by default only above five files); click to preview, right click to add to chat, open in a floating panel or the default application, reveal or copy a path. |
@@ -72,11 +72,12 @@ The panel also offers **module folding and pinning**, **card and sidebar panel s
 
 ### Session module
 
-By default, the session status chip shows only the state name (Running, Waiting for subagents, Awaiting approval, Awaiting answer, Failed or Idle), with no elapsed time and no wrapping. The chip stays on the same line as the session name and stays right aligned and fully visible; when space runs out, the session name truncates first. While the mouse pointer is anywhere in the session module (including its header and session info area), the four active or waiting states above show only live elapsed time, for example “8m 8s elapsed”, refreshing every second with the same chip color; leaving the session module restores the state name. If the pointer is already inside the module when the state becomes active, elapsed time appears immediately. Touch and keyboard focus do not trigger the switch. When the host has not returned a valid turn start, the chip keeps its original state name instead of showing a guessed duration. Clicking a session name to rename hides the status chip; after the rename is committed or cancelled, hover logic resumes immediately if the pointer is still inside the session module. Clicking Handoff in the Context module immediately shows the yellow “Handoff in progress” chip, which never switches to elapsed time. Multiple handoffs can run at once, and the chip stays until all finish; a failed start rolls the chip back. While the current session compacts its context, whether started by the official `/compact` command or the Compact button in the Context module, the status chip stays on the blue working-state “Compacting” label and never switches to elapsed time on hover. When compaction ends, fails or is cancelled, the real state returns. Compaction has the highest priority. Otherwise, the main session’s Running, Awaiting approval, Awaiting answer and Waiting for subagents states take priority over Handoff in progress, which in turn takes priority over Idle and Failed; when the handoff subagents end or fail, the real session state returns, including Failed. The handoff state is tracked by the host and stays visible after the HUD is closed and opened again or the page is refreshed. The session module header shows the official folder icon to the left of the workspace name; clicking the name still renames it or opens its menu. Opening or closing HUD settings clears the session module hover state, so when the pointer is outside the module after closing, the status chip immediately returns to the original state name and only shows live elapsed time again after the pointer enters the session module.
+By default, the session status chip shows only the state name (Running, Waiting for subagents, Awaiting approval, Awaiting answer, Failed or Idle), with no elapsed time and no wrapping. The chip stays on the same line as the session name and stays right aligned and fully visible; when space runs out, the session name truncates first. While the mouse pointer is anywhere in the session module (including its header and session info area), the four active or waiting states above show only live elapsed time, for example “8m 8s elapsed”, refreshing every second with the same chip color; leaving the session module restores the state name. If the pointer is already inside the module when the state becomes active, elapsed time appears immediately. Touch and keyboard focus do not trigger the switch. When the host has not returned a valid turn start, the chip keeps its original state name instead of showing a guessed duration. Clicking a session name to rename hides the status chip; after the rename is committed or cancelled, hover logic resumes immediately if the pointer is still inside the session module. Clicking Handoff in the Context module immediately shows the yellow “Handoff in progress” chip, which never switches to elapsed time. Multiple handoffs can run at once, and the chip stays until all finish; a failed start rolls the chip back. While the current session compacts its context, whether started by the official `/compact` command or the Compact button in the Context module, the status chip stays on the blue working-state “Compacting” label and never switches to elapsed time on hover. When compaction ends, fails or is cancelled, the real state returns. Compaction has the highest priority. Otherwise, the main session’s Running, Awaiting approval, Awaiting answer and Waiting for subagents states take priority over Handoff in progress, which in turn takes priority over Idle and Failed; when the handoff subagents end or fail, the real session state returns, including Failed. The handoff state is tracked by the host and stays visible after the HUD is closed and opened again or the page is refreshed. The session module header shows the official cube icon to the left of the workspace name; clicking the name still renames it or opens its menu. Opening or closing HUD settings clears the session module hover state, so when the pointer is outside the module after closing, the status chip immediately returns to the original state name and only shows live elapsed time again after the pointer enters the session module.
 
 Shows the workspace name, the session name, the session state, and one chip with the model name and reasoning level (the chip color follows the level). While agent teamwork is on for the session, a purple `Agent Team` chip follows the model chip, with the hover title “Agent teamwork is on for this session”; it is a status label and is not clickable, and it disappears when teamwork is off or when an older DSH build has no such projection. When the model chip is too wide for both to share a line, the team chip drops to the next line. A left click on a name starts renaming in place, while a right click opens the menu at the pointer (a workspace that cannot be renamed falls back to the menu):
 
-- **Workspace menu**: rename, show in the file manager, copy path;
+- **Workspace menu** — Right-click or select **···** to rename, open the DSH workspace editor or copy the name. Older hosts without the editor disable Edit.
+- **Folders** — Click the main folder to show or hide the `+N` additional folders. Right-click any folder or select **···** to reveal it or copy its path. Hover over the workspace name for all paths or over one folder for its full path.
 - **Session menu**: pin or unpin, rename, branch session, copy session ID, copy session name, archive session;
 - **Rename**: a left click, or the rename item of the menu, turns the name into an input in place; Enter saves, Esc cancels and a click elsewhere also saves.
 
@@ -110,7 +111,7 @@ Lists the documents, sheets, slides, images, videos and txt files this session a
 - **Hover info**: a 0.2-second hover on a file row shows the file name, absolute path and edit time in three lines outside the HUD panel; after leaving, the card closes with a delay and stays open for text selection when the pointer moves onto it;
 - **Open**: a click opens the file content in the right sidebar;
 - **Hover actions**: a hover on a file row shows a bar on the right — the leftmost `@` quotes the file into the chat input, followed by open in the default application (the same associated-application icon and behaviour as the context menu); the bar hides when the pointer leaves;
-- **Context menu**: add to chat (an `@` reference in the chat input), open in a floating panel, show in Finder or File Explorer (the same wording as the workspace menu), open in the default application, and copy the file name, the relative path or the absolute path. The two open actions match the official DSH file menu: the floating panel goes through the official `sidebarRight` without toggling the right column, and the default application goes through the plugin's own host route `workspace/open-file` (its own launch chain confirms that the application really started and falls back to the official `remote.session.openWorkspacePath` only as the last step); the label names the associated application when it is known (for example, "Open in Visual Studio Code.app") and falls back to "Open in default application" until the association query answers. A DSH version without either capability hides that row instead of showing a dead item.
+- **Context menu**: add to chat (an `@` reference in the chat input), open in a floating panel, show in Finder or File Explorer, open in the default application, and copy the file name, the relative path or the absolute path. The two open actions match the official DSH file menu: the floating panel goes through the official `sidebarRight` without toggling the right column, and the default application goes through the plugin's own host route `workspace/open-file` (its own launch chain confirms that the application really started and falls back to the official `remote.session.openWorkspacePath` only as the last step); the label names the associated application when it is known (for example, "Open in Visual Studio Code.app") and falls back to "Open in default application" until the association query answers. A DSH version without either capability hides that row instead of showing a dead item.
 
 [![Outputs module and the output file context menu](docs/demo-outputs.png)](docs/demo-outputs.png)
 
@@ -171,7 +172,7 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 - **Order**: drag the handle at the left of a note bar to change the order; reordering note images requires a clear horizontal drag of more than 8px, and an image moves only when its center crosses the midpoint of a slot, so a slight slip does not switch places;
 - **New note**: “Add note” starts an empty note in the editor; “Create from chat” starts a note from the input text and images;
 - **Composer shortcut**: the new-session and session composers show a note icon left of the model selector. Hover for 200ms to see “Create note from chat.” When the input contains text or images, clicking the button opens the HUD note editor and keeps the input intact. If the Notes module is hidden, the HUD prompts you to enable it. The button is visible by default and can be hidden under HUD Settings → Notes.
-- **Image numbers and quotes**: in the editor, each image shows its current order number at the top left. Hovering hides the number and reveals Quote below delete on the right. A click inserts orange 图n text at the caret or over the selection; reordering or removing images updates every reference number, and a removed image leaves plain text;
+- **Image references** — Type `图1`, `图2`, etc. or click **Quote** on a thumbnail. A reference turns orange when its image is available, even if you typed it first. Dragging images updates the numbers. Deleting an image leaves its reference with a red strikethrough.
 - **Copy images** Hover over a thumbnail and click the copy icon below Quote. In the full-size preview, click **Copy image** at the right end of the toolbar.
 - **Delete**: the button turns into cancel and confirm, and a confirm deletes; clicking cancel releases focus from the action area so the hover bar does not stay visible after the pointer leaves; the trash button in the Notes header opens the “Delete all” confirmation;
 - **Editor**: click a note to edit it in a DSH floating panel. Click another note in the same session to switch within that panel. The previous and next buttons next to the title also cycle through notes in list order. You can rename notes, paste images, and drag images to reorder them.
@@ -227,7 +228,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.4
+dsh plugin --profile web add dsh-awesome-hud@0.27.5
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -239,7 +240,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.4
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.4"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.5"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -257,7 +258,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.4/dsh-awesome-hud-0.27.4.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.5/dsh-awesome-hud-0.27.5.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -270,7 +271,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.4
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.5
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -328,7 +329,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
-Current baseline: **1417 tests / 1414 passed / 0 failed / 3 skipped**.
+Current baseline: **1423 tests / 1420 passed / 0 failed / 3 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -352,10 +353,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.4)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.5)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.5** The Session module shows workspace folders and opens the official DSH workspace editor. Added folder path previews and typed image references. Fixed the note toolbar lingering after copying and the clear confirmation appearing behind floating windows.
 
 **v0.27.4** Updated for DSH 0.4. The gear beside a custom MCP server opens its settings. Fixed workspace selection, Git operations and folder navigation after a main folder change. Saved sessions show Git history and outputs again. Notes and to-do items stay with the workspace.
 

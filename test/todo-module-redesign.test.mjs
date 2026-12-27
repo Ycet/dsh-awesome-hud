@@ -51,12 +51,12 @@ function createHooks() {
 }
 
 /** 挂载待办模块，返回重渲染函数。 */
-function mountTodos(todos) {
+function mountTodos(todos, reactDomOverrides = {}) {
   const hooks = createHooks();
   const client = hudClient({
     current: "s1",
     storage: { "dsh-awesome-hud:todos": JSON.stringify({ "/ws": todos }) },
-    reactOverrides: hooks.reactOverrides,
+    reactOverrides: hooks.reactOverrides, reactDomOverrides,
   });
   const module = moduleOf(client.panel(), "TodoModule");
   assert.ok(module, "应找到 TodoModule");
@@ -296,4 +296,12 @@ test("主题、焦点与动效：全部取宿主 token，键盘焦点可见并�
     if (!line.startsWith(".hud-todo-view")) continue;
     assert.ok(line.startsWith(".hud-todo-view"), "新增规则应限定在 .hud-todo-view 内");
   }
+});
+
+test("清空已完成待办的确认框挂载到页面顶层，脱离 HUD 层叠上下文", () => {
+  const calls = [];
+  const { render } = mountTodos(TODOS, { createPortal(node, target) { calls.push({ node, target }); return node; } });
+  one(render(), "hud-todo-clear-done").props.onClick();
+  const modal = one(render(), "hud-modal");
+  assert.ok(calls.some(call => call.node === modal && call.target));
 });

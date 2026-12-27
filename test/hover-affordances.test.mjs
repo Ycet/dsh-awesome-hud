@@ -267,3 +267,24 @@ test("文案：新增键中英成对；版本与更新日志按固定分类分�
   assert.ok(latest.groups.length >= 1, "本版至少有一个非空分类");
   assert.ok(latest.groups.every((group) => group.items.length >= 1), "分类不能为空");
 });
+
+test("工作区逐行列出带图标的全路径，文件夹单独悬停 200ms 后展示完整路径", () => {
+  const paths = ["/work/session", "C:/other/sub"];
+  const client = hudClient({ primitives: fakePrimitives(), state, current: "sess",
+    workspaces: [{ ...workspaces[0], sessionIds: ["sess"], defaultEnvironmentId: "env" }],
+    workspaceApi: { environments: { getSnapshot: () => [{ environmentId: "env", resources: paths.map(path => ({ kind: "dir", path })) }], subscribe: () => () => {} } },
+  });
+  const session = sessionModule(client);
+  const tree = session.type(session.props);
+  const title = moduleOf(tree, "WorkspaceTitle");
+  const content = cardOf(title.type(title.props)).props.content;
+  const lines = nodes(content).filter(n => n.props.className === "hud-folder-path-line");
+  assert.deepEqual(lines.map(n => n.children[1].children[0]), paths);
+  assert.ok(lines.every(n => n.children[0].props.name === "folder"));
+  const folders = moduleOf(tree, "WorkspaceFolders");
+  const card = cardOf(folders.type(folders.props));
+  assert.equal(card.props.openDelayMs, 200);
+  assert.equal(card.props.side, "start");
+  assert.ok(textsOf(card.props.content).includes(paths[0]));
+  assert.equal(card.props.anchor.children[0].props.title, undefined);
+});

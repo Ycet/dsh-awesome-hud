@@ -459,5 +459,6 @@
 									activeTodos.map(renderTodoRow),
 									doneBar,
 									doneExpanded ? doneTodos.map(renderTodoRow) : null))),
-						clearModal);
+						// 脱离 HUD 的层叠上下文，避免被宿主浮窗遮住。
+						clearModal === null ? null : react_dom.createPortal(clearModal, document.body));
 			}

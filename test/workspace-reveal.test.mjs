@@ -236,3 +236,28 @@ test('workspace/reveal 不把文件管理器的启动失败当作成功', async 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('文件夹菜单只定位本工作区登记的目录，不能借此扩大 Git 范围', async t => {
+  const root = await makeDir('hud-folders-');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const extra = join(root, '附加 文件夹');
+  await mkdir(extra);
+  const requests = [];
+  const open = request => { requests.push(request); return { opened: true }; };
+  let resources = [root, extra].map(path => ({ kind: 'dir', path }));
+  const registry = {
+    list: () => [{ id: 'project', defaultEnvironmentId: 'env' }],
+    environments: { mainDirectory: () => root, get: id => id === 'env' ? { resources } : undefined },
+  };
+  const { call } = createHarness(root, {
+    workspaceRegistry: registry, sessionController: { openWorkspacePath: open }, desktopFiles: { open },
+  });
+  const target = { path: extra, workspaceId: 'project', action: 'reveal' };
+  assert.equal((await call('workspace/reveal', target)).opened, true);
+  assert.deepEqual(requests, [{ path: await realpath(extra), action: 'reveal' }]);
+  assert.equal((await call('workspace/reveal', { ...target, workspaceId: 'unknown' })).status, 403);
+  assert.equal((await call('git', { sessionId: '', cwd: extra, workspaceId: 'project' })).status, 403);
+  resources = resources.slice(0, 1);
+  assert.equal((await call('workspace/reveal', target)).status, 403);
+  assert.equal(requests.length, 1);
+});

@@ -66,7 +66,7 @@ test("在光标处插入引用：支持开头、中间、末尾与选区替换�
   assert.deepEqual(plain(replaced.refs), [{ imageId: "b", start: 1, length: 2 }], "旧引用被替换时移除，新引用接管该范围");
 });
 
-test("普通编辑同步范围：改动在前后会平移，碰坏引用则退为普通文字；手输图1不自动着色", () => {
+test("普通编辑同步范围：改动在前后会平移，碰坏引用则退为普通文字；手输图1按图片是否存在着色", () => {
   const { reconcileNoteImageRefs, noteMirrorSegments } = loadHelpers();
   const text = "前图1后";
   const refs = [{ imageId: "a", start: 1, length: 2 }];
@@ -79,7 +79,8 @@ test("普通编辑同步范围：改动在前后会平移，碰坏引用则退�
   assert.deepEqual(plain(reconcileNoteImageRefs(text, refs, "前图1后")), [{ imageId: "a", start: 1, length: 2 }]);
   assert.deepEqual(plain(reconcileNoteImageRefs("图1", [], "图1")), []);
   const mirror = noteMirrorSegments("普通图1 @docs/a.md /skill", [], ["a"]);
-  assert.deepEqual(plain(mirror.filter((part) => part.ref === true)), []);
+  assert.deepEqual(plain(mirror.filter(part => part.ref).map(part => part.text)), ["图1"]);
+  assert.ok(!noteMirrorSegments("图1", [], []).some(part => part.ref));
   assert.ok(mirror.some((part) => part.token === true && part.text === "@docs/a.md"));
   const colored = noteMirrorSegments("前图1 @docs/a.md 后", refs, ["a"]);
   assert.equal(colored.map((part) => part.text).join(""), "前图1 @docs/a.md 后", "镜像文字必须与 textarea 值逐字一致");
@@ -131,4 +132,18 @@ test("删除图片：保留被删引用的编号，其他引用按新顺序改�
   const adjacent = noteMirrorSegments(edited, moved, []);
   assert.equal(adjacent.map((part) => part.text).join(""), edited);
   assert.deepEqual(plain(adjacent.filter((part) => part.ref)), [{ text: "图1", ref: true, start: 3, deleted: true }]);
+});
+
+test("手输图号按完整数字串识别，不截断多位编号，不覆盖已删除引用", () => {
+  const { normalizeNoteImageRefs: bind, renumberNoteImageRefs: move } = loadHelpers();
+  const ids = Array.from({ length: 10 }, (_, i) => String(i + 1));
+  const first = bind([], "图1", ids);
+  assert.equal(bind(first, "图10", ids.slice(0, 3)).length, 0);
+  assert.equal(bind(first, "图10", ids)[0].imageId, "10");
+  const text = "图0图01图10图1图1图11";
+  const refs = bind([], text, ids);
+  assert.deepEqual(plain(refs.map(ref => ref.imageId)), ["10", "1", "1"]);
+  const next = move(text, refs, ids.slice(1));
+  assert.equal(next.text, "图0图01图9图1图1图11");
+  assert.deepEqual(plain(bind(next.refs, next.text, ids.slice(1))), plain(next.refs));
 });

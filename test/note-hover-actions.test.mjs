@@ -5,7 +5,7 @@
 // 删除按钮一直挂在便笺条右侧。现在改为：
 //   - 鼠标悬浮（:hover）显示；
 //   - 键盘可见焦点（:has(:focus-visible)）显示，鼠标点击产生的焦点不算；
-//   - 焦点已在操作区自身（.hud-note-bar-actions:focus-within）时保持显示，Tab 可达。
+//   - 鼠标点击复制留在按钮上的普通焦点不影响收起。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -18,20 +18,20 @@ const source = await readFile(join(root, "lib/client.js"), "utf8");
 test("可见性规则：hover + 键盘可见焦点，不再用行级 :focus-within", () => {
   assert.match(
     source,
-    /\.hud-note-bar:hover \.hud-note-bar-actions,\.hud-note-bar:has\(:focus-visible\) \.hud-note-bar-actions,\.hud-note-bar-actions:focus-within\{opacity:1;visibility:visible\}/,
+    /\.hud-note-bar:hover \.hud-note-bar-actions,\.hud-note-bar:has\(:focus-visible\) \.hud-note-bar-actions\{opacity:1;pointer-events:auto\}/,
   );
   // 行级 `:focus-within` 是「关闭弹窗后按钮残留」的根因，必须不再出现。
   assert.doesNotMatch(source, /\.hud-note-bar:focus-within \.hud-note-bar-actions/);
 });
 
-test("操作区自身获得焦点时仍然可见，键盘用户不会丢按钮", () => {
-  assert.match(source, /\.hud-note-bar-actions:focus-within\{opacity:1;visibility:visible\}/);
+test("鼠标点击复制残留的普通焦点不再锁住操作栏", () => {
+  assert.doesNotMatch(source, /\.hud-note-bar-actions:focus-within/);
 });
 
 test("默认隐藏、删除确认与触屏兜底保持不变", () => {
-  assert.match(source, /\.hud-note-bar-actions\{position:absolute;top:0;bottom:0;right:6px;display:inline-flex;align-items:center;gap:2px;background:var\(--hud-note-bar-bg\);opacity:0;visibility:hidden/);
-  assert.match(source, /\.hud-note-bar\[data-confirming=true\] \.hud-note-bar-actions\{opacity:1;visibility:visible\}/);
-  assert.match(source, /@media\(hover:none\)\{\.hud-note-bar-title\{padding-right:92px\}\.hud-note-bar-actions\{opacity:1;visibility:visible\}\}/);
+  assert.match(source, /\.hud-note-bar-actions\{position:absolute;top:0;bottom:0;right:6px;display:inline-flex;align-items:center;gap:2px;background:var\(--hud-note-bar-bg\);opacity:0;pointer-events:none/);
+  assert.match(source, /\.hud-note-bar\[data-confirming=true\] \.hud-note-bar-actions\{opacity:1;pointer-events:auto\}/);
+  assert.match(source, /@media\(hover:none\)\{\.hud-note-bar-title\{padding-right:92px\}\.hud-note-bar-actions\{opacity:1;pointer-events:auto\}\}/);
 });
 
 test("v0.22.0：@ 引用按钮排在复制按钮之前，两者与删除同属悬浮操作区", () => {

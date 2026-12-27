@@ -1,4 +1,9 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.5", date: "2026-12-27", groups: [
+					{ title: "changelogGroupFeature", items: ["changelog0275Folders", "changelog0275Edit", "changelog0275ManualRef"] },
+					{ title: "changelogGroupExperience", items: ["changelog0275Paths"] },
+					{ title: "changelogGroupFix", items: ["changelog0275Copy", "changelog0275Clear"] },
+				] },
 				{ version: "v0.27.4", date: "2026-12-26", groups: [
 					{ title: "changelogGroupFix", items: ["changelog0274McpDetail", "changelog0274WorkspaceGit", "changelog0274WorkspaceMenu", "changelog0274WorkspaceHistory", "changelog0274WorkspaceNotes"] },
 				] },
@@ -86,9 +91,6 @@
 					{ title: "changelog0241GroupPanel", items: ["changelog0241OfficialOrder", "changelog0241OfficialRetry", "changelog0241OfficialDock", "changelog0241HudSwitch", "changelog0241OfficialPress", "changelog0241HudRestore", "changelog0241OfficialYield", "changelog0241SidebarRestore", "changelog0241DesktopFiles"] },
 					{ title: "changelog0241GroupLook", items: ["changelog0241SmoothReset", "changelog0241NarrowOverlay"] },
 					{ title: "changelog0241GroupNote", items: ["changelog0241NoteAlign", "changelog0241NoteCompose"] },
-				] },
-				{ version: "v0.24.0", date: "2026-12-13", groups: [
-					{ title: "changelog0240GroupPanel", items: ["changelog0240OfficialPriority", "changelog0240OfficialRestore", "changelog0240OfficialJudge", "changelog0240OfficialDegrade"] },
 				] },
 			];
 
