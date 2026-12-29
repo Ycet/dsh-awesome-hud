@@ -216,6 +216,7 @@ body:not([data-ds-dark-theme]) .hud-settings-modal .hud-select-trigger:is(:hover
 .hud-note-native-menu>[data-trigger-menu]{position:relative;inset:auto;max-height:var(--hud-note-menu-height)!important}
 /* 浮窗和侧栏共享编辑器布局，随实际面板宽度调整内边距与工具栏。 */
 .hud-note-pane{--hud-note-pane-inset:18px;box-sizing:border-box;display:flex;flex-direction:column;height:100%;min-width:0;overflow:auto;color:var(--dsw-alias-label-primary)}
+.hud-note-pane[data-image-drop=true]{outline:2px dashed var(--dsw-alias-state-business-primary);outline-offset:-3px}
 .hud-note-pane[data-placement=sidebar]{--hud-note-pane-inset:14px}
 .hud-note-pane>.hud-note-editor-head{flex:none;gap:10px;padding:12px var(--hud-note-pane-inset) 10px;border-bottom:1px solid var(--dsw-alias-border-l2)}
 .hud-note-pane .hud-note-title-input{border:0;background:transparent;padding:5px 4px;border-radius:6px;font-size:17px;line-height:24px;font-weight:600}

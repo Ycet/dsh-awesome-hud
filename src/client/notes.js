@@ -1755,24 +1755,45 @@ const COMPOSER_IMAGE_LIMIT = 20;
 					releaseImages(imagesRef.current);
 					setImages([]);
 				};
-				// —— 图片：粘贴 / 移除 / 拖动排序 ——
+				// —— 图片：粘贴 / 拖入 / 移除 / 拖动排序 ——
 				const addImageFiles = (files) => {
 					if (activeNote === null) return;
 					const accepted = Array.isArray(files) ? files.filter(noteImageAcceptable) : [];
 					if (accepted.length === 0) return;
-					const added = makeImages(accepted);
-					// 同步算出合并结果（不能依赖 setImages 的 updater：它在下次渲染才执行，
-					// 会把「超出 20 张」的提示漏掉）。
-					const room = noteMergeImages(imagesRef.current.length, added.length);
-					if (room.accepted === 0) {
-						releaseImages(added);
-						toast(interpolate(t("noteImageLimit"), { count: NOTE_MAX_IMAGES }), "warn");
+					// 按原始数量计算上限，避免一次拖入超过 20 张时静默截断或创建多余的预览链接。
+					const room = noteMergeImages(imagesRef.current.length, accepted.length);
+					if (room.accepted > 0) {
+						const next = [...imagesRef.current, ...makeImages(accepted.slice(0, room.accepted))];
+						updateNote(activeNote.id, {}, { nextImages: next });
+					}
+					if (room.rejected > 0) toast(interpolate(t("noteImageLimit"), { count: NOTE_MAX_IMAGES }), "warn");
+				};
+				// 浮窗与侧栏共用整个编辑区。拦住文件事件，避免 DSH 文档级监听器同时给聊天添加附件。
+				const [imageDropActive, setImageDropActive] = react.useState(false);
+				const onPaneFileDrag = (event) => {
+					const transfer = event.dataTransfer;
+					if (!transfer) return;
+					const internal = transfer.types?.includes("application/x-dsh-file");
+					const items = Array.from(transfer.items ?? []).filter(item => item.kind === "file");
+					// 拖动期间文件列表可能受保护，松手后再读取文件内容。普通文本仍按浏览器方式拖放。
+					if (!internal && !transfer.types?.includes("Files") && !items.length && !transfer.files?.length) return;
+					event.preventDefault();
+					event.stopPropagation();
+					if (event.type === "dragleave") {
+						if (!event.currentTarget.contains(event.relatedTarget)) setImageDropActive(false);
 						return;
 					}
-					releaseImages(added.slice(room.accepted));
-					const next = [...imagesRef.current, ...added.slice(0, room.accepted)];
-					updateNote(activeNote.id, {}, { nextImages: next });
-					if (room.rejected > 0) toast(interpolate(t("noteImageLimit"), { count: NOTE_MAX_IMAGES }), "warn");
+					if (event.type !== "drop") {
+						const allowed = internal || !items.length || items.some(item => !item.type || item.type === "application/octet-stream" || noteImageAcceptable(item));
+						transfer.dropEffect = allowed ? "copy" : "none";
+						setImageDropActive(allowed);
+						return;
+					}
+					setImageDropActive(false);
+					// DSH 网页端以令牌传递聊天图片，桌面和系统文件拖放通常直接提供 FileList。
+					const file = internal ? ctx.get?.("fileDrag")?.read?.(transfer) : undefined;
+					if (file) addImageFiles([file]);
+					else addImageFiles(transfer.files?.length ? Array.from(transfer.files) : notePasteImageFiles(items));
 				};
 				const onPaste = (event) => {
 					const files = notePasteImageFiles(event?.clipboardData?.items);
@@ -2740,7 +2761,16 @@ const COMPOSER_IMAGE_LIMIT = 20;
 					renderFind(),
 					renderNoteTextarea(note, false),
 					renderNoteButtons(note));
-				const renderPaneEditor = (note) => react.createElement("div", { className: "hud-note-pane", "data-placement": props.editorPlacement, onKeyDownCapture: onEditorKeyDown },
+				const renderPaneEditor = (note) => react.createElement("div", {
+					className: "hud-note-pane",
+					"data-placement": props.editorPlacement,
+					"data-image-drop": imageDropActive,
+					onKeyDownCapture: onEditorKeyDown,
+					onDragEnter: onPaneFileDrag,
+					onDragOver: onPaneFileDrag,
+					onDragLeave: onPaneFileDrag,
+					onDrop: onPaneFileDrag,
+				},
 					react.createElement("div", { className: "hud-note-editor-head" },
 						renderNoteTitleInput(note),
 						renderNoteTools(note),

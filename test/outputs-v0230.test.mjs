@@ -12,6 +12,8 @@ import {
   OUTPUT_MANUAL_MAX,
   defaultOutputSettings,
   normalizeOutputSettings,
+  sanitizeOutputPatch,
+  isDefaultSettings,
 } from "../lib/settings.js";
 
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
@@ -323,4 +325,17 @@ test("上下文：明细百分比一位小数，悬浮面板百分比用灰色�
   assert.match(source, /hud-context-tip-percent/);
   // 列表行与悬浮面板都不再四舍五入成整数。
   assert.doesNotMatch(source, /Math\.round\(part\.percent\)/);
+});
+
+test("产物折叠数量：旧配置默认为 5，写入只接受 1 到 20 的整数", () => {
+  assert.equal(normalizeOutputSettings({ maxCount: 12 }).previewCount, 5);
+  for (const previewCount of [1, 5, 12, 20]) {
+    assert.deepEqual(sanitizeOutputPatch({ previewCount }).patch, { previewCount });
+    assert.equal(normalizeOutputSettings({ maxCount: 5, previewCount }).previewCount, previewCount);
+    assert.equal(isDefaultSettings({ outputs: { previewCount } }), previewCount === 5);
+  }
+  for (const previewCount of [0, -1, 21, 2.5, "7", null, false, NaN]) {
+    assert.equal(sanitizeOutputPatch({ previewCount, maxCount: 15 }), null);
+    assert.equal(normalizeOutputSettings({ previewCount }).previewCount, 5);
+  }
 });

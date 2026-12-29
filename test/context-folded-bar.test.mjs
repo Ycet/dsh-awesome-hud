@@ -104,7 +104,7 @@ test('上下文折叠始终保留进度条：移除旧设置行，折叠行无�
   assert.doesNotMatch(source, /foldedBarVisible|settings\.keepBarFolded/);
   assert.match(source, /react\.createElement\("div", \{\s*\n\s*className: props\.fold === true \? "hud-context-row hud-context-row-folded" : "hud-context-row",/);
   const { defaultContextSettings, normalizeContextSettings } = clientSettingRules("defaultContextSettings", "normalizeContextSettings");
-  const defaults = { barStyle: "default", showStats: true, showUsage: true, showBreakdown: false };
+  const defaults = { barStyle: "default", showActivity: true, showStats: true, showUsage: true, showBreakdown: false };
   assert.deepEqual({ ...defaultContextSettings() }, defaults);
   assert.deepEqual({ ...normalizeContextSettings({ showBreakdown: true, keepBarFolded: false }) }, { ...defaults, showBreakdown: true });
 });

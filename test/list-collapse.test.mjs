@@ -86,7 +86,7 @@ function makeSandbox(controls, extra = {}) {
 }
 
 test("三个列表模块共用同一套折叠交互（产物阈值 5，计划与子代理仍为 3）", () => {
-  // 结构断言：三个模块都走 previewListRows / listMoreButton；产物显式传 5，其余沿用 3。
+  // 结构断言：三个模块都走 previewListRows / listMoreButton；产物显式传入设置值，其余沿用 3。
   assert.match(source, /const LIST_PREVIEW_COUNT = 3;/);
   assert.match(source, /const OUTPUTS_PREVIEW_COUNT = 5;/);
   for (const name of ["OutputsModule", "PlansModule", "SubagentsModule"]) {
@@ -101,7 +101,7 @@ test("三个列表模块共用同一套折叠交互（产物阈值 5，计划与
   }
   const outputsStart = source.indexOf("function OutputsModule(props) {");
   const outputsSlice = source.slice(outputsStart, source.indexOf("\n\t\t\tfunction ", outputsStart + 1));
-  assert.match(outputsSlice, /previewListRows\(files, expanded, OUTPUTS_PREVIEW_COUNT\)/);
+  assert.match(outputsSlice, /previewListRows\(files, expanded, previewCount\)/);
   // 文案：三个模块各自的展开文案 + 共用的收起文案。
   for (const [key, zhText, enText] of [
     ["outputsExpandRest", "展开其余 {count} 个文件", "Show {count} more files"],

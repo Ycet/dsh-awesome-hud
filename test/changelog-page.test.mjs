@@ -288,8 +288,7 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
   // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
   assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
-  // v0.27.6：加入新版本后，原最旧的 v0.24.1 移出 20 条窗口。
-  assert.equal(entries[entries.length - 1].version, 'v0.24.2', '当前最旧条目为 v0.24.2');
+  assert.equal(entries.at(-1).version, 'v0.25.0', 'v0.24.2 已移出 20 条窗口');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
@@ -347,12 +346,14 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
     'changelog0254HudReopen', 'changelog0254HudStartup', 'changelog0254GitHoverStatus', 'changelog0254GitLineCounts',
     'changelog0254PtcOutputs', 'changelog0254PatchOutputs', 'changelog0254PresentDeliveries',
   ]);
-  // v0.24.2 起改用固定分组（只写非空分类，顺序固定）：体验优化 / 功能变更 / 问题修复。
-  assert.deepEqual(
-    groupTitles('v0.24.2'),
-    ['changelogGroupExperience', 'changelogGroupChange', 'changelogGroupFix'],
-    'v0.24.2 的三个分类',
-  );
+  // v0.27.7：交接文档命名归入体验优化，不再单列功能变更分组。
+  assert.deepEqual(groupTitles('v0.27.7'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupFix']);
+  const v0277 = entries.find((entry) => entry.version === 'v0.27.7');
+  const itemsOf0277 = (groupTitle) => Array.from(v0277.groups.find((group) => group.title === groupTitle)?.items ?? []);
+  assert.ok(itemsOf0277('changelogGroupExperience').includes('changelog0277HandoffName'), '交接文档命名归入体验优化');
+  for (const other of ['changelogGroupFeature', 'changelogGroupChange', 'changelogGroupFix']) {
+    assert.equal(itemsOf0277(other).includes('changelog0277HandoffName'), false, `交接文档命名不应归入 ${other}`);
+  }
   const pattern = /^v\d+\.\d+\.\d+$/;
   for (const version of versions) assert.match(version, pattern);
   // 倒序：逐个比较主/次/修订号三段。

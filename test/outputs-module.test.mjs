@@ -1177,3 +1177,26 @@ test("v0.23.1：删除只移除目标条目，不覆盖其它入口刚加入的�
   confirmButtons[0].props.onMouseDown({ preventDefault: () => { prevented = true; } });
   assert.equal(prevented, true, "取消/确认按钮阻止 mousedown 聚焦");
 });
+
+test("产物按自定义数量折叠，文件数未超出时不显示展开按钮", () => {
+  const { zh } = hudClient().dictionaries[0];
+  const files = Array.from({ length: 8 }, (_, index) => ({ path: `f${index}.md` }));
+  const runtime = loadOutputsModule(zh);
+  const render = previewCount => walk(runtime.render({ files, previewCount, fold: false }));
+  const rows = tree => tree.filter(node => node.props?.className === "hud-output-row").length;
+  const more = tree => tree.find(node => node.props?.className === "hud-list-more");
+  for (const count of [1, 3, 7, 8, 20]) {
+    const tree = render(count);
+    assert.equal(rows(tree), Math.min(count, files.length));
+    if (count >= files.length) {
+      assert.equal(more(tree), undefined);
+      continue;
+    }
+    assert.equal(textOf(more(tree)), `展开其余 ${files.length - count} 个文件`);
+    more(tree).props.onClick();
+    const expanded = render(count);
+    assert.equal(rows(expanded), files.length);
+    more(expanded).props.onClick();
+    assert.equal(rows(render(count)), count);
+  }
+});

@@ -76,6 +76,24 @@ function desktopNoticeResult(callId) {
 	return desktopDismissedResult(callId, { text: "Plan review outcome delivered." });
 }
 
+
+/** DSH 0.4+ PTC（run_code）中 exit_plan_mode 的开始事件与完成事件。 */
+function ptcStart(seq, time, subCallId, plan) {
+	return {
+		type: "tool/ptc-dispatch-start", seq, time,
+		data: { rootCallId: "root-1", parentCallId: "root-1", subCallId, name: "exit_plan_mode", arguments: { plan } },
+	};
+}
+function ptcDispatch(seq, time, subCallId, { plan = PLAN_A, error = false, text = "Plan approved — plan mode exited; carry out the plan starting with your next step." } = {}) {
+	return {
+		type: "tool/ptc-dispatch", seq, time,
+		data: {
+			rootCallId: "root-1", parentCallId: "root-1", subCallId, name: "exit_plan_mode",
+			arguments: { plan }, isError: error, content: [{ type: "text", text }],
+		},
+	};
+}
+
 test("桌面审批成功后退出计划模式，仍为已执行而非已废弃", () => {
 	assert.equal(scanPlanEvents([
 		toolCall(1, 1000, "c1", PLAN_A), desktopResult("c1"), planMode(3, 3000, false),
@@ -262,6 +280,64 @@ test("非本工具调用 / 无关事件 → 忽略", () => {
 
 test("损坏的事件对象 → 容错跳过", () => {
 	const events = [null, undefined, 42, "str", { type: "tool/call" }, { type: "tool/result", data: {} }];
+	assert.deepEqual(scanPlanEvents(events), []);
+});
+
+test("PTC 调度的计划：开始与完成事件识别为已执行", () => {
+	const plans = scanPlanEvents([
+		planMode(1, 900, true),
+		ptcStart(2, 1000, "root-1:ptc:1", PLAN_A),
+		ptcDispatch(3, 2000, "root-1:ptc:1"),
+		planMode(4, 3000, false),
+	]);
+	assert.equal(plans.length, 1);
+	assert.equal(plans[0].id, "root-1:ptc:1");
+	assert.equal(plans[0].title, "计划A");
+	assert.equal(plans[0].status, PLAN_STATUS.APPROVED);
+	assert.equal(plans[0].time, 1000);
+	assert.equal(plans[0].plan, PLAN_A);
+});
+
+test("PTC 调度的计划：要求修改、工具错误、待审批与超时废弃", () => {
+	const dismissed = scanPlanEvents([
+		ptcStart(1, 1000, "root-1:ptc:1", PLAN_A),
+		ptcDispatch(2, 2000, "root-1:ptc:1", { text: "The user dismissed the plan review to reply in their own words; plan mode remains active." }),
+	]);
+	assert.equal(dismissed[0].status, PLAN_STATUS.DISCARDED);
+	const failed = scanPlanEvents([
+		ptcStart(1, 1000, "root-1:ptc:1", PLAN_A),
+		ptcDispatch(2, 2000, "root-1:ptc:1", { error: true, text: "The plan review was interrupted." }),
+	]);
+	assert.equal(failed[0].status, PLAN_STATUS.DISCARDED);
+	const pending = scanPlanEvents([ptcStart(1, 1000, "root-1:ptc:1", PLAN_A)]);
+	assert.equal(pending[0].status, PLAN_STATUS.PENDING);
+	const exited = scanPlanEvents([
+		ptcStart(1, 1000, "root-1:ptc:1", PLAN_A),
+		planMode(2, 2000, false),
+	]);
+	assert.equal(exited[0].status, PLAN_STATUS.DISCARDED);
+});
+
+test("PTC 调度缺少开始事件也可配对，且与直接调用按顺序共存", () => {
+	const plans = scanPlanEvents([
+		toolCall(1, 1000, "c1", PLAN_A), desktopResult("c1"),
+		ptcStart(3, 3000, "root-1:ptc:2", PLAN_B),
+		ptcDispatch(4, 4000, "root-1:ptc:2", { plan: PLAN_B }),
+	]);
+	assert.deepEqual(plans.map(item => item.id), ["c1", "root-1:ptc:2"]);
+	assert.deepEqual(plans.map(item => item.status), [PLAN_STATUS.APPROVED, PLAN_STATUS.APPROVED]);
+	const dispatchOnly = scanPlanEvents([ptcDispatch(1, 1000, "root-1:ptc:3")]);
+	assert.equal(dispatchOnly.length, 1);
+	assert.equal(dispatchOnly[0].status, PLAN_STATUS.APPROVED);
+});
+
+test("PTC 非计划调用与损坏参数被忽略", () => {
+	const events = [
+		{ type: "tool/ptc-dispatch-start", seq: 1, time: 1, data: { subCallId: "r:ptc:1", name: "bash", arguments: { command: "ls" } } },
+		{ type: "tool/ptc-dispatch", seq: 2, time: 2, data: { subCallId: "r:ptc:1", name: "bash", isError: false, content: [] } },
+		{ type: "tool/ptc-dispatch-start", seq: 3, time: 3, data: { subCallId: "r:ptc:2", name: "exit_plan_mode", arguments: { plan: "   " } } },
+		{ type: "tool/ptc-dispatch", seq: 4, time: 4, data: { subCallId: "r:ptc:2", name: "exit_plan_mode", arguments: {}, isError: true, content: [] } },
+	];
 	assert.deepEqual(scanPlanEvents(events), []);
 });
 

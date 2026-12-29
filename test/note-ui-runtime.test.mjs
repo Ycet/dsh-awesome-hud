@@ -41,6 +41,7 @@ function loadNoteUi(options = {}) {
     noteModule: '便笺', noteImportSkippedFiles: '跳过 {count} 个附件',
   };
   const context = vm.createContext({
+    ctx: { get: name => name === 'fileDrag' ? options.fileDrag : undefined },
     globalThis: {
       setTimeout(fn) { const id = ++nextTimer; timers.set(id, fn); return id; },
       clearTimeout(id) { timers.delete(id); },
@@ -1028,4 +1029,78 @@ test("手动输入图号后追加附件立即着色，删除前一张图片后�
   tree = ui.render();
   assert.equal(area().value, '图1 图1 图2 图3 图10');
   assert.deepEqual(byClass(tree, 'hud-note-ref').map(n => !!n.props['data-deleted']), [true, false, false, false]);
+});
+
+// 模拟浏览器的受保护拖动阶段，只有 drop 能读取文件。
+function noteDragEvent(type, dataTransfer) {
+  return {
+    type, dataTransfer, currentTarget: { contains: target => target === 'child' },
+    preventDefault() { this.prevented = true; },
+    stopPropagation() { this.stopped = true; },
+  };
+}
+
+for (const placement of ['float', 'sidebar']) {
+  test(`便笺 ${placement} 拖图：隔离聊天附件、按顺序追加到当前便笺并整批撤回`, async () => {
+    const doc = { notes: [{ id: 'n1', title: '一', text: '其他' }, { id: 'n2', title: '二', text: '参考图2' }], height: 180 };
+    const ui = loadNoteUi();
+    await ui.seedImages({ n1: REF_IMAGES });
+    const props = { editorPlacement: placement, editorNoteId: 'n2' };
+    ui.render(props, [doc, null, REF_IMAGES.slice(0, 1)]);
+    const pane = () => byClass(ui.render(props), 'hud-note-pane')[0].props;
+    const files = [{ name: '一.png', type: 'image/png' }, { name: 'a.txt', type: 'text/plain' }, { name: '二.jpg', type: 'image/jpeg' }];
+    const items = files.map(file => ({ kind: 'file', type: file.type, getAsFile: () => file }));
+    const transfer = { types: ['Files'], items, files: [] };
+    const over = noteDragEvent('dragover', transfer);
+    pane().onDragOver(over);
+    assert.ok(over.prevented && over.stopped);
+    assert.equal(transfer.dropEffect, 'copy');
+    assert.equal(pane()['data-image-drop'], true);
+    pane().onDragLeave({ ...noteDragEvent('dragleave', transfer), relatedTarget: 'child' });
+    assert.equal(pane()['data-image-drop'], true);
+    pane().onDragLeave(noteDragEvent('dragleave', transfer));
+    assert.equal(pane()['data-image-drop'], false);
+    pane().onDragEnter(noteDragEvent('dragenter', transfer));
+    const drop = noteDragEvent('drop', { ...transfer, files });
+    pane().onDrop(drop);
+    assert.ok(drop.prevented && drop.stopped);
+    assert.equal(pane()['data-image-drop'], false);
+    const tree = ui.render(props);
+    assert.equal(byClass(tree, 'hud-note-area hud-note-area-fixed')[0].props.value, '参考图2');
+    assert.deepEqual(byClass(tree, 'hud-note-ref').map(textOf), ['图2']);
+    await new Promise(setImmediate);
+    const saved = await ui.storedImages();
+    assert.deepEqual(Array.from(saved.n2, image => image.name), ['a.png', '一.png', '二.jpg']);
+    assert.deepEqual(Array.from(saved.n1, image => image.id), ['a', 'b', 'c']);
+    byClass(tree, 'hud-note-area hud-note-area-fixed')[0].props.onKeyDown({ key: 'z', ctrlKey: true, preventDefault() {}, stopPropagation() {} });
+    assert.equal(byClass(ui.render(props), 'hud-note-thumb').length, 1);
+  });
+}
+
+test('便笺拖图：支持 DSH 图片和仅提供 items 的文件，不接管普通文本', () => {
+  const image = { name: 'chat.png', type: 'image/png' };
+  const ui = loadNoteUi({ fileDrag: { read: transfer => transfer.token === 'ok' ? image : undefined } });
+  const props = { editorPlacement: 'sidebar', editorNoteId: 'n1' };
+  ui.render(props, [{ notes: [{ id: 'n1', title: '一', text: '' }] }, null, []]);
+  const pane = () => byClass(ui.render(props), 'hud-note-pane')[0].props;
+  const text = noteDragEvent('drop', { types: ['text/plain'] });
+  pane().onDrop(text);
+  assert.ok(!text.prevented && !text.stopped);
+  pane().onDrop(noteDragEvent('drop', { types: ['Files'], files: [{ type: 'text/plain' }] }));
+  assert.equal(ui.states[2].length, 0);
+  pane().onDrop(noteDragEvent('drop', { types: ['application/x-dsh-file'], token: 'ok' }));
+  pane().onDrop(noteDragEvent('drop', { types: ['Files'], items: [
+    { kind: 'file', type: 'image/jpeg', getAsFile: () => ({ name: 'next.jpg', type: 'image/jpeg' }) },
+  ] }));
+  assert.deepEqual(Array.from(ui.states[2], item => item.name), ['chat.png', 'next.jpg']);
+});
+
+test('便笺一次拖入超过 20 张时只保存前 20 张并提示上限', () => {
+  const ui = loadNoteUi();
+  const tree = ui.render({ editorPlacement: 'float', editorNoteId: 'n1' }, [{ notes: [{ id: 'n1', title: '一', text: '' }] }, null, []]);
+  const files = Array.from({ length: 21 }, (_, i) => ({ name: i + '.png', type: 'image/png' }));
+  byClass(tree, 'hud-note-pane')[0].props.onDrop(noteDragEvent('drop', { types: ['Files'], files }));
+  assert.equal(ui.states[2].length, 20);
+  assert.equal(ui.states[2][19].name, '19.png');
+  assert.ok(ui.toasts.some(item => item.message.includes('20 张')));
 });

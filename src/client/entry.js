@@ -917,7 +917,9 @@ window.__ModuleLoader__.load({
 		/** 「产物」设置是否全部为默认（用于设置页「恢复默认」判断与脏检查）。 */
 		function sameOutputSettings(settings) {
 			if (settings === null || typeof settings !== "object") return true;
-			return settings.maxCount === OUTPUT_COUNT_DEFAULT
+			const defaults = defaultOutputSettings();
+			return settings.maxCount === defaults.maxCount
+				&& settings.previewCount === defaults.previewCount
 				&& settings.manualAdd !== true
 				&& sameOutputExtensions(settings.extensions);
 		}
@@ -3437,7 +3439,8 @@ window.__ModuleLoader__.load({
 				}, [props.sessionId]);
 				const parts = contextBreakdownParts(props.breakdown, detail);
 				// 工具 / 命令 / 技能 / 子 Agent 统计：由 HUD 宿主从会话事件独立累计，不依赖 dsh-context。
-				const activityStats = detail !== null && typeof detail === "object" && detail.stats !== null && typeof detail.stats === "object" ? detail.stats : null;
+				const activityStats = settings.showActivity !== false && detail?.stats != null && typeof detail.stats === "object"
+					? detail.stats : null;
 				const toolTally = contextTallyRows(activityStats?.toolTally);
 				const programTally = contextTallyRows(activityStats?.programTally, activityStats?.commandRuns);
 				const skillNames = Array.isArray(activityStats?.skillNames)
@@ -3596,7 +3599,13 @@ window.__ModuleLoader__.load({
 					props.onHandoffStart?.(targetSession);
 					setHandoffBusy(true);
 					try {
-						const started = await call("handoff", { sessionId: targetSession, label: t("handoffLabel") });
+						// 文件名后缀跟随当前 HUD 界面语言；语言服务不可用时回退中文后缀。
+						let handoffLanguage = "zh-CN";
+						try {
+							const active = ctx.locale?.getSnapshot?.().active;
+							if (typeof active === "string" && active !== "") handoffLanguage = active;
+						} catch { /* 语言服务不可用时使用中文后缀 */ }
+						const started = await call("handoff", { sessionId: targetSession, label: t("handoffLabel"), language: handoffLanguage });
 						props.onHandoffSettled?.(targetSession, started ?? {});
 						toast(t("handoffStarted"), "success");
 					} catch (error) {
@@ -3767,7 +3776,7 @@ window.__ModuleLoader__.load({
 							react.createElement("div", { className: "hud-context-tip-rule" }),
 							tipRows(usageRows));
 					} else if (tip.kind === "tools" || tip.kind === "commands" || tip.kind === "skills" || tip.kind === "agents") {
-						body = renderActivityTip(tip.kind);
+						if (activityRow !== null) body = renderActivityTip(tip.kind);
 					}
 					if (body !== null) {
 						tipNode = react_dom.createPortal(react.createElement("div", {
@@ -5921,7 +5930,7 @@ window.__ModuleLoader__.load({
 				});
 			}
 
-			async function openOfficialPluginUpdate(row, version, onUpdated) {
+			async function openOfficialPluginUpdate(row, version, onUpdated, openManager) {
 				if (officialPluginUpdatePending) return false;
 				const slots = ctx.get?.("slots");
 				const entries = slots?.entriesOfSlot?.("main") ?? slots?.entries?.("main");
@@ -5932,6 +5941,7 @@ window.__ModuleLoader__.load({
 				if (typeof store?.getSnapshot !== "function" || typeof store.subscribe !== "function"
 					|| typeof face.checkVersions !== "function" || typeof face.openUpdate !== "function"
 					|| typeof face.closeUpdate !== "function" || typeof slots.register !== "function") return null;
+				if (row.self && typeof face.runUpdate !== "function") return null;
 				if (store.getSnapshot().update != null) return false;
 
 				officialPluginUpdatePending = true;
@@ -5958,6 +5968,17 @@ window.__ModuleLoader__.load({
 					let refreshed = false;
 					const dispose = () => { unsubscribe?.(); unregister?.(); };
 					const matches = (update) => update?.packageName === row.name && update.to === version;
+					// HUD 自更新会卸载临时挂载的页面。确认后先切到官方页面，由它继续显示同一份更新状态。
+					const runSelfUpdate = () => {
+						const update = store.getSnapshot().update;
+						if (update !== opened || update.phase !== "confirm") return;
+						if (!openManager(row.name)) {
+							face.closeUpdate();
+							return;
+						}
+						dispose();
+						face.runUpdate();
+					};
 					class OfficialUpdateBoundary extends react.Component {
 						static getDerivedStateFromError() { return { failed: true }; }
 						componentDidCatch() {
@@ -5974,6 +5995,7 @@ window.__ModuleLoader__.load({
 						return react.createElement("div", { hidden: true, "data-hud-official-update": "" },
 							react.createElement(OfficialUpdateBoundary, null, react.createElement(entry.component, {
 								...props,
+								runUpdate: row.self ? runSelfUpdate : props.runUpdate,
 								// 隐藏的管理页只承载官方更新弹窗，安装和卸载弹窗由原管理页处理。
 								usePluginManager: (select) => props.usePluginManager((state) => select({
 									...state, highlight: null, confirm: null, install: { ...state.install, open: false },
@@ -6041,17 +6063,18 @@ window.__ModuleLoader__.load({
 						try {
 							navigation.openBundle(name);
 							rememberOfficialReturn("plugins", tab);
-							return;
+							return true;
 						} catch { /* 落到下面的失败提示 */ }
 					}
 					toast(t("pluginsOpenManual"), "info");
+					return false;
 				};
 				const requestUpdate = async (row) => {
 					setUpdating(true);
 					try {
 						const target = hasUpdateVersion(row.pendingVersion) ? row.pendingVersion : row.prereleaseVersion;
-						const opened = await openOfficialPluginUpdate(row, target, () => props.onRefresh?.(languageOf()));
-						// 更新弹窗打开后保持原插件弹窗不关闭：更新完成或取消关闭更新弹窗后直接回到原弹窗页面。
+						const opened = await openOfficialPluginUpdate(row, target, () => props.onRefresh?.(languageOf()), openPlugin);
+						// 确认前保留插件列表，取消时无需跳转。
 						if (opened === null) toast(t("pluginsUpdateInManager"), "info");
 					} catch (error) {
 						toast(interpolate(t("pluginsUpdateFailed"), { detail: error?.message ?? String(error) }), "error");
@@ -8033,6 +8056,7 @@ window.__ModuleLoader__.load({
 							key: "outputs",
 							files: outputFiles,
 							limit: outputs?.limit ?? outputsSettings?.maxCount ?? 10,
+							previewCount: outputsSettings.previewCount,
 							truncated: outputs?.truncated === true,
 							// v0.21.0：右键「添加至聊天」的目标输入框 / 「在文件管理器中显示」的会话身份。
 							sessionId,

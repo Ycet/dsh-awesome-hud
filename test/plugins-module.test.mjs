@@ -572,3 +572,57 @@ test("版本已变化或不再兼容时不打开更新窗口，也不自动重�
   assert.deepEqual(manager.nativeCalls, []);
   assert.equal(world.calls.toast[0].tone, "error");
 });
+
+async function openHudUpdate() {
+  const manager = nativePluginManager();
+  const world = makeWorld({ registry: manager.registry });
+  const row = { ...selfRow, version: otherRow.version, pendingVersion: "1.3.0" };
+  const props = baseProps(world, [row]);
+  const runs = [];
+  manager.face.runUpdate = () => {
+    // 记录执行更新那一刻的导航状态，确保顺序正确且不会重复执行。
+    runs.push([...world.calls.nav]);
+    manager.publish({ update: { ...manager.store.getSnapshot().update, phase: "running" } });
+  };
+  byClass(openList(world, props), "hud-ic-btn hud-plugin-update")[0].props.onClick();
+  await new Promise(setImmediate);
+  assert.deepEqual(world.calls.nav, []);
+  const surface = manager.overlay().component({
+    ...manager.face,
+    usePanelInfo: select => select({ activePanelId: null }),
+    usePluginManager: select => select(manager.store.getSnapshot()),
+  });
+  const page = nodes(surface).find(node => node.type === "PluginManagerPage");
+  return { manager, world, props, runs, confirm: page.props.runUpdate };
+}
+
+test("HUD 自更新确认后先跳官方页，再用原弹窗状态执行一次更新", async () => {
+  const { manager, world, runs, confirm } = await openHudUpdate();
+  confirm();
+  confirm();
+  assert.deepEqual(runs, [[selfRow.name]]);
+  assert.deepEqual(world.calls.nav, [selfRow.name]);
+  assert.deepEqual(manager.nativeCalls, [[selfRow.name, "1.3.0"]]);
+  assert.equal(manager.store.getSnapshot().update.phase, "running");
+  assert.equal(manager.overlay(), undefined);
+});
+
+test("取消 HUD 自更新留在插件列表，失效的确认回调不能触发更新", async () => {
+  const { manager, world, props, runs, confirm } = await openHudUpdate();
+  manager.face.closeUpdate();
+  confirm();
+  assert.deepEqual(runs, []);
+  assert.deepEqual(world.calls.nav, []);
+  assert.equal(manager.overlay(), undefined);
+  assert.equal(byClass(world.render(props), "hud-plugin-row").length, 1);
+});
+
+test("官方导航不可用时不在临时页面启动 HUD 自更新", async () => {
+  const { manager, world, runs, confirm } = await openHudUpdate();
+  world.context.ctx.get = () => undefined;
+  confirm();
+  assert.deepEqual(runs, []);
+  assert.equal(manager.store.getSnapshot().update, null);
+  assert.equal(manager.overlay(), undefined);
+  assert.equal(world.calls.toast[0].message, zh.pluginsOpenManual);
+});

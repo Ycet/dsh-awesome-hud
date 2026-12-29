@@ -195,3 +195,31 @@ test("上下文活动统计：工具数取工具计数表合计，与悬停卡�
 	assert.equal(legacyTools.children[0].children[0], "303");
 });
 
+
+test("活动统计开关同时控制展开行与折叠提示，保留会话统计和用量", async () => {
+	const client = hudClient({
+		state: { current: "sess", byId: { sess: { cwd: "/work/session", updatedAt: 2 } } },
+		current: "sess",
+		workspaces: [{ path: "/work/session", title: "session", updatedAt: 2, sessionIds: ["sess"] }],
+		respond: () => ({ ok: true, stats: { toolTally: { bash: 3 } } }),
+		globals: { setInterval: () => 1, clearInterval: () => {}, innerWidth: 1200, innerHeight: 800 },
+	});
+	const context = moduleOf(client.panel(), "ContextModule");
+	Object.assign(context.props, { stats: { turns: 3 }, usage: { outputTokens: 25 }, fold: false });
+	const render = client.mount(context);
+	render();
+	for (const effect of client.effects.splice(0)) if (String(effect).includes("context/breakdown")) effect();
+	await settled();
+	const count = name => nodes(render()).filter(node => node.props?.className === name).length;
+	assert.equal(count("hud-context-activity-item"), 4);
+	context.props.settings = { showActivity: false };
+	assert.equal(count("hud-context-activity"), 0);
+	assert.equal(count("hud-context-stat"), 2);
+	context.props.fold = true;
+	const anchor = { closest: () => anchor, getBoundingClientRect: () => ({ left: 900, top: 100, width: 250, height: 24, right: 1150, bottom: 124 }) };
+	byClass(nodes(render()), "hud-bar").props.onMouseEnter({ currentTarget: anchor });
+	assert.equal(count("hud-context-tip-line"), 2);
+	assert.equal(count("hud-context-tip-activity-item"), 0);
+	context.props.settings = { showActivity: true };
+	assert.equal(count("hud-context-tip-activity-item"), 4);
+});

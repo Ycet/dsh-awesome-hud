@@ -372,10 +372,10 @@ test('primitives 可用时右栏直接使用官方 Switch / SegmentedControl', (
   const dialog = runtime.render(baseProps());
 
   const official = nodes(dialog).filter(node => node.type === OfficialSwitch);
-  // 面板 2 + 上下文 4（v0.22.1「始终显示占用明细」；v0.25.3 移除「折叠时保留进度条」）
+  // 面板 2 + 上下文 5（含活动统计）
   // + 用量 3（折叠展示用下拉）+ 便笺 1（输入框按钮）
-  // + 产物 1 + Git「本地变更」1 = 12
-  assert.equal(official.length, 12, '所有启停项都应走官方 Switch');
+  // + 产物 1 + Git「本地变更」1 = 13
+  assert.equal(official.length, 13, '所有启停项都应走官方 Switch');
   // 面板样式、侧位和 Git 查看方式继续使用分段控件。
   assert.equal(nodes(dialog).filter(node => node.type === OfficialSegmented).length, 3);
   // 官方组件必须收到受控 props。
@@ -415,14 +415,10 @@ test('置灰设置项：原因文字走红字样式，未置灰行保持次要�
   }));
   const cards = byClass(dialog, 'hud-settings-section hud-settings-section-card');
   const contextRows = byClass(cards[1], 'hud-setting-row');
-  // v0.20 起的既有三行 + v0.22.1「始终显示占用明细」；v0.25.3 移除折叠保留进度条开关。
-  assert.equal(contextRows.length, 4, '上下文卡片四项设置');
+  assert.equal(contextRows.length, 5, '上下文卡片五项设置');
   assert.equal(contextRows[0].props['data-disabled'], false);
-  // 上下文卡片顺序：会话统计 → Token 用量 → 分段进度条（v0.19.2）。
-  assert.equal(textOf(byClass(contextRows[0], 'hud-setting-hint')[0]), 'settingsContextStatsHint');
-  assert.equal(textOf(byClass(contextRows[2], 'hud-setting-hint')[0]), 'settingsContextBarStyleHint');
-  // v0.22.1：第四行为「始终显示占用明细」开关，默认关闭。
-  assert.equal(textOf(byClass(contextRows[3], 'hud-setting-hint')[0]), 'settingsContextBreakdownHint');
+  assert.equal(textOf(byClass(contextRows[0], 'hud-setting-hint')[0]), 'settingsContextActivityHint');
+  assert.equal(textOf(byClass(contextRows[4], 'hud-setting-hint')[0]), 'settingsContextBreakdownHint');
   // v0.25.3：已移除「折叠时保留进度条」设置行。
   assert.equal(contextRows.some(row => String(textOf(row)).includes('settingsContextKeepBar')), false, '不应再出现折叠保留进度条设置');
 
@@ -692,6 +688,7 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
   // v0.23.0：产物设置新增手动添加开关（与迁移标记一起随确认提交）。
   assert.deepEqual(calls[0][8], {
     maxCount: 10,
+    previewCount: 5,
     extensions: DEFAULT_OUTPUT_EXTENSIONS,
     manualAdd: false,
     // 迁移标记随设置模型返回，但宿主保存时无条件置 1，客户端不可写。
@@ -725,10 +722,10 @@ test('上下文与用量设置行都带上简短说明文案', () => {
   const hintOf = (card, index) => textOf(byClass(byClass(card, 'hud-setting-row')[index], 'hud-setting-hint')[0]);
   const contextCard = cardOf('settingsContextTitle');
   assert.deepEqual([
-    hintOf(contextCard, 0), hintOf(contextCard, 1), hintOf(contextCard, 2),
+    hintOf(contextCard, 1), hintOf(contextCard, 2), hintOf(contextCard, 3),
   ], [
     'settingsContextStatsHint', 'settingsContextUsageHint', 'settingsContextBarStyleHint',
-  ], 'v0.21.2：上下文卡片只剩三项（位置固定已移除）');
+  ], '活动统计后依次为会话统计、用量和分段进度条');
   const usageCard = cardOf('settingsUsageTitle');
   assert.deepEqual([hintOf(usageCard, 0), hintOf(usageCard, 1), hintOf(usageCard, 2), hintOf(usageCard, 3)], [
     'settingsUsageDeepseekHint', 'settingsUsageOpencodeHint', 'settingsUsageCodexHint', 'settingsUsageFoldedHint',
@@ -1055,4 +1052,43 @@ test('Git 设置：启用官方插件后「本地变更」开关可打开并保�
   assert.equal(control.props['aria-checked'], true);
   assert.equal(control.props.disabled, true);
   assert.equal(textOf(byClass(row, 'hud-setting-hint')[0]), 'settingsGitLocalChangesUnavailable');
+});
+
+test('活动统计默认打开，单独关闭即可保存', () => {
+  const calls = [];
+  const runtime = createRuntime(null);
+  const dialog = runtime.render(baseProps({ onConfirm: (...args) => calls.push(args) }));
+  const activity = nodes(dialog).find(node => node.props?.role === 'switch' && node.props['aria-label'] === 'settingsContextActivity');
+  assert.equal(activity.props['aria-checked'], true);
+  activity.props.onClick();
+  const save = nodes(runtime.render()).find(node => node.props?.['data-kind'] === 'confirm');
+  assert.equal(save.props.disabled, false);
+  save.props.onClick();
+  assert.equal(calls[0][3].showActivity, false);
+});
+
+test('产物折叠数量可单独保存，重新打开后可恢复默认 5 个', () => {
+  const calls = [];
+  const runtime = createRuntime(null);
+  const props = baseProps({ onConfirm: (...args) => calls.push(args) });
+  const input = tree => nodes(tree).find(node => node.type === 'input' && node.props['aria-label'] === 'settingsOutputsPreview');
+  const action = (tree, kind) => nodes(tree).find(node => node.props?.['data-kind'] === kind);
+  let tree = runtime.render(props);
+  const field = input(tree).props;
+  assert.deepEqual([field.min, field.max, field.value], [1, 20, '5']);
+  field.onBlur({ target: { value: '2' } });
+  tree = runtime.render();
+  assert.equal(action(tree, 'confirm').props.disabled, false);
+  action(tree, 'confirm').props.onClick();
+  assert.equal(calls[0][8].previewCount, 2);
+  assert.equal(calls[0][8].maxCount, 10);
+  const reopened = createRuntime(null);
+  tree = reopened.render({ ...props, outputs: calls[0][8] });
+  assert.equal(input(tree).props.value, '2');
+  assert.equal(action(tree, 'reset').props.disabled, false);
+  action(tree, 'reset').props.onClick({});
+  nodes(reopened.render()).find(node => node.props?.role === 'menuitem' && textOf(node) === 'settingsResetModuleSettings').props.onClick();
+  tree = reopened.render();
+  action(tree, 'confirm').props.onClick();
+  assert.equal(calls[1][8].previewCount, 5);
 });

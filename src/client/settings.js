@@ -1450,6 +1450,12 @@
 								// 2. 「上下文」设置
 								react.createElement("div", { className: "hud-settings-section hud-settings-section-card" },
 									react.createElement("div", { className: "hud-settings-section-title" }, t("settingsContextTitle")),
+									react.createElement(SettingRow, { label: t("settingsContextActivity"), hint: t("settingsContextActivityHint") },
+										react.createElement(HudSwitch, {
+											checked: contextDraft.showActivity !== false,
+											label: t("settingsContextActivity"),
+											onChange: (next) => setContextDraft((prev) => ({ ...prev, showActivity: next })),
+										})),
 									react.createElement(SettingRow, { label: t("settingsContextStats"), hint: t("settingsContextStatsHint") },
 										react.createElement(HudSwitch, {
 											checked: contextDraft.showStats !== false,
@@ -1516,6 +1522,14 @@
 					max: OUTPUT_COUNT_MAX,
 					label: t("settingsOutputsMax"),
 					onChange: (next) => setOutputsDraft((prev) => ({ ...prev, maxCount: normalizeOutputMaxCount(next) })),
+				})),
+			react.createElement(SettingRow, { label: t("settingsOutputsPreview"), hint: t("settingsOutputsPreviewHint") },
+				react.createElement(HudNumberStepper, {
+					value: outputsDraft.previewCount,
+					min: 1,
+					max: OUTPUT_COUNT_MAX,
+					label: t("settingsOutputsPreview"),
+					onChange: (next) => setOutputsDraft((prev) => ({ ...prev, previewCount: next })),
 				})),
 			// v0.23.0：允许把产物模块标题旁的「+」手动添加文件（默认关闭）。
 			react.createElement(SettingRow, { label: t("settingsOutputsManualAdd"), hint: t("settingsOutputsManualAddHint") },
@@ -1856,7 +1870,7 @@
 				// v0.22.0：「产物」上限与格式列表（含顺序）都要比较。
 				const leftOutputs = normalizeOutputSettings(initial.outputs);
 				const rightOutputs = normalizeOutputSettings(current.outputs);
-				if (leftOutputs.maxCount !== rightOutputs.maxCount) return false;
+				if (leftOutputs.maxCount !== rightOutputs.maxCount || leftOutputs.previewCount !== rightOutputs.previewCount) return false;
 				// v0.23.0：手动添加开关也参与「本次是否改过草稿」。
 				if (leftOutputs.manualAdd !== rightOutputs.manualAdd) return false;
 				if (leftOutputs.extensions.length !== rightOutputs.extensions.length) return false;
@@ -1893,7 +1907,8 @@
 				const defaultContext = defaultContextSettings();
 				const context = normalizeContextSettings(contextDraft);
 				// v0.21.2：置顶与顺序同样参与「恢复默认」的激活判定（置顶单独在 dirty 里判定）。
-				if (context.barStyle !== defaultContext.barStyle || context.showStats !== defaultContext.showStats
+				if (context.barStyle !== defaultContext.barStyle || context.showActivity !== defaultContext.showActivity
+					|| context.showStats !== defaultContext.showStats
 					|| context.showUsage !== defaultContext.showUsage || context.showBreakdown !== defaultContext.showBreakdown
 					|| context.pinned !== defaultContext.pinned) return false;
 				const defaultPanel = defaultPanelSettings();

@@ -217,11 +217,15 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
     ctx: { get: () => undefined },
   });
   vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
-  await context.handler(false, { modules: { git: false }, usage: { codex: false }, context: { barStyle: "segmented", showStats: false }, panel: { side: "left", newSessionOpen: true }, note: { maxCount: 8 } });
+  await context.handler(false, { modules: { git: false }, usage: { codex: false }, context: { barStyle: "segmented", showActivity: false, showStats: false }, panel: { side: "left", newSessionOpen: true }, note: { maxCount: 8 } });
+  await context.handler(false, { outputs: { previewCount: 2 } });
+  await context.handler(false, { outputs: { maxCount: 17 } });
   const restored = await context.handler(true, null);
+  assert.equal(restored.outputs.previewCount, 2, '单独修改列表上限后仍保留折叠数量');
+  assert.equal(restored.outputs.maxCount, 17);
   assert.equal(restored.modules.git, false);
   assert.equal(restored.usage.codex, false);
-		assert.deepEqual(JSON.parse(JSON.stringify(restored.context)), { barStyle: "segmented", showStats: false, showUsage: true, showBreakdown: false });
+		assert.deepEqual(JSON.parse(JSON.stringify(restored.context)), { barStyle: "segmented", showActivity: false, showStats: false, showUsage: true, showBreakdown: false });
   // v0.21.2：置顶键同样可读回（此处未设置 → 空字符串）。
   assert.equal(restored.pinned, "");
   // v0.18.2：面板设置在进程内降级快照里同样可读回；v0.20.0 追加 style（未指定 → 默认 card）。

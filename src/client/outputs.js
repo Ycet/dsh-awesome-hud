@@ -1,9 +1,7 @@
 			// —— 「产物」模块（v0.19.1）：本会话所有轮次里、工作区内、指定格式的改动文件，
-			//    按最后改动排序最多 10 个、默认先显示 5 个；点击在官方右侧栏打开文件内容 ——
+			//    按最后改动排序，默认收录 10 个、先显示 5 个；点击在官方右侧栏打开文件内容 ——
 			/** 子代理任务与计划清单共用的折叠规则——默认先展示 3 条。 */
 			const LIST_PREVIEW_COUNT = 3;
-			/** 产物模块单独使用更宽的预览：超过 5 个文件才折叠，前 5 个始终可见。 */
-			const OUTPUTS_PREVIEW_COUNT = 5;
 
 			/**
 			 * 折叠列表的可见切片（纯函数，便于回归测试）。
@@ -127,6 +125,9 @@
 			function OutputsModule(props) {
 				// hooks 必须在条件返回之前调用：文件数在 0 与非 0 之间来回切换时 hooks 数量不能变。
 				const [expanded, setExpanded] = react.useState(false);
+				// 修改折叠数量后直接展示新设置的行数，文件轮询时保留手动展开状态。
+				const previewCount = props.previewCount ?? OUTPUTS_PREVIEW_COUNT;
+				react.useEffect(() => { setExpanded(false); }, [previewCount]);
 				// v0.21.0：右键菜单（文件 + 鼠标位置）。
 				const [menu, setMenu] = react.useState(null);
 				// v0.20.0：文件行悬停路径提示（替代原生 title、不被模块重渲染打断）；v0.25.1 起 0.2s 后贴在面板外侧。
@@ -477,8 +478,7 @@
 						run: () => copyOutputText(file.absolutePath, "copiedOutputAbsolutePath"),
 					},
 				].filter((item) => item !== null);
-				// v0.25.3：产物超过 5 个才默认折叠，第 6 个起放入「展开其余」。
-				const view = previewListRows(files, expanded, OUTPUTS_PREVIEW_COUNT);
+				const view = previewListRows(files, expanded, previewCount);
 				// v0.22.3：悬浮操作栏的 @ 按钮在没有聊天输入框时置灰（与右键菜单同一判断）。
 				const noChatTarget = props.sendSessionId === "" || props.sendSessionId === null || props.sendSessionId === undefined;
 				const rows = view.rows.map((file) => {
@@ -613,7 +613,7 @@
 									},
 								}, moreIcon()))));
 				});
-						// 折叠态：第 5 个文件下方给「展开其余 n 个文件」；展开态：最后一个文件下方给「收起」。
+				// 仅在列表超过折叠数量时提供展开和收起按钮。
 				const toggle = listMoreButton({
 					expanded: view.expanded,
 					remaining: view.remaining,

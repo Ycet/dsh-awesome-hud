@@ -13,14 +13,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
-import { apply, HANDOFF_PROMPT, HANDOFF_PROMPT_LINES, HANDOFF_PROMPT_LANGUAGE } from "../lib/index.js";
+import { apply, formatStyledDate, HANDOFF_PROMPT, HANDOFF_PROMPT_LINES, HANDOFF_PROMPT_LANGUAGE, HANDOFF_SUFFIX_EN, HANDOFF_SUFFIX_ZH, handoffSuffixOf } from "../lib/index.js";
 import { clientSource, hudClient, nodes, moduleOf } from "./helpers/client-harness.mjs";
 
 const hostSource = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
 
 /**
  * 用户给定的交接提示词原文（测试内独立抄写，避免与实现共用同一份串导致「改坏了也通过」）。
- * 六段原文 + 一段追加的语言要求。
+ * 六段原文 + 静默约束和语言要求。
  */
 const SPEC_PROMPT_LINES = [
   "Compact the current conversation into a handoff document for another agent to pick up.",
@@ -46,7 +46,7 @@ function createHarness(options = {}) {
   const agent = { id: "fixture", session: { snapshotEvents: () => catalog } };
   const services = {
     sessions: { get: (id) => (id === "fixture" ? { header: { cwd: "/workspace" } } : undefined) },
-    agents: { get: (id) => (hasAgent && id === "fixture" ? agent : undefined) },
+    agents: { get: (id) => (hasAgent && id === "fixture" ? agent : options.children?.get(id)) },
   };
   if (!subagentsMissing) {
     services.subagents = {
@@ -57,11 +57,13 @@ function createHarness(options = {}) {
         captured.push(spec);
         const error = typeof activationError === "function" ? activationError(spec) : activationError;
         if (error !== null) throw error;
+        if (options.start) return options.start(spec);
         return { childId: "child-1", name: "handoff", result: Promise.resolve({}) };
       },
     };
   }
   const ctx = {
+    on: options.on,
     get: (name) => services[name],
     effect: (fn) => fn(),
     webServer: { register: (route) => { routes.push(route); return () => {}; } },
@@ -80,14 +82,20 @@ function createHarness(options = {}) {
 }
 
 test("内置提示词：用户原文逐字保留，末尾追加语言要求", () => {
-  assert.equal(HANDOFF_PROMPT_LINES.length, SPEC_PROMPT_LINES.length + 1);
+  assert.equal(HANDOFF_PROMPT_LINES.length, SPEC_PROMPT_LINES.length + 3);
   for (let index = 0; index < SPEC_PROMPT_LINES.length; index += 1) {
     assert.equal(HANDOFF_PROMPT_LINES[index], SPEC_PROMPT_LINES[index], `第 ${index + 1} 段必须与原文一致`);
   }
-  assert.equal(HANDOFF_PROMPT_LINES[SPEC_PROMPT_LINES.length], HANDOFF_PROMPT_LANGUAGE);
+  const naming = HANDOFF_PROMPT_LINES.at(-3);
+  assert.ok(naming.includes("docs/handoff/YYMMDD-<topic>-交接文档.md"));
+  assert.match(naming, /actual handoff content/);
+  assert.match(naming, /Never overwrite/);
+  const silent = HANDOFF_PROMPT_LINES.at(-2);
+  assert.match(silent, /Do not use send_message or session_send_message/);
+  assert.equal(HANDOFF_PROMPT_LINES.at(-1), HANDOFF_PROMPT_LANGUAGE);
   assert.equal(HANDOFF_PROMPT_LANGUAGE, "Write the document in the primary language of this conversation.");
   // 段落之间空一行，整体以最后一段结尾（不额外加空行）
-  assert.equal(HANDOFF_PROMPT, [...SPEC_PROMPT_LINES, HANDOFF_PROMPT_LANGUAGE].join("\n\n"));
+  assert.equal(HANDOFF_PROMPT, [...SPEC_PROMPT_LINES, naming, silent, HANDOFF_PROMPT_LANGUAGE].join("\n\n"));
   assert.equal(HANDOFF_PROMPT.endsWith(LANGUAGE_TAIL()), true);
 });
 
@@ -95,6 +103,33 @@ test("内置提示词：用户原文逐字保留，末尾追加语言要求", ()
 function LANGUAGE_TAIL() {
   return HANDOFF_PROMPT_LANGUAGE;
 }
+
+test("交接文件名后缀按界面语言选择：中文回退，英文使用 handoff-document", () => {
+  assert.equal(HANDOFF_SUFFIX_ZH, "交接文档");
+  assert.equal(HANDOFF_SUFFIX_EN, "handoff-document");
+  for (const language of ["zh-CN", "zh", "zh-Hans", "", undefined, null]) {
+    assert.equal(handoffSuffixOf(language), HANDOFF_SUFFIX_ZH, String(language));
+  }
+  for (const language of ["en", "en-US", "EN-us", "ja-JP"]) {
+    assert.equal(handoffSuffixOf(language), HANDOFF_SUFFIX_EN, language);
+  }
+});
+
+test("宿主 handoff：按界面语言生成提示词中的文件名后缀", async () => {
+  const date = formatStyledDate(new Date());
+  const zh = createHarness();
+  assert.equal((await zh.call("handoff", { sessionId: "fixture", label: "交接文档", language: "zh-CN" })).status, 200);
+  assert.ok(zh.captured[0].prompt[0].text.includes(`docs/handoff/${date}-<topic>-交接文档.md`));
+  assert.ok(!zh.captured[0].prompt[0].text.includes("handoff-document.md"));
+  const en = createHarness();
+  assert.equal((await en.call("handoff", { sessionId: "fixture", label: "Handoff document", language: "en-US" })).status, 200);
+  assert.ok(en.captured[0].prompt[0].text.includes(`docs/handoff/${date}-<topic>-handoff-document.md`));
+  assert.ok(en.captured[0].prompt[0].text.includes("before -handoff-document.md"));
+  assert.ok(!en.captured[0].prompt[0].text.includes("交接文档.md"));
+  const legacy = createHarness();
+  assert.equal((await legacy.call("handoff")).status, 200);
+  assert.ok(legacy.captured[0].prompt[0].text.includes(`docs/handoff/${date}-<topic>-交接文档.md`), "旧客户端未传 language 时保持中文后缀");
+});
 
 test("宿主 handoff：以 fork 子代理静默生成交接文档", async () => {
   const harness = createHarness();
@@ -116,7 +151,7 @@ test("宿主 handoff：以 fork 子代理静默生成交接文档", async () => 
     assert.equal(shape.parent, harness.agent, "parent 必须是同一个 Agent 对象");
     assert.equal(shape.prompt.length, 1);
     assert.equal(shape.prompt[0].type, "text");
-    assert.equal(shape.prompt[0].text, HANDOFF_PROMPT);
+    assert.equal(shape.prompt[0].text, HANDOFF_PROMPT.replace("YYMMDD", formatStyledDate(new Date())));
     assert.equal(shape.maxDepth, 2);
   }
   assert.ok(spec.signal !== undefined, "必须传 AbortSignal");
@@ -233,10 +268,12 @@ test("客户端接线：菜单项「交接」调用 handoff 接口并给成功/�
   // 菜单项：标签 contextHandoff、run 走 startHandoff，锚定在下拉按钮下方（右侧对齐）
   assert.match(clientSource, /items: \[\{ key: "handoff", label: t\("contextHandoff"\), run: startHandoff \}\],/);
   assert.match(clientSource, /const toggleHandoffMenu = \(event\) => \{/);
-  assert.match(clientSource, /await call\("handoff", \{ sessionId: targetSession, label: t\("handoffLabel"\) \}\);/);
+  assert.match(clientSource, /await call\("handoff", \{ sessionId: targetSession, label: t\("handoffLabel"\), language: handoffLanguage \}\);/);
   // v0.25.2：点击即通知父级乐观显示，成功与失败都必须 settle 清除乐观标记。
   assert.match(clientSource, /props\.onHandoffStart\?\.\(targetSession\);/);
-  assert.match(clientSource, /const started = await call\("handoff", \{ sessionId: targetSession, label: t\("handoffLabel"\) \}\);/);
+  assert.match(clientSource, /const started = await call\("handoff", \{ sessionId: targetSession, label: t\("handoffLabel"\), language: handoffLanguage \}\);/);
+  assert.match(clientSource, /let handoffLanguage = "zh-CN";/);
+  assert.match(clientSource, /ctx\.locale\?\.getSnapshot\?\.\(\)\.active/);
   assert.match(clientSource, /props\.onHandoffSettled\?\.\(targetSession, started \?\? \{\}\);/);
   assert.match(clientSource, /props\.onHandoffSettled\?\.\(targetSession, null\);/);
   assert.match(clientSource, /toast\(t\("handoffStarted"\), "success"\);/);
@@ -272,4 +309,246 @@ test("客户端文案：交接相关键中英齐备", () => {
   assert.equal(dicts.en.contextHandoff, "Handoff");
   assert.equal(dicts.zh.handoffLabel, "交接文档");
   assert.equal(dicts.en.handoffLabel, "Handoff document");
+});
+
+// 模拟 fork 在 startActivation 返回之前就执行工具，消息只写入测试收件箱。
+function silentFixture({ legacy = false, fail = false } = {}) {
+  const created = new Set();
+  const intents = new Set();
+  const children = new Map();
+  const inbox = [];
+  const pending = Promise.withResolvers();
+  function child(id) {
+    const denied = new Set();
+    const guards = new Set();
+    const tools = {
+      restrict({ deny }) {
+        for (const name of deny) denied.add(name);
+        return () => denied.clear();
+      },
+      guard(fn) { guards.add(fn); return () => guards.delete(fn); },
+    };
+    const agent = { id, ctx: { get: key => key === "tools" ? tools : undefined }, denied, guards };
+    children.set(id, agent);
+    return agent;
+  }
+  function dispatch(agent, name, cached = false) {
+    if (!cached && agent.denied.has(name)) return false;
+    const exec = { name, agent, arguments: { agent: "lead", message: "交接文档已写入" } };
+    if (Array.from(agent.guards).some(fn => fn(exec) !== undefined)) return false;
+    if (name === "send_message" || name === "session_send_message") inbox.push([agent.id, name]);
+    return true;
+  }
+  const sibling = child("ordinary");
+  const host = createHarness({
+    children,
+    on(name, fn) {
+      if (name === "fs/write-intent") { intents.add(fn); return () => intents.delete(fn); }
+      if (name === "agent/created") created.add(fn);
+      return () => created.delete(fn);
+    },
+    start(spec) {
+      const agent = child(legacy ? "legacy" : spec.childId ?? "assigned");
+      for (const fn of created) fn({ agent: sibling });
+      for (const fn of created) fn({ agent });
+      if (!legacy) dispatch(agent, "send_message");
+      if (fail) throw new Error("启动失败");
+      return { childId: agent.id, result: pending.promise };
+    },
+  });
+  return { ...host, pending, inbox, children, dispatch, sibling, created, intents };
+}
+
+test("交接子代理写文档时不能主动发消息唤醒主会话，普通子代理不受影响", async () => {
+  const h = silentFixture();
+  const response = await h.call("handoff");
+  assert.equal(response.status, 200);
+  assert.equal(h.created.size, 0, "启动结束后移除创建监听");
+  assert.deepEqual(h.inbox, [], "子代理启动阶段不应唤醒主会话");
+  const child = h.children.get(response.subagentId);
+  assert.equal(h.captured[0].delivery, "caller");
+  assert.equal(h.dispatch(child, "read"), true);
+  for (const name of ["send_message", "session_send_message"]) {
+    assert.ok(child.denied.has(name));
+    assert.equal(h.dispatch(child, name, true), false, "已缓存的工具调用也不能发送");
+  }
+  assert.deepEqual(h.inbox, []);
+  assert.equal(h.dispatch(h.sibling, "send_message"), true);
+  h.pending.resolve({});
+  await new Promise(setImmediate);
+  assert.equal(child.guards.size + child.denied.size, 0);
+  assert.deepEqual(h.inbox, [["ordinary", "send_message"]]);
+});
+
+test("交接兼容旧宿主返回的实际 ID，失败后清除工具限制", async () => {
+  const h = silentFixture({ legacy: true });
+  const response = await h.call("handoff");
+  const child = h.children.get(response.subagentId);
+  assert.equal(h.dispatch(child, "send_message"), false);
+  h.pending.reject(new Error("任务失败"));
+  await new Promise(setImmediate);
+  assert.equal(child.guards.size + child.denied.size, 0);
+});
+
+test("交接启动失败也释放子代理的工具限制", async () => {
+  const h = silentFixture({ fail: true });
+  assert.equal((await h.call("handoff")).status, 409);
+  assert.equal(h.created.size, 0);
+  assert.deepEqual(h.inbox, []);
+  for (const child of h.children.values()) assert.equal(child.guards.size + child.denied.size, 0);
+});
+
+test("DSH 实际工具注册表：交接开始前屏蔽官方 send_message，完成后解除", {
+  skip: !process.env.DSH_TEST_INSTALL_ROOT,
+}, async () => {
+  const { pathToFileURL } = await import("node:url");
+  const base = process.env.DSH_TEST_INSTALL_ROOT + "/node_modules/@deepseek-ai/";
+  const load = name => import(pathToFileURL(base + name + "/lib/index.js"));
+  const { Context } = await load("cordis");
+  const { ToolsService } = await load("dsh-tools");
+  const { createScope, scopeTarget } = await load("dsh-scope");
+  const control = await load("dsh-tool-subagent-control");
+  const ctx = new Context();
+  ctx.provide("systemPrompt", { tools() {}, context() {}, getContextOrder() { return 1; } });
+  const runtime = ctx.plugin(ToolsService);
+  await runtime;
+  const pending = Promise.withResolvers();
+  let scope;
+  let child;
+  try {
+    // 只注册官方消息工具，测试不接入任何真实会话或模型。
+    control.apply(ctx, { interrupt: false });
+    const h = createHarness({
+      on: (...args) => ctx.on(...args),
+      async start(spec) {
+        child = { id: spec.childId };
+        scope = createScope(ctx, child);
+        child.ctx = scope.ctx;
+        await ctx.serial(scopeTarget(child, child), "agent/created", { agent: child });
+        return { childId: child.id, result: pending.promise };
+      },
+    });
+    const answer = await h.call("handoff");
+    assert.equal(answer.status, 200, JSON.stringify(answer));
+    assert.equal(ctx.tools.getRegistration("send_message", child), undefined);
+    assert.ok(ctx.tools.checkGuards({ name: "send_message", agent: child }));
+    assert.ok(ctx.tools.getRegistration("send_message", h.agent));
+    assert.equal(ctx.tools.checkGuards({ name: "send_message", agent: h.agent }), undefined);
+    pending.resolve({});
+    await new Promise(setImmediate);
+    assert.ok(ctx.tools.getRegistration("send_message", child));
+    assert.equal(ctx.tools.checkGuards({ name: "send_message", agent: child }), undefined);
+  } finally {
+    await scope?.dispose();
+    await runtime.dispose();
+  }
+});
+
+test("交接命名：使用启动时的本地日期和实际主题，拒绝占位符、旧格式与覆盖补丁", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 0, 2, 23, 59, 59).getTime() });
+  const h = silentFixture();
+  const answer = await h.call("handoff");
+  const [guard] = h.children.get(answer.subagentId).guards;
+  assert.ok(h.captured[0].prompt[0].text.includes("docs/handoff/260102-<topic>-交接文档.md"));
+  t.mock.timers.tick(2000);
+  const valid = "docs/handoff/260102-HUD 交接优化-交接文档.md";
+  const write = file_path => guard({ name: "write", arguments: { file_path } });
+  assert.equal(write(valid), undefined);
+  assert.equal(write("docs/handoff/260102-HUD 交接优化-2-交接文档.md"), undefined);
+  for (const path of [
+    "docs/handoff/260103-跨日-交接文档.md", "docs/handoff/2026-01-02-HUD.md",
+    "docs/handoff/260102-【主题】-交接文档.md", "docs/handoff/260102-交接主题-交接文档.md",
+    "docs/handoff/260102- -交接文档.md", "docs/handoff/260102-路径/错误-交接文档.md",
+    "docs/handoff/260102-非法:名称-交接文档.md", "docs/handoff/260102-HUD-交接文档.txt",
+    "../" + valid,
+  ]) assert.match(write(path), /260102-/);
+  const patch = input => guard({ name: "apply_patch", arguments: { input } });
+  assert.equal(patch("*** Begin Patch\n*** Add File: " + valid + "\n+正文\n*** End Patch"), undefined);
+  assert.ok(patch("*** Begin Patch\n*** Update File: " + valid + "\n@@\n+覆盖\n*** End Patch"));
+  assert.ok(guard({ name: "edit", arguments: { file_path: valid } }));
+  h.pending.resolve({});
+});
+
+test("英文交接命名：接受 handoff-document 后缀并拒绝中文旧后缀与错误格式", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 0, 2, 23, 59, 59).getTime() });
+  const h = silentFixture();
+  const answer = await h.call("handoff", { sessionId: "fixture", label: "Handoff document", language: "en-US" });
+  const [guard] = h.children.get(answer.subagentId).guards;
+  assert.ok(h.captured[0].prompt[0].text.includes("docs/handoff/260102-<topic>-handoff-document.md"));
+  t.mock.timers.tick(2000);
+  const valid = "docs/handoff/260102-HUD updates-handoff-document.md";
+  const write = file_path => guard({ name: "write", arguments: { file_path } });
+  assert.equal(write(valid), undefined);
+  assert.equal(write("docs/handoff/260102-HUD updates-2-handoff-document.md"), undefined);
+  for (const path of [
+    "docs/handoff/260102-HUD updates-交接文档.md",
+    "docs/handoff/260103-HUD updates-handoff-document.md",
+    "docs/handoff/2026-01-02-HUD updates-handoff-document.md",
+    "docs/handoff/260102-【topic】-handoff-document.md",
+    "docs/handoff/260102-topic-handoff-document.md",
+    "docs/handoff/260102- -handoff-document.md",
+    "docs/handoff/260102-路径/错误-handoff-document.md",
+    "docs/handoff/260102-HUD updates-handoff-document.txt",
+    "../" + valid,
+  ]) assert.match(write(path), /260102-/);
+  const patch = input => guard({ name: "apply_patch", arguments: { input } });
+  assert.equal(patch("*** Begin Patch\n*** Add File: " + valid + "\n+正文\n*** End Patch"), undefined);
+  assert.ok(patch("*** Begin Patch\n*** Update File: " + valid + "\n@@\n+覆盖\n*** End Patch"));
+  assert.ok(guard({ name: "edit", arguments: { file_path: valid } }));
+  h.pending.resolve({});
+});
+
+test("同名保护只作用于交接子代理，结束后释放", async () => {
+  const h = silentFixture();
+  const answer = await h.call("handoff");
+  const child = h.children.get(answer.subagentId);
+  const [intent] = h.intents;
+  const prior = { kind: "replaceIfVersion", version: "v1" };
+  assert.deepEqual(await intent({}, { agent: child }, () => prior), { kind: "createIfAbsent" });
+  assert.equal(await intent({}, { agent: h.sibling }, () => prior), prior);
+  h.pending.resolve({});
+  await new Promise(setImmediate);
+  assert.equal(h.intents.size, 0);
+});
+
+test("DSH 实际文件写入：已有同名文件不覆盖，并发同名写入只有一次成功", {
+  skip: !process.env.DSH_TEST_INSTALL_ROOT,
+}, async t => {
+  const fs = await import("node:fs/promises");
+  const path = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { pathToFileURL } = await import("node:url");
+  const base = process.env.DSH_TEST_INSTALL_ROOT + "/node_modules/@deepseek-ai/";
+  const { Context } = await import(pathToFileURL(base + "cordis/lib/index.js"));
+  const { fileOperation } = await import(pathToFileURL(base + "dsh-util-file-operations/lib/index.js"));
+  const ctx = new Context();
+  const children = new Map();
+  const pending = Promise.withResolvers();
+  t.after(() => pending.resolve({}));
+  const h = createHarness({
+    children, on: (...args) => ctx.on(...args),
+    async start(spec) {
+      children.set(spec.childId, { id: spec.childId });
+      return { childId: spec.childId, result: pending.promise };
+    },
+  });
+  const root = await fs.mkdtemp(path.join(tmpdir(), "hud-handoff-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const directory = path.join(root, "docs", "handoff");
+  await fs.mkdir(directory, { recursive: true });
+  const first = children.get((await h.call("handoff")).subagentId);
+  const second = children.get((await h.call("handoff")).subagentId);
+  const prefix = formatStyledDate(new Date()) + "-HUD 交接优化";
+  const existing = path.join(directory, prefix + "-交接文档.md");
+  await fs.writeFile(existing, "保留原文");
+  const write = async (agent, target, content) => {
+    const expected = await ctx.waterfall("fs/write-intent", { displayPath: target }, { agent }, () => undefined);
+    return fileOperation({ op: "write", path: target, display: target, content, expected, basisMaxBytes: 1024 }, { fs, path });
+  };
+  await assert.rejects(write(first, existing, "覆盖"), { code: "FS_NOT_OBSERVED" });
+  assert.equal(await fs.readFile(existing, "utf8"), "保留原文");
+  const next = path.join(directory, prefix + "-2-交接文档.md");
+  const writes = await Promise.allSettled([write(first, next, "甲"), write(second, next, "乙")]);
+  assert.equal(writes.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(await fs.readFile(next, "utf8"), writes[0].status === "fulfilled" ? "甲" : "乙");
 });

@@ -1,4 +1,9 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.7", date: "2026-12-29", groups: [
+					{ title: "changelogGroupFeature", items: ["changelog0277Activity", "changelog0277NoteDrop", "changelog0277OutputPreview"] },
+					{ title: "changelogGroupExperience", items: ["changelog0277SelfUpdate", "changelog0277HandoffName"] },
+					{ title: "changelogGroupFix", items: ["changelog0277SilentHandoff", "changelog0277PtcPlans"] },
+				] },
 				{ version: "v0.27.6", date: "2026-12-29", groups: [
 					{ title: "changelogGroupExperience", items: ["changelog0276Agent", "changelog0276Follow", "changelog0276GraphTime"] },
 					{ title: "changelogGroupFix", items: ["changelog0276Office", "changelog0276Update", "changelog0276Switch", "changelog0276Exit", "changelog0276Commit", "changelog0276BranchCancel"] },
@@ -85,11 +90,6 @@
 					{ title: "changelogGroupExperience", items: ["changelog0243HoverCards", "changelog0243HoverCardRows", "changelog0243Tooltip", "changelog0250RowStyle"] },
 					{ title: "changelogGroupChange", items: ["changelog0243NoPopup"] },
 					{ title: "changelogGroupFix", items: ["changelog0243NoteSpace", "changelog0243Compacting", "changelog0250ManagerRows"] },
-				] },
-				{ version: "v0.24.2", date: "2026-12-14", groups: [
-					{ title: "changelogGroupExperience", items: ["changelog0242SidebarUx"] },
-					{ title: "changelogGroupChange", items: ["changelog0242ChatTabOnly"] },
-					{ title: "changelogGroupFix", items: ["changelog0242ResetDefaults"] },
 				] },
 			];
 

@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.6)](#️-upgrade-notes-v011x--v0276)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.7)](#️-upgrade-notes-v011x--v0277)
 - [📄 License](#-license)
 
 ---
@@ -54,7 +54,7 @@ The screenshots below use demo data.
 | Session | Workspace, folders and session name, run state (state name only by default, live elapsed time while hovering the whole session module, and a static Compacting label during compaction), one chip for model and reasoning level (plus an Agent Team chip while teamwork is on); menus for rename, pin, branch, archive and copy. |
 | Context | Fill ratio and a seven-category bar (hover anywhere in the Context module to see the segments by default), session stats and token usage; hover cards hide as soon as the pointer leaves their trigger; a folded module always keeps its bar and adds stats and usage lines to the bar tooltip; one-click compaction (with billion-context installed it explains that manual compaction is taken over), or a subagent that writes a handoff document. |
 | Usage | DeepSeek balance, OpenCode Go quota and Codex quota; one of them can show in the title while folded. |
-| Outputs | Documents, sheets, slides, images, videos and txt files this session and its subagents wrote, delivered files and AI-generated images (folds by default only above five files); click to preview, right click to add to chat, open in a floating panel or the default application, reveal or copy a path. |
+| Outputs | Documents, sheets, slides, images, videos and txt files this session and its subagents wrote, delivered files and AI-generated images (5 files shown initially by default, adjustable); click to preview, right click to add to chat, open in a floating panel or the default application, reveal or copy a path. |
 | Git | Branch and the current changed file count (green when the changes area is empty, yellow while unstaged files remain), staged and unstaged groups, diff, branch delete, add to chat, reveal and copy from a right click, commit with AI message, git graph. |
 | Tasks | The session task list and states, refreshed as the tasks change. With the official Timeline plugin enabled, it shows the active task tree with indentation, paused and blocked labels, an official weighted progress bar and percentage under the tree title, and folds unfinished items above 10; without timeline tasks it falls back to the todo list. |
 | Subagent tasks | Subagents of the current session with their states; open one in the right sidebar. |
@@ -83,14 +83,17 @@ Shows the workspace name, the session name, the session state, and one chip with
 
 ### Context module
 
-The title shows the current fill, the limit and the ratio; the bar color shows the fill ratio. The two lines below hold the session stats (turns, steps, tok/s) and the token usage (total, cache hits). The bar is single color by default. While the pointer is anywhere in the Context module (its title row, bar and action buttons, breakdown and stats lines), the bar switches to the segmented style; leaving the module restores single color. With “Always show segmented bar” on in HUD settings → Context, it stays segmented all the time. The seven segments are system prompt, tool definitions, user messages, injected content, skill injections, assistant messages and tool results. The unused part of the window stays grey. Hovering the bar shows the seven categories with their share; hovering the stats or usage line shows its full details. When the module is folded, hovering the bar shows the seven categories below which the tooltip adds three lines for activity counts (tools, commands, skills and sub agents, matching the expanded activity row), session stats and token usage; the stats and usage lines follow the existing stats / usage display switches and data availability, and an unfolded bar tooltip does not add these lines. The breakdown, session stats and token usage hover cards close as soon as the pointer leaves their trigger area, with no delay.
+The title shows the current fill, the limit and the ratio; the bar color shows the fill ratio. The last two lines show the session stats (turns, steps, tok/s) and the token usage (total, cache hits). The bar is single color by default. While the pointer is anywhere in the Context module (its title row, bar and action buttons, breakdown and stats lines), the bar switches to the segmented style; leaving the module restores single color. With “Always show segmented bar” on in HUD settings → Context, it stays segmented all the time. The seven segments are system prompt, tool definitions, user messages, injected content, skill injections, assistant messages and tool results. The unused part of the window stays grey. Hovering the bar shows the seven categories with their share; hovering the stats or usage line shows its full details. When folded, the bar tooltip also shows enabled activity counts, session stats and token usage. The breakdown, session stats and token usage hover cards close as soon as the pointer leaves their trigger area, with no delay.
+
+**Show activity counts** is on by default in HUD settings → Context. Turn it off to hide tool, command, skill and subagent counts below the bar and in the folded tooltip. Session stats and token usage have separate switches.
 
 With “Always show usage breakdown” on in HUD settings → Context (off by default), the same seven groups stay below the bar without a hover, which makes them easier to read on touch devices.
 
 A folded context module always keeps the usage bar and its folded tooltip while hiding the compress and handoff buttons, so the fill stays visible. The settings page no longer offers a switch to turn this off, and any old saved off value is ignored.
 
 - **Compact**: available while the session is idle, greyed while a task runs; a click runs the upstream `/compact`. When billion-context is installed and enabled, it owns compaction and the upstream command is disabled, so the button instead shows a notice that billion-context has taken over the official compact command and manual compaction is unavailable, without attempting anything;
-- **Handoff** Choose Handoff from the menu to the right of Compact. A subagent named `handoff-docs-create-n` writes the document to the workspace’s `docs/handoff/` directory. Follow its progress in Subagents.
+- **Handoff** Choose Handoff from the menu to the right of Compact. A subagent named `handoff-docs-create-n` writes the document to the workspace’s `docs/handoff/` directory. Follow its progress in Subagents. Handoff does not deliver a completion notice to the main session. On DSH versions with scoped tool restrictions, the handoff agent also cannot send messages to wake the main session.
+- **Handoff filenames** follow the HUD interface language: the Chinese UI uses `YYMMDD-交接主题-交接文档.md`, and the English UI uses `YYMMDD-topic-handoff-document.md`. The date is local to the DSH host when the handoff starts. The topic describes the actual work. If `261229-HUD updates-handoff-document.md` already exists, use a more specific topic or a number, such as `261229-HUD updates-2-handoff-document.md`. DSH file tools with exclusive creation support reject overwrites.
 
 ### Usage module
 
@@ -106,7 +109,7 @@ The first three lines come from two related plugins: [dsh-account-usage](https:/
 
 ### Outputs module
 
-Lists the documents, sheets, slides, images, videos and txt files this session and its subagents **wrote with `write` / `edit` / `apply_patch`**, the files this session **delivered with the official `present` tool** (read from `deliverables/presented` delivery records, while keeping compatibility with `present` tool calls found only in older logs), and images **generated by gpt_imagegen**: newest first, up to 10 files (set 5–20 in **HUD settings → Outputs**), with five shown first when there are more than five and the rest opened on click, and the module hidden while there are no outputs. Both native tool calls and nested calls made by `run_code` programs in PTC mode are included. The watched extensions are editable in the same settings (21 by default; an empty list watches nothing). Only these durable records count, so the list survives a DSH restart and never includes files another session or you changed by hand (files produced directly by shell commands no longer appear). A delivered path must stay inside the session workspace, because the sidebar preview resolves against it. `apply_patch` counts only added, updated and moved target files, not deleted targets; failed PTC dispatches are ignored. A subagent contributes only the write and patch records in its own log (a fork subagent does not repeat the history it inherited), mapped into the main workspace, so paths outside it after mapping — a subagent in an unrelated directory or worktree, for example — are not listed. **A branched session** keeps the outputs from before the branch: DSH records no source for a fork, so the plugin identifies the source session from the `owner` fields of the inherited `job` events and checks it against the boundary event, then reuses that session's subagent outputs.
+Lists the documents, sheets, slides, images, videos and txt files this session and its subagents **wrote with `write` / `edit` / `apply_patch`**, the files this session **delivered with the official `present` tool** (read from `deliverables/presented` delivery records, while keeping compatibility with `present` tool calls found only in older logs), and images **generated by gpt_imagegen**: newest first. In **HUD settings → Outputs**, set the list maximum (5–20, default 10) and the number of files shown when collapsed (1–20, default 5) separately. The expand button appears only when the list exceeds the collapsed count. Both native tool calls and nested calls made by `run_code` programs in PTC mode are included. The watched extensions are editable in the same settings (21 by default; an empty list watches nothing). Only these durable records count, so the list survives a DSH restart and never includes files another session or you changed by hand (files produced directly by shell commands no longer appear). A delivered path must stay inside the session workspace, because the sidebar preview resolves against it. `apply_patch` counts only added, updated and moved target files, not deleted targets; failed PTC dispatches are ignored. A subagent contributes only the write and patch records in its own log (a fork subagent does not repeat the history it inherited), mapped into the main workspace, so paths outside it after mapping — a subagent in an unrelated directory or worktree, for example — are not listed. **A branched session** keeps the outputs from before the branch: DSH records no source for a fork, so the plugin identifies the source session from the `owner` fields of the inherited `job` events and checks it against the boundary event, then reuses that session's subagent outputs.
 
 - **Hover info**: a 0.2-second hover on a file row shows the file name, absolute path and edit time in three lines outside the HUD panel; after leaving, the card closes with a delay and stays open for text selection when the pointer moves onto it;
 - **Open**: a click opens the file content in the right sidebar;
@@ -175,7 +178,7 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 - **Image references** — Type `图1`, `图2`, etc. or click **Quote** on a thumbnail. A reference turns orange when its image is available, even if you typed it first. Dragging images updates the numbers. Deleting an image leaves its reference with a red strikethrough.
 - **Copy images** Hover over a thumbnail and click the copy icon below Quote. In the full-size preview, click **Copy image** at the right end of the toolbar.
 - **Delete**: the button turns into cancel and confirm, and a confirm deletes; clicking cancel releases focus from the action area so the hover bar does not stay visible after the pointer leaves; the trash button in the Notes header opens the “Delete all” confirmation;
-- **Editor**: click a note to edit it in a DSH floating panel. Click another note in the same session to switch within that panel. The previous and next buttons next to the title also cycle through notes in list order. You can rename notes, paste images, and drag images to reorder them.
+- **Editor**: click a note to edit it in a DSH floating panel. Click another note in the same session to switch within that panel. The previous and next buttons next to the title also cycle through notes in list order. You can rename notes, paste images, and drag thumbnails to reorder them. Drop one or more images into the floating editor or sidebar to append them to the current note in order.
 - **With the chat**: “Import” clears the note first and writes the input content; “Send to chat” clears the input first and writes the note, adding images in note order, which differs from the append-only `@` button; Open the **Clear** menu and choose **Clear images**, **Clear text**, or **Clear all** to apply the action immediately. Use **Undo** or press `Cmd+Z` / `Ctrl+Z` in the editor to restore cleared content or a deleted image and its references.
 - **Image preview**: a click on a note image zooms it; the wheel or a trackpad pinch zooms between 25% and 400%, a drag pans a zoomed image, and the arrow keys switch images or Esc closes;
 
@@ -191,7 +194,7 @@ Shares its rows with the official Plugins - Connectors page: installed official 
 
 ### Plugins module
 
-Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. Compatible stable updates add a yellow **Update** tag. Compatible prereleases add a **Prerelease update** tag. Each tag clears when the installed version reaches the version it refers to. A red **Issue** tag appears when DSH reports an incompatibility, missing files, or a startup failure. Click the Plugins header or its up-right arrow to open the full list on the session or blank session page. At each DSH startup, HUD checks registry-installed third-party plugins once in the background. The header count turns yellow when a stable or prerelease update is available. In the dialog, plugins with Update, Prerelease update, or Issue tags follow dsh-awesome-hud. Plugins keep their plugin manager order within each group and return to their original place when all status tags clear. Click the update icon next to the switch to open the DSH update dialog on the current page. When both a stable and a prerelease update are available, the button opens the stable update.
+Lists the installed third-party plugins (official plugins are excluded). The title shows **enabled / total**, and each row has the plugin icon, the plugin name, a grey version tag and a switch on the right; dsh-awesome-hud stays first and its switch is grey. A click on a plugin name opens that plugin in the plugin manager. Compatible stable updates add a yellow **Update** tag. Compatible prereleases add a **Prerelease update** tag. Each tag clears when the installed version reaches the version it refers to. A red **Issue** tag appears when DSH reports an incompatibility, missing files, or a startup failure. Click the Plugins header or its up-right arrow to open the full list on the session or blank session page. At each DSH startup, HUD checks registry-installed third-party plugins once in the background. The header count turns yellow when a stable or prerelease update is available. In the dialog, plugins with Update, Prerelease update, or Issue tags follow dsh-awesome-hud. Plugins keep their plugin manager order within each group and return to their original place when all status tags clear. Click the update icon next to the switch to open the DSH update dialog on the current page. Confirming a HUD update opens the plugin manager to show progress. Cancelling or updating another plugin keeps you on the current page. When both a stable and a prerelease update are available, the button opens the stable update.
 
 [![MCP and plugin module dialogs](docs/demo-mcp-plugins.png)](docs/demo-mcp-plugins.png)
 
@@ -228,7 +231,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.6
+dsh plugin --profile web add dsh-awesome-hud@0.27.7
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -240,7 +243,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.6
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.6"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.7"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -258,7 +261,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.6/dsh-awesome-hud-0.27.6.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.7/dsh-awesome-hud-0.27.7.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -271,7 +274,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.6
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.7
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -329,7 +332,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
-Current baseline: **1434 tests / 1431 passed / 0 failed / 3 skipped**.
+Current baseline: **1455 tests / 1450 passed / 0 failed / 5 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -353,10 +356,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.6)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.7)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.7** Handoff documents use unique filenames based on the date and topic, and the English UI uses the `-handoff-document.md` suffix. Fixed unexpected main session turns triggered by handoff reports. Fixed plans submitted through `run_code` not appearing in the Plans list. Choose 1–20 files for the collapsed Outputs list, with 5 shown by default. Drop images into a note in the floating editor or sidebar. Turn off **Show activity counts** in HUD settings → Context to hide the counts shown by default. Confirming a dsh-awesome-hud update opens the official plugin manager with the progress dialog.
 
 **v0.27.6** Retry AI commit messages after a timeout. Closing the dialog cancels the pending request. Fixed Office file paths in Outputs. Plugin version checks retry once on network failure. Subagent cards match Session spacing, and changed file tips follow the pointer. With the right sidebar open, switch directly from the official session panel to the HUD and close it without a flash.
 
