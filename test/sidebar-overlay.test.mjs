@@ -183,7 +183,7 @@ test("侧栏保持展开时窗口变宽不回关浮层（窄窗与侧栏浮层�
 	assert.equal(env.visible, false, "展开侧栏前是收起 → 关侧栏后仍收起");
 });
 
-test("官方会话面板打开时浮层不可见，且点按钮先关官方而不是开浮层", () => {
+test("右侧栏展开时，一次点击先关官方，再打开 HUD 浮层", () => {
 	let toggled = 0;
 	const env = setup({ hudOpen: false, width: 1600 });
 	const officialToggle = { click: () => { toggled += 1; }, getBoundingClientRect: () => ({ width: 24, height: 24 }) };
@@ -202,6 +202,12 @@ test("官方会话面板打开时浮层不可见，且点按钮先关官方而�
 	assert.equal(toggled, 1, "官方打开时点按钮先点官方开关关闭它");
 	assert.equal(env.overlayOpen, false, "这一下不开浮层");
 	assert.equal(env.visible, false, "官方打开期间 HUD 不可见");
+	env.context.setOfficialPanelOpen(false);
+	env.flush();
+	assert.equal(env.visible, true);
+	assert.equal(env.overlayOpen, true);
+	assert.equal(env.hudOpen, false);
+	assert.equal(toggled, 1, "完成切换后不能再次翻转官方开关");
 });
 
 test("新建会话页（无标签条）不受影响：浮动入口与浮层逻辑保持" , () => {
@@ -221,4 +227,44 @@ test("源码接线：浮层判定、防连坐清理与点外关闭回调", () =>
 	assert.match(source, /if \(!hudOverlayEligible\(\)\) hudOverlayOpen = false;/, "窄窗切换只在失去资格时清浮层");
 	assert.match(source, /overlayMode: overlay,/, "面板浮层模式跟随 hudOverlayOpen");
 	assert.match(source, /attributeFilter: \["data-session-panel", "data-session-panel-motion", "hidden", "aria-selected"\]/, "标签页切换由 aria-selected 驱动");
+});
+
+test("官方浮层已因点外关闭时不再补点开关，退场后直接显示 HUD", () => {
+	const env = setup();
+	env.setSidebar(true);
+	const panel = {
+		closest: () => null,
+		getAttribute: key => key === "data-session-panel-motion" ? "exit" : "overlay",
+		getBoundingClientRect: () => ({ width: 300, height: 500, top: 5, bottom: 505, left: 500, right: 800 }),
+	};
+	env.context.document.querySelectorAll = selector => selector === "[data-session-panel]" ? [panel] : [{
+		getBoundingClientRect: () => ({ width: 24, height: 24 }), click: () => assert.fail("不能重新打开官方面板"),
+	}];
+	env.context.setOfficialPanelOpen(true, "overlay", true);
+	env.toggle();
+	env.context.setOfficialPanelOpen(false);
+	env.flush();
+	assert.equal(env.overlayOpen, true);
+	assert.equal(env.hudOpen, false);
+});
+
+test("边栏样式退场期间保留浮层锚点，再次停靠时才释放", () => {
+	const start = source.indexOf("const sync = () => {", source.indexOf("const [overlay, setOverlay]"));
+	assert.ok(start > 0);
+	const sync = source.slice(start, source.indexOf("const stopHud", start));
+	const ctx = vm.createContext({
+		refreshHudNarrow() {}, hudOverlayOpen: true, isHudVisible: () => ctx.show,
+		setOverlay: value => { ctx.overlay = value; }, setVisible: value => { ctx.visible = value; },
+		show: true,
+	});
+	vm.runInContext(sync + ";this.run = sync;", ctx);
+	ctx.run();
+	assert.equal(ctx.overlay, true);
+	ctx.hudOverlayOpen = ctx.show = false;
+	ctx.run();
+	assert.equal(ctx.visible, false);
+	assert.equal(ctx.overlay, true);
+	ctx.show = true;
+	ctx.run();
+	assert.equal(ctx.overlay, false);
 });

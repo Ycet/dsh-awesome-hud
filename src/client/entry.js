@@ -3977,7 +3977,7 @@ window.__ModuleLoader__.load({
 				// v0.19.2：子代理超过 3 个时默认只展示 3 个，与「产物」模块同一套折叠交互。
 				const [expanded, setExpanded] = react.useState(false);
 				const rowsRef = react.useRef(null);
-				const hoverLayout = useHoverCardLayout(rowsRef);
+				const hoverLayout = useHoverCardLayout(rowsRef, props.fold);
 				const nativeItems = useNativeSubagentItems(props.sessionId, !props.fold && Boolean(props.sessionId));
 				const nativeById = new Map(nativeItems?.map((item) => [item.id, item]));
 				const view = previewListRows(newestSubagentsFirst(props.entries, props.byId, nativeById), expanded);
@@ -5897,8 +5897,12 @@ window.__ModuleLoader__.load({
 			function checkOfficialPluginVersions(face, store, name) {
 				return new Promise((resolve, reject) => {
 					let stop;
-					const timer = globalThis.setTimeout(() => finish(reject, new Error(t("pluginsUpdateUnavailable"))), 20000);
+					// 官方会先查版本列表、再查各版本清单，单次查询的默认上限就有 20 秒。
+					let settled = false;
+					const timer = globalThis.setTimeout(() => finish(reject, new Error(t("pluginsUpdateTimeout"))), 90000);
 					const finish = (settle, value) => {
+						if (settled) return;
+						settled = true;
 						globalThis.clearTimeout(timer);
 						stop?.();
 						settle(value);
@@ -5909,7 +5913,7 @@ window.__ModuleLoader__.load({
 					};
 					try {
 						stop = store.subscribe(read);
-						face.checkVersions(name);
+						Promise.resolve(face.checkVersions(name)).catch(error => finish(reject, error));
 						read();
 					} catch (error) {
 						finish(reject, error);
@@ -5932,7 +5936,13 @@ window.__ModuleLoader__.load({
 
 				officialPluginUpdatePending = true;
 				try {
-					const list = await checkOfficialPluginVersions(face, store, row.name);
+					let list = await checkOfficialPluginVersions(face, store, row.name);
+					// 等官方释放同名查询后只重试一次临时网络故障，不重试安装或绕过兼容性检查。
+					if (list?.status === "refused" && list.problem === "network") {
+						await new Promise(resolve => globalThis.setTimeout(resolve, 500));
+						if (store.getSnapshot().update != null) return false;
+						list = await checkOfficialPluginVersions(face, store, row.name);
+					}
 					if (list?.status !== "listed" || list.installed !== row.version
 						|| !list.versions?.some((item) => item.version === version && item.bundle === true
 							&& item.incompatible === undefined && item.deprecated === undefined)) {
@@ -5941,7 +5951,7 @@ window.__ModuleLoader__.load({
 					if (store.getSnapshot().update != null) return false;
 					face.openUpdate(row.name, version);
 					const opened = store.getSnapshot().update;
-					if (opened?.packageName !== row.name || opened.to !== version) return false;
+					if (opened?.packageName !== row.name || opened.to !== version) return null;
 
 					let unregister;
 					let unsubscribe;
@@ -8466,8 +8476,10 @@ window.__ModuleLoader__.load({
 				react.useEffect(() => {
 					const sync = () => {
 						refreshHudNarrow();
-						setOverlay(hudOverlayOpen);
-						setVisible(isHudVisible());
+						const nextVisible = isHudVisible();
+						// 退场期间保留上次显示的定位方式，避免边栏样式突然吸附到窗口右缘。
+						if (nextVisible) setOverlay(hudOverlayOpen);
+						setVisible(nextVisible);
 					};
 					const stopHud = subscribeHud(sync);
 					const stopSidebar = subscribeSidebar(sync);
@@ -8500,8 +8512,8 @@ window.__ModuleLoader__.load({
 				}, [scopeSessionId, conversationActive]);
 				// 浮层（窄窗口或右侧栏展开）：点击面板与入口按钮以外区域直接关闭，对齐官方会话面板。
 				react.useEffect(() => {
-					// v0.24.2：hudOverlayOpen 只可能在浮层资格成立时为真，因此这里只看 overlay。
-					if (!overlay || typeof document === "undefined") return undefined;
+					// 退场时只保留位置，停止处理浮层外点击。
+					if (!visible || !overlay || typeof document === "undefined") return undefined;
 					const onPointerDown = (event) => {
 						const target = event.target;
 						if (target instanceof Element && (target.closest(".hud-panel") !== null || target.closest(".hud-btn-float") !== null || target.closest("[data-hud-toggle]") !== null)) return;
@@ -8518,7 +8530,7 @@ window.__ModuleLoader__.load({
 					};
 					document.addEventListener("pointerdown", onPointerDown, true);
 					return () => document.removeEventListener("pointerdown", onPointerDown, true);
-				}, [overlay]);
+				}, [overlay, visible]);
 				// A 方案：关闭时先释放正文预留并保留 160ms 挂载做退场；期间重新打开则撤销关闭。
 				react.useEffect(() => {
 					if (visible) {

@@ -1,4 +1,8 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.6", date: "2026-12-29", groups: [
+					{ title: "changelogGroupExperience", items: ["changelog0276Agent", "changelog0276Follow", "changelog0276GraphTime"] },
+					{ title: "changelogGroupFix", items: ["changelog0276Office", "changelog0276Update", "changelog0276Switch", "changelog0276Exit", "changelog0276Commit", "changelog0276BranchCancel"] },
+				] },
 				{ version: "v0.27.5", date: "2026-12-27", groups: [
 					{ title: "changelogGroupFeature", items: ["changelog0275Folders", "changelog0275Edit", "changelog0275ManualRef"] },
 					{ title: "changelogGroupExperience", items: ["changelog0275Paths"] },
@@ -86,11 +90,6 @@
 					{ title: "changelogGroupExperience", items: ["changelog0242SidebarUx"] },
 					{ title: "changelogGroupChange", items: ["changelog0242ChatTabOnly"] },
 					{ title: "changelogGroupFix", items: ["changelog0242ResetDefaults"] },
-				] },
-				{ version: "v0.24.1", date: "2026-12-14", groups: [
-					{ title: "changelog0241GroupPanel", items: ["changelog0241OfficialOrder", "changelog0241OfficialRetry", "changelog0241OfficialDock", "changelog0241HudSwitch", "changelog0241OfficialPress", "changelog0241HudRestore", "changelog0241OfficialYield", "changelog0241SidebarRestore", "changelog0241DesktopFiles"] },
-					{ title: "changelog0241GroupLook", items: ["changelog0241SmoothReset", "changelog0241NarrowOverlay"] },
-					{ title: "changelog0241GroupNote", items: ["changelog0241NoteAlign", "changelog0241NoteCompose"] },
 				] },
 			];
 

@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.27.5）](#️-升级说明v011x--v0275)
+- [⬆️ 升级说明（v0.11.x → v0.27.6）](#️-升级说明v011x--v0276)
 - [📄 许可证](#-许可证)
 
 ---
@@ -228,7 +228,7 @@
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.27.5
+dsh plugin --profile web add dsh-awesome-hud@0.27.6
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -240,7 +240,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.5
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.5"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.6"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -258,7 +258,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.5/dsh-awesome-hud-0.27.5.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.6/dsh-awesome-hud-0.27.6.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -271,7 +271,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.5
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.6
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -329,7 +329,7 @@ npm run changelog:date
 
 「更新日志」最新版本的日期由 `scripts/changelog-date.mjs` 把关：已发布到 npm 的版本日期永久冻结；尚未发布的版本在有未提交改动（`lib/client.js`、`lib/index.js`、`package.json`）时取写入日期，工作树干净时取这三个文件最后一次提交的日期，不一致就自动对齐；npm 查询失败时跳过不改、只给提示（`package.json` 升了版本但还没补更新日志条目时同样跳过）。`npm test` 的 `pretest` 会先跑这一步。更新日志文案的口径（五类分组与顺序、句长与句数、标点、禁用词、不写实现细节）由 `test/changelog-ste.test.mjs` 把关。
 
-当前基线：**1423 tests / 1420 pass / 0 fail / 3 skipped**。
+当前基线：**1434 tests / 1431 pass / 0 fail / 3 skipped**。
 
 ```
 dsh-awesome-hud/
@@ -353,10 +353,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.27.5）
+## ⬆️ 升级说明（v0.11.x → v0.27.6）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.27.6** AI 生成提交信息超时后可重试，关闭弹窗会取消等待。修复产物列表打开 Office 文件时的路径错误。插件版本查询遇到网络故障时重试一次。子智能体悬停框与会话模块间距一致，变更文件提示跟随鼠标。右侧栏展开时可直接从官方会话面板切换到 HUD，关闭 HUD 时不再闪到右侧栏。
 
 **v0.27.5** 会话模块支持展开工作区的多个文件夹。工作区菜单可直接打开 DSH 官方编辑窗口。新增文件夹路径悬停提示和手输图片引用。修复便笺复制后操作栏残留、清空已完成待办时确认框被浮窗遮挡的问题。
 

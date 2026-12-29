@@ -191,6 +191,7 @@ const build = ({ hudVisible = true, panelPresent = false, autoOpen = true } = {}
     readOfficialPanelOpen: () => ({ open: state.panelPresent, presentation: state.panelPresent ? 'docked' : null }),
     setOfficialPanelOpen: () => {},
     cancelOfficialOpenCheck: () => {},
+    pendingHudOpen: false, pendingHudOpenTimer: null,
     // v0.24.2：观察器同一批刷新里顺带重算标签页状态；本用例只关心官方面板互斥。
     readChatTabActive: () => true,
     setChatTabActive: () => {},

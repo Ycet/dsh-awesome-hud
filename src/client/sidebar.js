@@ -199,7 +199,8 @@
 				if (!next) {
 					pendingHudOpen = false;
 					if (pendingHudOpenTimer !== null) { window.clearTimeout(pendingHudOpenTimer); pendingHudOpenTimer = null; }
-					setHudOpen(true);
+					if (hudOverlayEligible()) setHudOverlayOpen(true);
+					else setHudOpen(true);
 				} else if (next && !initial) {
 					pendingHudOpen = false;
 					if (pendingHudOpenTimer !== null) { window.clearTimeout(pendingHudOpenTimer); pendingHudOpenTimer = null; }
@@ -526,7 +527,10 @@
 				if (!pendingHudOpen) return;
 				pendingHudOpen = false;
 				// 兜底：官方仍未关闭则不强开（保持互斥），只清掉待办。
-				if (!getOfficialPanelOpen()) setHudOpen(true);
+				if (!getOfficialPanelOpen()) {
+					if (hudOverlayEligible()) setHudOverlayOpen(true);
+					else setHudOpen(true);
+				}
 			}, 500);
 		}
 		/**
@@ -537,9 +541,11 @@
 			if (typeof window?.setTimeout !== "function") return;
 			if (attempt >= 2) return;
 			window.setTimeout(() => {
-				if (!getOfficialPanelOpen()) return;
+				if (!pendingHudOpen || !getOfficialPanelOpen()) return;
 				// 第二次仍关不掉就补一次 Esc：官方浮层支持键盘退场。
 				if (attempt >= 1 && typeof document !== "undefined" && typeof KeyboardEvent === "function") {
+					// 重新留出完整的退场窗口，等待官方动画结束后再接管。
+					schedulePendingHudOpen();
 					document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 				} else if (closeOfficialPanel()) {
 					schedulePendingHudOpen();
@@ -570,8 +576,15 @@
 			hudUserToggled = true;
 			if (!chatTabActive) return;
 			if (hudOverlayEligible()) {
-				// 官方「会话面板」优先：先点它自己的开关关闭官方，等用户再点时才开浮层。
-				if (getOfficialPanelOpen()) { closeOfficialPanel(); return; }
+				// 官方浮层可能已因 pointerdown 开始退场，此时再点开关会把它重新打开。
+				if (getOfficialPanelOpen()) {
+					if (pendingHudOpen) return;
+					schedulePendingHudOpen();
+					const panel = visibleOfficialSessionPanel();
+					if (panel && panel.getAttribute("data-session-panel-motion") !== "exit") closeOfficialPanel();
+					retryOfficialClose();
+					return;
+				}
 				setHudOverlayOpen(!hudOverlayOpen);
 				return;
 			}
@@ -751,6 +764,9 @@
 			document.addEventListener("click", onClickCapture, true);
 			return () => {
 				observer.disconnect();
+				pendingHudOpen = false;
+				if (pendingHudOpenTimer !== null) window.clearTimeout(pendingHudOpenTimer);
+				pendingHudOpenTimer = null;
 				document.removeEventListener("click", onClickCapture, true);
 				cancelOfficialOpenCheck();
 				if (syncTimer !== null) { window.clearTimeout(syncTimer); syncTimer = null; }

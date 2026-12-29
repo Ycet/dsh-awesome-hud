@@ -74,6 +74,16 @@ test('客户端：分支行非当前分支才显示删除，二次确认后调�
   assert.match(client, /setBranchList\(\(prev\) => \(Array\.isArray\(prev\) \? prev\.filter\(\(item\) => item !== name\) : prev\)\)/);
 });
 
+test('取消删除后鼠标焦点不再锁住操作栏，保留确认、键盘及触屏操作', async () => {
+  const client = await readFile(join(root, 'lib/client.js'), 'utf8');
+  // React 会复用取消按钮，取消后即使焦点仍在，鼠标移出也应恢复默认隐藏。
+  assert.match(client, /\.hud-branch-actions\{[^}]*opacity:0;pointer-events:none/);
+  assert.doesNotMatch(client, /\.hud-branch-actions:focus-within/);
+  assert.match(client, /className: "hud-branch-actions",\s*"data-confirming": confirming/);
+  assert.match(client, /\.hud-branch-item:hover \.hud-branch-actions,\.hud-branch-item:has\(:focus-visible\) \.hud-branch-actions,\.hud-branch-actions\[data-confirming=true\]:focus-within\{opacity:1;pointer-events:auto\}/);
+  assert.match(client, /@media\(hover:none\)\{\.hud-branch-actions\{opacity:1;pointer-events:auto\}\}/);
+});
+
 test('宿主：只做安全删除，不使用 -D 强删', async () => {
   const host = await readFile(join(root, 'lib/index.js'), 'utf8');
   const start = host.indexOf('async "git/delete-branch"(payload)');

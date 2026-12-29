@@ -110,7 +110,7 @@ test("默认提示词：只依据提示词与暂存区变更，不再引用会�
 
 test("宿主接线：generate 使用保存的提示词模板，git/prompt 读写并回传默认模板", () => {
   // 生成函数签名接收模板，并用 renderCommitPromptTemplate 注入动态值。
-  assert.match(HOST_SOURCE, /export async function generateCommitMessage\(ctx, subprocess, cwd, sessionId, promptTemplate\) \{/);
+  assert.match(HOST_SOURCE, /export async function generateCommitMessage\(ctx, subprocess, cwd, sessionId, promptTemplate, signal\) \{/);
   assert.match(HOST_SOURCE, /const customPrompt = typeof promptTemplate === "string" && promptTemplate\.trim\(\) !== "";/);
   assert.match(HOST_SOURCE, /const rendered = renderCommitPromptTemplate\(customPrompt \? promptTemplate : DEFAULT_COMMIT_PROMPT, \{/);
   assert.match(HOST_SOURCE, /spec: LOCAL_COMMIT_SPEC,/);
@@ -126,7 +126,7 @@ test("宿主接线：generate 使用保存的提示词模板，git/prompt 读写
   assert.match(HOST_SOURCE, /if \(!customPrompt\) \{/);
   assert.doesNotMatch(HOST_SOURCE, /exempt\(message\)/);
   // commit-ai 读取已保存的自定义提示词（空字符串 = 默认模板）。
-  assert.match(HOST_SOURCE, /return await generateCommitMessage\(ctx, subprocess, cwd, sessionId, currentCommitPrompt\(\)\);/);
+  assert.match(HOST_SOURCE, /return await generateCommitMessage\(ctx, subprocess, cwd, sessionId, currentCommitPrompt\(\), signal\);/);
   // git/prompt：无 prompt 字段读取，有则保存（""=恢复默认），返回 { default, custom, persistent }。
   assert.match(HOST_SOURCE, /async "git\/prompt"\(payload\) \{/);
   assert.match(HOST_SOURCE, /return \{ default: DEFAULT_COMMIT_PROMPT, custom: currentCommitPrompt\(\), persistent: settingsScope !== null \};/);
@@ -436,4 +436,62 @@ test("客户端接线：commit 弹窗在暂存数量与提交输入框上方渲�
     assert.equal(typeof zh[key], "string", `中文缺键：${key}`);
     assert.equal(typeof en[key], "string", `英文缺键：${key}`);
   }
+});
+
+test("AI 提交信息：收到 finish 就交付正文，不等待上游清理", { timeout: 3000 }, async () => {
+  await withGenerateStub(async ({ dir, subprocess, ctx }) => {
+    let cleanup = false;
+    ctx.get = () => ({
+      async *stream() {
+        try {
+          yield { type: "text-delta", text: "已完成" };
+          yield { type: "finish", reason: { kind: "stop" } };
+          await new Promise(() => {});
+        } finally {
+          cleanup = true;
+          await new Promise(() => {});
+        }
+      },
+    });
+    const result = await generateCommitMessage(ctx, subprocess, dir, "fixture", "仅返回正文");
+    assert.equal(result.message, "已完成");
+    assert.equal(cleanup, true);
+  });
+});
+
+test("AI 提交信息：流不响应取消也要超时，丢弃半截消息", { timeout: 3000 }, async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await withGenerateStub(async ({ dir, subprocess, ctx }) => {
+    let started;
+    const ready = new Promise(resolve => { started = resolve; });
+    ctx.get = () => ({
+      async *stream({ signal }) {
+        yield { type: "text-delta", text: "未完成" };
+        started(signal);
+        await new Promise(() => {});
+      },
+    });
+    const result = generateCommitMessage(ctx, subprocess, dir, "fixture");
+    const signal = await ready;
+    const check = assert.rejects(result, { status: 504, code: "commit-ai-timeout" });
+    t.mock.timers.tick(60000);
+    await check;
+    assert.ok(signal.aborted);
+  });
+});
+
+test("AI 提交信息：请求断开时通知模型停止，不等 60 秒", { timeout: 3000 }, async () => {
+  await withGenerateStub(async ({ dir, subprocess, ctx }) => {
+    const request = new AbortController();
+    let upstream;
+    ctx.get = () => ({
+      async *stream({ signal }) {
+        upstream = signal;
+        request.abort();
+        await new Promise(() => {});
+      },
+    });
+    await assert.rejects(generateCommitMessage(ctx, subprocess, dir, "fixture", "", request.signal), { status: 499 });
+    assert.ok(upstream.aborted);
+  });
 });

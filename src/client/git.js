@@ -785,6 +785,8 @@
 									: null;
 				// 悬停提示里的分支/标签行：与提交行上的引用标签同一套数据与配色。
 				const tipRefs = tip === null ? [] : visibleCommitRefs(tip.commit);
+				// 沿用 HUD 的本地时间格式，旧宿主未提供时间时省略整行。
+				const tipCreatedAt = hudCreatedLabel(tip?.commit.committedAt);
 				return react.createElement(react.Fragment, null,
 					react.createElement("div", {
 						className: "hud-git-graph",
@@ -860,7 +862,10 @@
 								ref.kind === "branch" ? react.createElement(BranchIcon, { size: 11 }) : null,
 								react.createElement("span", { className: "hud-git-tip-ref-text" }, ref.text)))),
 						react.createElement("div", { className: "hud-git-tip-meta" },
-							`${tip.commit.hash} · ${tip.commit.date}`)), document.body),
+							`${tip.commit.hash} · ${tip.commit.date}`),
+						tipCreatedAt === null ? null : react.createElement("time", {
+							className: "hud-git-tip-meta", dateTime: tip.commit.committedAt,
+						}, tipCreatedAt)), document.body),
 					fileTip === null ? null : react_dom.createPortal(react.createElement("div", {
 						className: "hud-file-tip",
 						role: "tooltip",
@@ -1072,8 +1077,8 @@
 				const y = Math.min(Math.max(pointerY, margin), Math.max(margin, viewportHeight - margin));
 				const spaceRight = Math.floor(viewportWidth - x - gap - margin);
 				const spaceLeft = Math.floor(x - gap - margin);
-				const readable = Math.min(widthLimit, 160);
-				const side = spaceRight >= readable || (spaceLeft < readable && spaceRight >= spaceLeft) ? "right" : "left";
+				// 优先选能放下完整卡片的一侧，窄窗口取较宽的一边。
+				const side = spaceRight >= widthLimit || spaceRight >= spaceLeft ? "right" : "left";
 				const available = side === "right" ? spaceRight : spaceLeft;
 				if (available < 80) return null;
 				const width = Math.max(80, Math.min(widthLimit, available));
@@ -2033,6 +2038,16 @@
 				const [commitChecking, setCommitChecking] = react.useState(false);
 				const commitCheckRevision = react.useRef(0);
 				const [aiBusy, setAiBusy] = react.useState(false);
+				const aiRequestRef = react.useRef(null);
+				const cancelAiRequest = react.useCallback(() => {
+					const request = aiRequestRef.current;
+					if (!request) return;
+					aiRequestRef.current = null;
+					request.abort();
+					setAiBusy(false);
+				}, []);
+				// 切换会话或工作区后，上一份暂存差异的结果不应写入当前弹窗。
+				useLayoutEffect(() => cancelAiRequest, [cancelAiRequest, props.sessionId, props.cwd, props.workspaceId]);
 				const [aiConfirming, setAiConfirming] = react.useState(false);
 				const aiConfirmTimerRef = react.useRef(null);
 				const aiButtonRef = react.useRef(null);
@@ -2048,6 +2063,28 @@
 				// 也不会被 5s 一次的 git 轮询重渲染打断）；v0.25.1 起 0.2s 后贴在面板外侧。
 				const [fileTip, setFileTip] = react.useState(null);
 				const fileTipTimerRef = react.useRef(null);
+				const filePointerRef = react.useRef(null);
+				const fileTipNode = react.useRef(null);
+				// 直接移动已挂载的提示框，避免每次移动都重绘整个文件树。
+				const positionFileTip = (node) => {
+					const pointer = filePointerRef.current;
+					if (!node || !pointer) return;
+					const placed = hudPointerTipStyle(pointer, 340, 80);
+					if (!placed) { node.style.visibility = "hidden"; return; }
+					node.style.visibility = "";
+					node.style.left = placed.left == null ? "" : placed.left + "px";
+					node.style.right = placed.right == null ? "" : placed.right + "px";
+					node.style.maxWidth = placed.maxWidth + "px";
+					// 宽度变化会引起长路径换行。解除预估高度限制，按实际高度向上避让。
+					node.style.maxHeight = "calc(100vh - 16px)";
+					const height = node.getBoundingClientRect().height;
+					node.style.top = Math.max(HUD_HOVERCARD_MARGIN,
+						Math.min(placed.top, window.innerHeight - height - HUD_HOVERCARD_MARGIN)) + "px";
+				};
+				const moveFileTip = (event) => {
+					filePointerRef.current = hudPointerOf(event, event.currentTarget);
+					positionFileTip(fileTipNode.current);
+				};
 				const fileTipCloseTimerRef = react.useRef(null);
 				react.useEffect(() => {
 					if (!commitOpen) {
@@ -2102,7 +2139,7 @@
 				/** 鼠标进入变更文件或文件夹行后 0.2s 显示信息卡；内联列表贴在 HUD 面板外侧，浮窗与侧栏在鼠标左右两侧展开。 */
 				const scheduleFileTip = (event, target, group, kind) => {
 					const anchorEl = event?.currentTarget ?? null;
-					const pointer = hudPointerOf(event, anchorEl);
+					filePointerRef.current = hudPointerOf(event, anchorEl);
 					cancelFileTipClose();
 					// 延迟收起期间回到同一文件/文件夹行（或从提示框移回热区）保持原卡片。
 					if (fileTip !== null && fileTip.kind === kind && fileTip.group === group && fileTip.target?.path === target?.path) return;
@@ -2111,7 +2148,8 @@
 					fileTipTimerRef.current = window.setTimeout(() => {
 						fileTipTimerRef.current = null;
 						if (anchorEl?.isConnected === false) return;
-						// 浮窗 / 侧栏的悬停卡不可接收指针（避免挡住行交互），预留更高的内容高度，长路径也能完整展示。
+						// 延迟期间也可能移到行的另一端，首次展示取最新坐标。
+						const pointer = filePointerRef.current;
 						const placed = filesOnly ? hudPointerTipStyle(pointer, 340, 220) : hudOutsideTipStyle(anchorEl, 340);
 						if (placed === null) return;
 						// 浮窗 / 侧栏的鼠标侧定位带 placement 字段，去掉后再作为内联样式传入。
@@ -2504,7 +2542,10 @@
 						if (revision === commitCheckRevision.current) setCommitChecking(false);
 					}
 				};
-				const closeCommit = () => setCommitOpen(false);
+				const closeCommit = () => {
+					cancelAiRequest();
+					setCommitOpen(false);
+				};
 				// v0.21.1：commit 弹窗也支持点遮罩关闭——与其它弹窗同一套安全判定，
 				// 只有在遮罩上按下并在遮罩上松开才关闭；在输入框里拖选文字后移出弹窗松手不会误关。
 				const commitOverlayDismiss = useOverlayDismiss(closeCommit);
@@ -2522,16 +2563,29 @@
 				const doAiGenerate = async () => {
 					// v0.21.1：无暂存变更时不浪费一次模型调用
 					if (stagedCount === 0) { toast(t("gitCommitEmptyStaged")); return; }
+					if (aiRequestRef.current) return;
+					const request = new AbortController();
+					aiRequestRef.current = request;
 					setAiBusy(true);
+					// 宿主的 60 秒限时仅覆盖模型。额外留出读取 Git 与响应传输的时间。
+					const timer = globalThis.setTimeout(() => request.abort(), 75000);
 					try {
-						// 固定由 host 使用 DeepSeek 官方 Flash（effort low），客户端不再传当前会话模型。
-						const body = await call("git/commit-ai", gitTarget);
-						// v0.21.1：默认路径在宿主侧已把版本号校正为项目当前版本，不再有「版本未递增」告警。
-						setCommitMessage((body.message ?? "").trim());
+						// 桌面转发层可能不响应 abort，主动结束等待，避免按钮一直置灰。
+						const canceled = new Promise((_, reject) => {
+							request.signal.addEventListener("abort", () => reject(new Error(t("gitAiTimeout"))), { once: true });
+						});
+						const body = await Promise.race([call("git/commit-ai", gitTarget, request.signal), canceled]);
+						if (aiRequestRef.current === request) setCommitMessage((body.message ?? "").trim());
 					} catch (error) {
-						toast(interpolate(t("gitAiFailed"), { detail: error?.message ?? String(error) }));
+						if (aiRequestRef.current !== request) return;
+						const timeout = request.signal.aborted || error?.code === "commit-ai-timeout";
+						toast(timeout ? t("gitAiTimeout") : interpolate(t("gitAiFailed"), { detail: error?.message ?? String(error) }), "error");
 					} finally {
-						setAiBusy(false);
+						globalThis.clearTimeout(timer);
+						if (aiRequestRef.current === request) {
+							aiRequestRef.current = null;
+							setAiBusy(false);
+						}
 					}
 				};
 				const onAiGenerateClick = () => {
@@ -2653,6 +2707,7 @@
 								openFileMenu(event, file, group);
 							},
 							onMouseEnter: (event) => scheduleFileTip(event, file, group, "file"),
+							onMouseMove: filesOnly ? moveFileTip : undefined,
 							onMouseLeave: scheduleFileTipClose,
 							onPointerDown: cancelFileTip,
 							// 键盘可达性：Shift+F10 / 菜单键等价于右键，保留原来的文件操作入口。
@@ -2688,6 +2743,7 @@
 							className: "hud-git-dir-row",
 							style: depth === 0 ? undefined : { paddingLeft: depth * GIT_TREE_INDENT },
 							onMouseEnter: (event) => scheduleFileTip(event, node, group, "folder"),
+							onMouseMove: filesOnly ? moveFileTip : undefined,
 							onMouseLeave: scheduleFileTipClose,
 							onPointerDown: cancelFileTip,
 							// v0.21.1：文件夹行右键菜单（与文件行同构：暂存 / 移出暂存 / 撤销 / 加入 .gitignore）
@@ -2924,7 +2980,12 @@
 										readOnly: aiConfirming,
 										value: aiConfirming ? t("gitAiConfirmHint") : commitMessage,
 										onFocus: cancelAiConfirmation,
-										onChange: (event) => { if (!aiConfirming) setCommitMessage(event.target.value); },
+										onChange: (event) => {
+											if (aiConfirming) return;
+											// 用户开始手写后，迟到的 AI 消息不能覆盖草稿。
+											cancelAiRequest();
+											setCommitMessage(event.target.value);
+										},
 									}),
 									react.createElement("div", { className: "hud-commit-actions" },
 										react.createElement("button", {
@@ -3187,6 +3248,7 @@
 						react.createElement("div", {
 							className: "hud-info-tip",
 							role: "tooltip",
+							ref: filesOnly ? (node) => { fileTipNode.current = node; positionFileTip(node); } : undefined,
 							style: filesOnly ? { ...fileTip.style, pointerEvents: "none" } : fileTip.style,
 							onMouseEnter: cancelFileTipClose,
 							onMouseLeave: scheduleFileTipClose,
@@ -3277,6 +3339,7 @@
 												// v0.22.0：当前分支不显示删除按钮；悬停显示「删除」，点击后换成「取消 + 确认」。
 												current ? null : react.createElement("span", {
 													className: "hud-branch-actions",
+													"data-confirming": confirming,
 													onClick: (event) => event.stopPropagation(),
 													onContextMenu: (event) => { event.preventDefault(); event.stopPropagation(); },
 												},

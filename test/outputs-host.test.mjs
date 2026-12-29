@@ -347,3 +347,28 @@ test("outputs：冷读也找不到会话时返回 404", { timeout: 30000 }, asyn
     assert.equal(body.ok, false);
   } finally { await cleanupRepo(root); }
 });
+
+test("Office 产物资源地址使用绝对路径，文件名中的中文、空格和 # 可还原", async () => {
+  const root = await createRepo("hud-office-");
+  try {
+    const paths = ["docs/会议 纪要#1.docx", "docs/表格.xlsx", "docs/演示.PPTX", "docs/a.md"];
+    await Promise.all(paths.slice(0, 3).map(path => writeFile(join(root, path), "fixture")));
+    const services = fixtureServices(root, []);
+    services.sessions.get = () => ({
+      header: { cwd: root },
+      snapshotEvents: () => paths.map((file_path, seq) => ({
+        type: "tool/call", seq: seq + 1, time: 1000 + seq,
+        data: { turn: 1, name: "write", arguments: JSON.stringify({ file_path }) },
+      })),
+    });
+    const { call } = createHarness(root, services);
+    const body = await call("outputs");
+    for (const path of paths) {
+      const file = body.files.find(item => item.path === path);
+      assert.ok(file, path);
+      const expected = path.endsWith(".md") ? path : file.absolutePath.replaceAll("\\", "/");
+      assert.equal(decodeURIComponent(file.address), "dsh-resource://file/session/fixture/" + expected);
+      assert.equal(file.address.includes("#"), false);
+    }
+  } finally { await cleanupRepo(root); }
+});

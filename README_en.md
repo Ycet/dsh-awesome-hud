@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.5)](#️-upgrade-notes-v011x--v0275)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.6)](#️-upgrade-notes-v011x--v0276)
 - [📄 License](#-license)
 
 ---
@@ -228,7 +228,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.5
+dsh plugin --profile web add dsh-awesome-hud@0.27.6
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -240,7 +240,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.5
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.5"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.6"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -258,7 +258,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.5/dsh-awesome-hud-0.27.5.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.6/dsh-awesome-hud-0.27.6.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -271,7 +271,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.5
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.6
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -329,7 +329,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
-Current baseline: **1423 tests / 1420 passed / 0 failed / 3 skipped**.
+Current baseline: **1434 tests / 1431 passed / 0 failed / 3 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -353,10 +353,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.5)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.6)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.6** Retry AI commit messages after a timeout. Closing the dialog cancels the pending request. Fixed Office file paths in Outputs. Plugin version checks retry once on network failure. Subagent cards match Session spacing, and changed file tips follow the pointer. With the right sidebar open, switch directly from the official session panel to the HUD and close it without a flash.
 
 **v0.27.5** The Session module shows workspace folders and opens the official DSH workspace editor. Added folder path previews and typed image references. Fixed the note toolbar lingering after copying and the clear confirmation appearing behind floating windows.
 

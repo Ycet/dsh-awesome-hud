@@ -81,7 +81,7 @@
 			 * @param ref 名称区外层容器的 ref。
 			 * @returns {{side:"start"|"end", gap:number}} 给官方 HoverCard 的定位参数。
 			 */
-			function useHoverCardLayout(ref) {
+			function useHoverCardLayout(ref, folded) {
 				const [layout, setLayout] = react.useState(() => ({
 					side: getPanelSide() === "left" ? "end" : "start",
 					gap: HUD_HOVERCARD_GAP,
@@ -93,10 +93,13 @@
 						const el = ref.current;
 						if (el === null || el === undefined || typeof el.getBoundingClientRect !== "function") return;
 						if (typeof document === "undefined" || typeof document.querySelector !== "function") return;
-						const panel = document.querySelector(".hud-panel");
+						const panel = el.closest?.(".hud-panel") ?? document.querySelector(".hud-panel");
 						if (panel === null || panel === undefined || typeof panel.getBoundingClientRect !== "function") return;
 						panelNode = panel;
-						const next = hudHoverCardLayout(getPanelSide(), el.getBoundingClientRect(), panel.getBoundingClientRect());
+						// 子智能体列表左右有内边距，官方悬停锚点是行外层的 span。
+						const anchor = el.classList?.contains("hud-activity-list") ? el.firstElementChild : el;
+						if (!anchor) return;
+						const next = hudHoverCardLayout(getPanelSide(), anchor.getBoundingClientRect(), panel.getBoundingClientRect());
 						if (!Number.isFinite(next.gap)) return;
 						setLayout((prev) => (prev.side === next.side && prev.gap === next.gap ? prev : next));
 					};
@@ -120,7 +123,7 @@
 						observer?.disconnect();
 						if (typeof window !== "undefined" && typeof window.removeEventListener === "function") window.removeEventListener("resize", measure);
 					};
-				}, []);
+				}, [folded]);
 				return layout;
 			}
 			/**

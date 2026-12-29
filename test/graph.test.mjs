@@ -21,12 +21,12 @@ test("parseRefs：HEAD -> 分支 / 标签 / 远程分支", () => {
 test("parseGitLogOutput：保留多行正文和文件清单，文件名可以包含换行和制表符", () => {
 	const message = "修复弹窗\n\n正文开始\nA\t不是文件\n\n末行";
 	const text = [
-		"", "a".repeat(40), "b".repeat(40) + " " + "d".repeat(40), "HEAD -> dev", "修复弹窗", "2 hours ago", message + "\n",
+		"", "a".repeat(40), "b".repeat(40) + " " + "d".repeat(40), "HEAD -> dev", "修复弹窗", "2 hours ago", "2026-12-29T08:07:59+08:00", message + "\n",
 		"\nM", "lib/client.js", "A", "assets/copy.svg", "R100", "old\t.ts", "lib/graph\n.ts",
-		"", "b".repeat(40), "", "", "首个提交", "3 days ago", "首个提交\n",
+		"", "b".repeat(40), "", "", "首个提交", "3 days ago", "2026-12-26T21:12:00-05:00", "首个提交\n",
 		"\nD", "gone.js",
-		"", "not-a-hash", "", "", "非法", "now", "忽略\n", "\nA", "after-illegal.js",
-		"", "d".repeat(40), "", "", "", "now", "",
+		"", "not-a-hash", "", "", "非法", "now", "", "忽略\n", "\nA", "after-illegal.js",
+		"", "d".repeat(40), "", "", "", "now", "", "",
 		"",
 	].join("\0");
 	const commits = parseGitLogOutput(text);
@@ -37,6 +37,7 @@ test("parseGitLogOutput：保留多行正文和文件清单，文件名可以包
 	assert.equal(commits[0].subject, "修复弹窗");
 	assert.equal(commits[0].message, message);
 	assert.equal(commits[0].date, "2 hours ago");
+	assert.equal(commits[0].committedAt, "2026-12-29T08:07:59+08:00");
 	assert.deepEqual(commits[0].files, [
 		{ status: "M", path: "lib/client.js", oldPath: null },
 		{ status: "A", path: "assets/copy.svg", oldPath: null },

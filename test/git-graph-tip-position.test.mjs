@@ -185,8 +185,40 @@ test("接线：Git graph 保持上下定位，浮窗/侧栏变更文件改用鼠
   const scheduleStart = source.indexOf("const scheduleFileTip = (event, target, group, kind) => {");
   const scheduleEnd = source.indexOf("react.useEffect(() => {", scheduleStart);
   const schedule = source.slice(scheduleStart, scheduleEnd);
-  assert.match(schedule, /const pointer = hudPointerOf\(event, anchorEl\);/);
+  assert.match(schedule, /filePointerRef.current = hudPointerOf\(event, anchorEl\);/);
   assert.match(schedule, /filesOnly \? hudPointerTipStyle\(pointer, 340, 220\) : hudOutsideTipStyle\(anchorEl, 340\)/);
+});
+
+test("Git graph 悬停框单列创建时间，旧数据或无效时间不留空行", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const committedAt = "2026-12-29T08:07:59+08:00";
+  const commits = [committedAt, undefined, "invalid"].map((stamp, i) => ({
+    hash: String(i).repeat(40), subject: "标题", message: "标题\n\n正文", date: "2 hours ago", committedAt: stamp,
+  }));
+  const client = hudClient({
+    current: "fixture", state: { current: "fixture", byId: { fixture: { cwd: "/repo" } } },
+    respond: () => ({ ok: true, commits, currentBranch: "main" }),
+  });
+  const git = moduleOf(client.panel(), "GitModule");
+  const render = client.mount({ ...git, props: { ...git.props, fold: false, git: { isRepo: true, branch: "main", files: [] } } });
+  await nodes(render()).find((node) => node.props.title === "gitGraph").props.onClick();
+  const graph = client.mount(moduleOf(render(), "GitGraphView"));
+  const anchor = { getBoundingClientRect: () => ({ left: 50, right: 750, top: 700, bottom: 740 }) };
+  for (const [i, commit] of commits.entries()) {
+    nodes(graph()).filter((node) => node.props.className === "hud-git-head")[i].props.onMouseEnter({ currentTarget: anchor });
+    t.mock.timers.tick(500);
+    const tip = nodes(graph()).find((node) => node.props.className === "hud-git-tip");
+    assert.equal(tip.props["data-placement"], "above");
+    const rows = tip.children.filter(Boolean);
+    assert.equal(rows[0].children[0], commit.message);
+    assert.equal(rows[1].children[0], `${commit.hash} · ${commit.date}`);
+    assert.equal(rows.length, i === 0 ? 3 : 2);
+    if (i === 0) {
+      assert.equal(rows[2].type, "time");
+      assert.equal(rows[2].props.dateTime, committedAt);
+      assert.equal(rows[2].children[0], "hoverCreatedAt");
+    }
+  }
 });
 
 test("浮窗文件行悬停卡：按鼠标事件坐标放在鼠标左侧，placement 不进入内联样式", (t) => {
@@ -201,9 +233,13 @@ test("浮窗文件行悬停卡：按鼠标事件坐标放在鼠标左侧，place
   };
   const render = client.mount({ ...git, props: { ...git.props, fold: false, git: snapshot, filesOnly: true } });
   const row = nodes(render()).find((node) => node.props?.className === "hud-git-file-btn");
-  row.props.onMouseEnter({ currentTarget: anchor, clientX: 1200, clientY: 150 });
-  t.mock.timers.tick(200);
-  const tip = nodes(render()).find((node) => node.props?.className === "hud-info-tip");
+  row.props.onMouseEnter({ currentTarget: anchor, clientX: 80, clientY: 150 });
+  t.mock.timers.tick(100);
+  row.props.onMouseMove({ currentTarget: anchor, clientX: 1200, clientY: 150 });
+  t.mock.timers.tick(100);
+  const active = nodes(render());
+  const tip = active.find((node) => node.props?.className === "hud-info-tip");
+  const activeRow = active.find((node) => node.props?.className === "hud-git-file-btn");
   assert.ok(tip, "200ms 后显示悬停卡");
   // 视口 1280×800：鼠标右侧只剩 62px，自动翻到左侧；右缘 = 视口宽 - 鼠标 x + 10。
   assert.equal(tip.props.style.right, 90);
@@ -211,6 +247,16 @@ test("浮窗文件行悬停卡：按鼠标事件坐标放在鼠标左侧，place
   assert.equal(tip.props.style.top, 140);
   assert.equal(tip.props.style.maxWidth, 340);
   assert.equal(tip.props.style.placement, undefined, "placement 不能作为内联样式输出");
+  const node = { style: {}, getBoundingClientRect: () => ({ height: 300 }) };
+  tip.props.ref(node);
+  activeRow.props.onMouseMove({ currentTarget: anchor, clientX: 100, clientY: 790 });
+  assert.equal(node.style.left, "110px");
+  assert.equal(node.style.right, "");
+  assert.equal(node.style.top, "492px", "测量换行后的真实高度，保留 8px 边距");
+  activeRow.props.onMouseMove({ currentTarget: anchor, clientX: 1200, clientY: 200 });
+  assert.equal(node.style.left, "");
+  assert.equal(node.style.right, "90px");
+  assert.equal(node.style.top, "190px");
 });
 
 test("样式：悬停框限制在视口内并允许内部滚动，悬停卡文字在框内换行", () => {

@@ -527,3 +527,48 @@ test("同时有正式版和预发布版时优先正式版，旧端保留当前�
   assert.deepEqual(older.calls.toast, [{ message: zh.pluginsUpdateInManager, tone: "info" }]);
   assert.deepEqual(older.calls.rpc, []);
 });
+
+test("慢速版本查询超过 20 秒仍能打开官方确认窗口，网络故障只重试一次", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const manager = nativePluginManager();
+  const world = makeWorld({ registry: manager.registry });
+  const original = manager.face.checkVersions;
+  let attempts = 0;
+  manager.face.checkVersions = (name) => {
+    if (++attempts === 1) {
+      setTimeout(() => manager.publish({ versions: { [name]: { phase: "done", list: {
+        status: "refused", problem: "network",
+      } } } }), 21000);
+    } else {
+      manager.publish({ versions: { [name]: { phase: "checking" } } });
+      original(name);
+    }
+  };
+  const button = byClass(openList(world, baseProps(world, [otherRow])), "hud-ic-btn hud-plugin-update")[0];
+  button.props.onClick();
+  t.mock.timers.tick(21000);
+  await new Promise(setImmediate);
+  t.mock.timers.tick(500);
+  await new Promise(setImmediate);
+  assert.equal(attempts, 2);
+  assert.deepEqual(manager.nativeCalls, [[otherRow.name, "1.3.0"]]);
+  assert.deepEqual(world.calls.toast, []);
+  manager.face.closeUpdate();
+});
+
+test("版本已变化或不再兼容时不打开更新窗口，也不自动重试", async () => {
+  const manager = nativePluginManager();
+  const world = makeWorld({ registry: manager.registry });
+  let attempts = 0;
+  manager.face.checkVersions = name => {
+    attempts += 1;
+    manager.publish({ versions: { [name]: { phase: "done", list: {
+      status: "listed", installed: otherRow.version, versions: [{ version: "1.3.0", bundle: true, incompatible: {} }],
+    } } } });
+  };
+  byClass(openList(world, baseProps(world, [otherRow])), "hud-ic-btn hud-plugin-update")[0].props.onClick();
+  await new Promise(setImmediate);
+  assert.equal(attempts, 1);
+  assert.deepEqual(manager.nativeCalls, []);
+  assert.equal(world.calls.toast[0].tone, "error");
+});

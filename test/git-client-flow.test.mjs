@@ -33,6 +33,7 @@ function createStub(extra = {}) {
   const calls = [];
   const toasts = [];
   const context = vm.createContext({
+    AbortController, setTimeout, clearTimeout, aiRequestRef: { current: null },
     call: async (method, payload) => {
       calls.push({ method, payload });
       const failure = context.__failure;
@@ -441,4 +442,56 @@ test('v0.20.0：变更文件行改为「文件名 + 灰色相对目录」，保�
   // 3) 样式：文件名 500 字重、目录 11.5px 灰色次要色，与「产物」模块的文件行一致。
   assert.match(clientSource, /\.hud-change-name\{flex:0 1 auto;max-width:45%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var\(--dsw-alias-label-primary\)\}/);
   assert.match(clientSource, /\.hud-change-dir\{flex:1 1 0;min-width:0;padding-right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11\.5px;line-height:18px;color:var\(--dsw-alias-label-secondary\)\}/);
+});
+
+test('AI 提交信息：转发层无响应时解除生成状态，重试后旧响应不回填', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const requests = [];
+  const busy = [];
+  const messages = [];
+  const { context, toasts } = createStub({ globals: {
+    stagedCount: 1, setAiBusy: value => busy.push(value), setCommitMessage: text => messages.push(text),
+    call: (_, payload, signal) => new Promise(resolve => requests.push({ resolve, signal })),
+  } });
+  const generate = loadHandler(context, 'doAiGenerate');
+  const first = generate();
+  await generate();
+  assert.equal(requests.length, 1);
+  t.mock.timers.tick(75000);
+  await first;
+  assert.equal(requests[0].signal.aborted, true);
+  assert.deepEqual(busy, [true, false]);
+  assert.deepEqual(toasts, [{ text: 'gitAiTimeout', kind: 'error' }]);
+  const second = generate();
+  requests[1].resolve({ message: '新请求' });
+  await second;
+  requests[0].resolve({ message: '旧请求' });
+  await new Promise(setImmediate);
+  assert.deepEqual(messages, ['新请求']);
+  assert.deepEqual(busy, [true, false, true, false]);
+});
+
+test('关闭提交弹窗后立即重开，旧请求不能清除新请求的忙碌状态', async () => {
+  const requests = [];
+  const busy = [];
+  const messages = [];
+  const { context, toasts } = createStub({ globals: {
+    stagedCount: 1, setAiBusy: value => busy.push(value), setCommitMessage: text => messages.push(text),
+    call: (_, payload, signal) => new Promise(resolve => requests.push({ resolve, signal })),
+    setCommitOpen() {}, react: { useCallback: fn => fn },
+  } });
+  const generate = loadHandler(context, 'doAiGenerate');
+  const cancel = clientSource.slice(clientSource.indexOf('const cancelAiRequest ='), clientSource.indexOf('useLayoutEffect(() => cancelAiRequest'));
+  const close = loadHandler(context, 'closeCommit', cancel);
+  const first = generate();
+  close();
+  const second = generate();
+  await first;
+  assert.equal(requests[0].signal.aborted, true);
+  assert.deepEqual(busy, [true, false, true]);
+  requests[0].resolve({ message: '旧消息' });
+  requests[1].resolve({ message: '新消息' });
+  await second;
+  assert.deepEqual(messages, ['新消息']);
+  assert.deepEqual(toasts, []);
 });

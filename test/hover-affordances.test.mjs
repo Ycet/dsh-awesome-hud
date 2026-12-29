@@ -213,6 +213,7 @@ test("悬停框文案：相对时间与创建时间对齐官方口径", () => {
   assert.equal(hudAgoLabel(undefined), null, "没有时间戳返回 null，调用方据此省略该行");
 
   const created = hudCreatedLabel(Date.UTC(2026, 8, 10, 12, 20));
+  assert.equal(hudCreatedLabel("2026-09-10T20:20:59+08:00"), created, "Git 提交时间按本地时区显示到分钟，不四舍五入");
   assert.match(created, /^创建于 \d{4}年\d{1,2}月\d{1,2}日 \d{1,2}:\d{2}$/, "与官方同款绝对时间");
   assert.equal(hudCreatedLabel(undefined), null);
 });
@@ -287,4 +288,26 @@ test("工作区逐行列出带图标的全路径，文件夹单独悬停 200ms �
   assert.equal(card.props.side, "start");
   assert.ok(textsOf(card.props.content).includes(paths[0]));
   assert.equal(card.props.anchor.children[0].props.title, undefined);
+});
+
+test("子智能体悬停框从内容行起算，左右面板外均保留 10px", () => {
+  for (const side of ["right", "left"]) {
+    const panel = { getBoundingClientRect: () => ({ left: 100, right: 400 }) };
+    const list = {
+      classList: { contains: key => key === "hud-activity-list" },
+      getBoundingClientRect: panel.getBoundingClientRect,
+      firstElementChild: { getBoundingClientRect: () => ({ left: 114, right: 386 }) },
+    };
+    let layout;
+    const context = vm.createContext({
+      HUD_HOVERCARD_GAP: 10, getPanelSide: () => side,
+      document: { querySelector: () => panel },
+      react: { useState: init => [init(), update => { layout = update(init()); }] },
+      useLayoutEffect: fn => fn(), subscribeHud() {}, subscribeSidebar() {}, subscribePanelPrefs() {},
+    });
+    vm.runInContext([extractFunction("hudHoverCardLayout"), extractFunction("useHoverCardLayout")].join("\n"), context);
+    context.useHoverCardLayout({ current: list }, false);
+    assert.equal(layout.side, side === "right" ? "start" : "end");
+    assert.equal(layout.gap, 24);
+  }
 });
