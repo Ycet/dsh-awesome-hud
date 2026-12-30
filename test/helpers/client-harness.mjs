@@ -13,7 +13,7 @@ export function clientSettingRules(...names) {
 
 // 执行完整客户端 bundle，保留真实的 slot 组件、请求、共享快照和存储逻辑。
 // React 适配器仅记录元素与 effect；测试手动重渲染，避免依赖桌面进程或网络。
-export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSessions = [], current, windows = false, fullscreen = false,
+export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSessions = [], current, windows = false, fullscreen = false, language,
   storage = {}, workspaceApi = {}, extraServices = {}, primitives = null, querySelector = () => null,
   // v0.19.0：便笺图片走 IndexedDB / URL.createObjectURL，测试可按需注入这两个平台对象。
   globals = {}, reactOverrides = {}, reactDomOverrides = {},
@@ -53,7 +53,11 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
   };
   const ctx = {
     get: key => services[key], uiSession: services.uiSession,
-    locale: { register: (ns, dicts) => { dictionaries.push(dicts); }, bind: () => key => key },
+    locale: {
+      register: (ns, dicts) => { dictionaries.push(dicts); },
+      bind: () => key => dictionaries[0]?.[language]?.[key] ?? key,
+      getSnapshot: language ? () => ({ active: language }) : undefined,
+    },
     effect: (fn, label) => {
       if (effectFilter(label)) fn();
       if (label?.includes('sidebar watcher')) sidebarEffect = fn;

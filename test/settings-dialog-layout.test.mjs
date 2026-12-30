@@ -12,11 +12,6 @@ import {
   defaultPanelSettings,
   normalizePanelSettings,
   DEFAULT_OUTPUT_EXTENSIONS,
-  defaultOutputSettings,
-  normalizeOutputMaxCount,
-  normalizeOutputExtension,
-  normalizeOutputExtensions,
-  normalizeOutputSettings,
   defaultPluginsSettings,
   normalizePluginsSettings,
   defaultMcpSettings,
@@ -47,7 +42,8 @@ function createRuntime(primitives, options = {}) {
   const refs = [];
   let cursor = 0;
   const context = vm.createContext({
-    ...clientSettingRules('normalizePinned'),
+    // 使用发布客户端的草稿转换，避免宿主迁移字段掩盖重复转换问题。
+    ...clientSettingRules('normalizePinned', 'normalizeOutputExtension', 'outputSettingsValues', 'clampOutputMaxCount', 'defaultOutputValues'),
     // primitives 缺失时 officialControl 返回 null → 走本地回退控件
     primitives,
     Icon: 'Icon',
@@ -90,11 +86,6 @@ function createRuntime(primitives, options = {}) {
     OUTPUT_EXT_MAX_TAGS: 40,
     OUTPUT_EXT_MAX_LENGTH: 10,
     DEFAULT_OUTPUT_EXTENSIONS,
-    defaultOutputSettings,
-    normalizeOutputMaxCount,
-    normalizeOutputExtension,
-    normalizeOutputExtensions,
-    normalizeOutputSettings,
     defaultPluginsSettings,
     normalizePluginsSettings,
     defaultMcpSettings,
@@ -168,6 +159,9 @@ function createRuntime(primitives, options = {}) {
      ${extractFunction('HudSwitch')}
      ${extractFunction('HudSegmented')}
      ${extractFunction('HudNumberStepper')}
+     const defaultOutputSettings = defaultOutputValues;
+     const normalizeOutputMaxCount = clampOutputMaxCount;
+     ${extractFunction('normalizeOutputSettings')}
      ${extractFunction('HudTagInput')}
      ${extractFunction('sameOutputExtensions')}
      ${extractFunction('sameOutputSettings')}
@@ -685,14 +679,12 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
   // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）；v0.22.0 再追加第 9 个（产物设置）；随后再追加第 10 个（计划清单设置）；
   assert.equal(calls[0].length, 10);
   assert.equal(calls[0][7], '', '未置顶时提交空字符串');
-  // v0.23.0：产物设置新增手动添加开关（与迁移标记一起随确认提交）。
-  assert.deepEqual(calls[0][8], {
+  // v0.23.0：产物设置提交用户可编辑字段，迁移标记由宿主管理。
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][8])), {
     maxCount: 10,
     previewCount: 5,
     extensions: DEFAULT_OUTPUT_EXTENSIONS,
     manualAdd: false,
-    // 迁移标记随设置模型返回，但宿主保存时无条件置 1，客户端不可写。
-    migrated: 0,
   }, '默认产物设置随确认提交');
 });
 
@@ -1092,3 +1084,39 @@ test('产物折叠数量可单独保存，重新打开后可恢复默认 5 个',
   action(tree, 'confirm').props.onClick();
   assert.equal(calls[1][8].previewCount, 5);
 });
+
+for (const extension of ['json', 'zip', 'tar', 'gz', 'tgz', 'rar', '7z']) {
+  test(`仅添加 ${extension} 监控格式即可保存，重开后可删除和恢复默认`, () => {
+    const calls = [];
+    const create = outputs => {
+      const runtime = createRuntime(null);
+      runtime.render(baseProps({ outputs, onConfirm: (...args) => calls.push(args[8]) }));
+      return runtime;
+    };
+    const runtime = create({ maxCount: 10, previewCount: 3, extensions: DEFAULT_OUTPUT_EXTENSIONS });
+    const save = tree => nodes(tree).find(node => node.props?.['data-kind'] === 'confirm').props;
+    const tags = tree => byClass(tree, 'hud-tag').map(node => node.children[0]);
+    const add = tree => byClass(tree, 'hud-tag-field')[0].props.onKeyDown({
+      key: 'Enter', currentTarget: { value: '.' + extension.toUpperCase() }, preventDefault() {},
+    });
+    assert.equal(save(runtime.element).disabled, true);
+    add(runtime.element);
+    const changed = runtime.render();
+    assert.equal(tags(changed).at(-1), extension);
+    assert.equal(save(changed).disabled, false, '添加标签后保存按钮应激活');
+    save(changed).onClick();
+    assert.deepEqual(Array.from(calls[0].extensions), [...DEFAULT_OUTPUT_EXTENSIONS, extension]);
+    assert.equal(calls[0].previewCount, 3);
+    const reopened = create({ ...calls[0], migrated: 1 });
+    assert.equal(tags(reopened.element).at(-1), extension);
+    assert.equal(save(reopened.element).disabled, true);
+    byClass(reopened.element, 'hud-tag-remove').at(-1).props.onClick();
+    assert.equal(save(reopened.render()).disabled, false);
+    add(reopened.element);
+    assert.equal(save(reopened.render()).disabled, true, '还原原列表后不应重复保存');
+    byClass(reopened.element, 'hud-tag-reset')[0].props.onClick();
+    save(reopened.render()).onClick();
+    assert.deepEqual(Array.from(calls[1].extensions), DEFAULT_OUTPUT_EXTENSIONS);
+    assert.equal(calls[1].previewCount, 3);
+  });
+}

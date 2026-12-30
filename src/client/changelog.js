@@ -1,4 +1,8 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.8", date: "2026-12-30", groups: [
+					{ title: "changelogGroupExperience", items: ["changelog0278Activity"] },
+					{ title: "changelogGroupFix", items: ["changelog0278ArchiveSettings"] },
+				] },
 				{ version: "v0.27.7", date: "2026-12-29", groups: [
 					{ title: "changelogGroupFeature", items: ["changelog0277Activity", "changelog0277NoteDrop", "changelog0277OutputPreview"] },
 					{ title: "changelogGroupExperience", items: ["changelog0277SelfUpdate", "changelog0277HandoffName"] },
@@ -84,12 +88,6 @@
 				{ version: "v0.25.1", date: "2026-12-15", groups: [
 					{ title: "changelogGroupFeature", items: ["changelog0251StatusElapsed"] },
 					{ title: "changelogGroupExperience", items: ["changelog0251HoverSurface", "changelog0251HoverInfo", "changelog0251HoverOutside", "changelog0251HoverDismiss"] },
-				] },
-				{ version: "v0.25.0", date: "2026-12-15", groups: [
-					{ title: "changelogGroupFeature", items: ["changelog0243DotsSession", "changelog0243DotsRows", "changelog0243PageSize", "changelog0243ViewAll", "changelog0250Connectors", "changelog0250Gear"] },
-					{ title: "changelogGroupExperience", items: ["changelog0243HoverCards", "changelog0243HoverCardRows", "changelog0243Tooltip", "changelog0250RowStyle"] },
-					{ title: "changelogGroupChange", items: ["changelog0243NoPopup"] },
-					{ title: "changelogGroupFix", items: ["changelog0243NoteSpace", "changelog0243Compacting", "changelog0250ManagerRows"] },
 				] },
 			];
 

@@ -175,9 +175,11 @@ test("上下文模块接线：标题、占用格式、分段进度条、统计�
 	assert.match(source, /className: "hud-context-stat"/);
 	assert.match(source, /className: "hud-context-activity"/);
 	assert.match(source, /className: "hud-context-activity-item"/);
-	// 英文主题下活动统计固定两行、每行两个；文字样式对齐 dsh-context（11px 三级色、下划线悬停）。
-	assert.match(source, /"data-layout": contextEnglish \? "en" : "zh"/);
-	assert.match(source, /activityItems\.slice\(0, 2\), "line-1"\), activityLineNode\(activityItems\.slice\(2, 4\), "line-2"\)/);
+	// 英文活动统计四项共用同一行和字号。
+	assert.match(source, /contextActivityAgents: "subagents"/);
+	assert.match(source, /contextTipAgentsTitle: "Subagents"/);
+	assert.match(source, /activityItems\.flatMap/);
+	assert.match(source, /\.hud-context-activity-row\[data-layout=en\][^{]*\{flex-wrap:nowrap/);
 	assert.match(source, /\.hud-context-activity\{[^}]*font-size:11px;line-height:18px;color:var\(--dsw-alias-label-tertiary\)/);
 	assert.match(source, /\.hud-context-activity-value\{color:var\(--dsw-alias-label-primary\);font-variant-numeric:tabular-nums;font-weight:600\}/);
 	assert.match(source, /className: "hud-context-activity-value"/);

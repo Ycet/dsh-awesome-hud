@@ -288,32 +288,14 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
   // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
   assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries.at(-1).version, 'v0.25.0', 'v0.24.2 已移出 20 条窗口');
+  assert.equal(entries.at(-1).version, 'v0.25.1', 'v0.25.0 已移出 20 条窗口');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
   assert.equal(entries.some((entry) => entry.version === 'v0.21.3'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.2'), false, '超出 20 条的旧版本不再保留');
-  // v0.25.0：合并原 v0.24.3 的条目与本次 MCP 连接器改动，固定分组按顺序只列非空分类。
-  assert.deepEqual(
-    groupTitles('v0.25.0'),
-    ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupChange', 'changelogGroupFix'],
-    'v0.25.0 的四个分类',
-  );
-  assert.equal(entries.some((entry) => entry.version === 'v0.24.3'), false, 'v0.24.3 的内容已并入 v0.25.0');
-  // 原 v0.24.3 的条目仍保留在 v0.25.0 的对应分组里。
-  const v0250 = entries.find((entry) => entry.version === 'v0.25.0');
-  const itemsOf0250 = (groupTitle) => v0250.groups.find((group) => group.title === groupTitle)?.items ?? [];
-  for (const key of ['changelog0243DotsSession', 'changelog0243DotsRows', 'changelog0243PageSize', 'changelog0243ViewAll', 'changelog0250Connectors', 'changelog0250Gear']) {
-    assert.ok(itemsOf0250('changelogGroupFeature').includes(key), `新增功能应包含 ${key}`);
-  }
-  for (const key of ['changelog0243HoverCards', 'changelog0243HoverCardRows', 'changelog0243Tooltip', 'changelog0250RowStyle']) {
-    assert.ok(itemsOf0250('changelogGroupExperience').includes(key), `体验优化应包含 ${key}`);
-  }
-  assert.deepEqual(Array.from(itemsOf0250('changelogGroupChange')), ['changelog0243NoPopup']);
-  for (const key of ['changelog0243NoteSpace', 'changelog0243Compacting', 'changelog0250ManagerRows']) {
-    assert.ok(itemsOf0250('changelogGroupFix').includes(key), `问题修复应包含 ${key}`);
-  }
+  assert.deepEqual(groupTitles('v0.27.8'), ['changelogGroupExperience', 'changelogGroupFix']);
+  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog0278Activity']);
   // v0.25.2：便笺 @ 文件选择修复归类为问题修复，不再放在体验优化。
   assert.deepEqual(
     groupTitles('v0.25.2'),

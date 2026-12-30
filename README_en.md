@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.7)](#️-upgrade-notes-v011x--v0277)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.8)](#️-upgrade-notes-v011x--v0278)
 - [📄 License](#-license)
 
 ---
@@ -231,7 +231,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.7
+dsh plugin --profile web add dsh-awesome-hud@0.27.8
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -243,7 +243,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.7
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.7"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.8"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -261,7 +261,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.7/dsh-awesome-hud-0.27.7.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.8/dsh-awesome-hud-0.27.8.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -274,7 +274,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.7
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.8
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -332,7 +332,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
-Current baseline: **1455 tests / 1450 passed / 0 failed / 5 skipped**.
+Current baseline: **1471 tests / 1465 passed / 0 failed / 6 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -356,10 +356,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.7)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.8)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.8** Save settings now works when the only change is adding an archive type such as zip to Outputs. English activity counts in Context stay on one line. All four counts and labels scale down together when needed, with a minimum size of 10 px.
 
 **v0.27.7** Handoff documents use unique filenames based on the date and topic, and the English UI uses the `-handoff-document.md` suffix. Fixed unexpected main session turns triggered by handoff reports. Fixed plans submitted through `run_code` not appearing in the Plans list. Choose 1–20 files for the collapsed Outputs list, with 5 shown by default. Drop images into a note in the floating editor or sidebar. Turn off **Show activity counts** in HUD settings → Context to hide the counts shown by default. Confirming a dsh-awesome-hud update opens the official plugin manager with the progress dialog.
 

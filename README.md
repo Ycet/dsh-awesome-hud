@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.27.7）](#️-升级说明v011x--v0277)
+- [⬆️ 升级说明（v0.11.x → v0.27.8）](#️-升级说明v011x--v0278)
 - [📄 许可证](#-许可证)
 
 ---
@@ -231,7 +231,7 @@
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.27.7
+dsh plugin --profile web add dsh-awesome-hud@0.27.8
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -243,7 +243,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.7
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.7"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.8"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -261,7 +261,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.7/dsh-awesome-hud-0.27.7.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.8/dsh-awesome-hud-0.27.8.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -274,7 +274,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.7
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.8
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -332,7 +332,7 @@ npm run changelog:date
 
 「更新日志」最新版本的日期由 `scripts/changelog-date.mjs` 把关：已发布到 npm 的版本日期永久冻结；尚未发布的版本在有未提交改动（`lib/client.js`、`lib/index.js`、`package.json`）时取写入日期，工作树干净时取这三个文件最后一次提交的日期，不一致就自动对齐；npm 查询失败时跳过不改、只给提示（`package.json` 升了版本但还没补更新日志条目时同样跳过）。`npm test` 的 `pretest` 会先跑这一步。更新日志文案的口径（五类分组与顺序、句长与句数、标点、禁用词、不写实现细节）由 `test/changelog-ste.test.mjs` 把关。
 
-当前基线：**1462 tests / 1457 pass / 0 fail / 5 skipped**。
+当前基线：**1471 tests / 1465 pass / 0 fail / 6 skipped**。
 
 ```
 dsh-awesome-hud/
@@ -356,10 +356,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.27.7）
+## ⬆️ 升级说明（v0.11.x → v0.27.8）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.27.8** 修复仅在产物监控格式中添加 zip 等压缩包格式时，无法保存设置的问题。英文界面的上下文活动统计改为单行显示，子智能体标签统一为 `subagents`。空间不足时整行字号同步缩小，最小为 10px。
 
 **v0.27.7** 交接文档按日期和主题命名，重名时换名保存，英文界面使用 `-handoff-document.md` 后缀。修复交接子智能体主动发消息导致主会话意外继续执行的问题。修复通过 `run_code` 提交的计划不显示在计划清单中的问题。产物列表折叠时可显示 1–20 个文件，默认 5 个。便笺编辑浮窗和侧栏支持拖入图片。在「HUD 设置 → 上下文」中可关闭默认开启的「显示活动统计」。确认更新 dsh-awesome-hud 后，自动跳转到官方插件管理页，更新弹窗会显示进度。
 

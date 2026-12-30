@@ -3401,6 +3401,35 @@ window.__ModuleLoader__.load({
 				return { hasParts, extraLines, showsBreakdown: hasParts || extraLines.length > 0 };
 			}
 
+			// 英文活动行实测排版宽度。每次从原字号开始，避免面板变宽后仍沿用缩小的字号。
+			function watchContextActivityWidth(row) {
+				const reset = () => {
+					row.style.removeProperty("font-size");
+					row.style.removeProperty("--hud-activity-gap");
+				};
+				const fit = () => {
+					reset();
+					const available = row.clientWidth;
+					if (!available || row.scrollWidth <= available) return;
+					const base = parseFloat(getComputedStyle(row).fontSize);
+					// 数值、标签和分隔点共用字号。低于 10px 时改为收紧间距，极窄时保留横向滚动。
+					const size = Math.max(10, base * (available - 1) / row.scrollWidth);
+					row.style.fontSize = size + "px";
+					if (row.scrollWidth > available) row.style.setProperty("--hud-activity-gap", "0.14em");
+				};
+				fit();
+				const observer = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+				if (observer) observer.observe(row);
+				else window.addEventListener("resize", fit);
+				document.fonts?.addEventListener?.("loadingdone", fit);
+				return () => {
+					observer?.disconnect();
+					if (!observer) window.removeEventListener("resize", fit);
+					document.fonts?.removeEventListener?.("loadingdone", fit);
+					reset();
+				};
+			}
+
 			function ContextModule(props) {
 				const pressure = props.pressure;
 				const cacheHit = cacheHitPercent(props.usage);
@@ -3478,8 +3507,10 @@ window.__ModuleLoader__.load({
 					react.createElement("b", { className: "hud-context-activity-value" }, formatExactTokens(item.value)),
 					" ",
 					react.createElement("span", null, t(item.labelKey)));
-				const activityLineNode = (items, lineKey) => react.createElement("div", { className: "hud-context-activity-row", key: lineKey },
-					items.flatMap((item, index) => index === 0
+				const activityRef = react.useRef(null);
+				const activityLayout = { ref: activityRef, "data-layout": contextEnglish ? "en" : "zh" };
+				const activityLineNode = () => react.createElement("div", { className: "hud-context-activity-row", ...activityLayout },
+					activityItems.flatMap((item, index) => index === 0
 						? [activityItemNode(item)]
 						: [react.createElement("span", { key: `sep-${item.kind}`, className: "hud-context-activity-sep", "aria-hidden": "true" }, "·"), activityItemNode(item)]));
 				// v0.25.3：悬停态覆盖整个上下文模块区域，不再只由进度条自身触发。
@@ -3667,6 +3698,11 @@ window.__ModuleLoader__.load({
 				// v0.25.3：折叠态进度条悬停框额外展示活动统计、统计与用量；展开态保持原七类明细提示。
 				const contextTip = contextTipPresentation(props.fold === true, parts.length, statsLine, usageLine, activityTipItems);
 				const foldedTipLines = contextTip.extraLines;
+				// 展开行与折叠提示互斥，复用同一个测量入口。计数变化时重新测量，普通轮询不触发布局。
+				const activityVisible = activityRow !== null && (!props.fold || tip?.kind === "breakdown");
+				useLayoutEffect(() => {
+					if (contextEnglish && activityVisible && activityRef.current) return watchContextActivityWidth(activityRef.current);
+				}, [contextEnglish, activityVisible, props.fold, activityRow?.tools, activityRow?.commands, activityRow?.skills, activityRow?.agents]);
 				/** 工具 / 命令 / 技能 / 子 Agent 悬停卡：只做信息展示，不提供打开上下文标签页的入口。 */
 				const renderActivityTip = (kind) => {
 					const head = (title, summary) => react.createElement("div", { className: "hud-context-tip-head" },
@@ -3745,6 +3781,7 @@ window.__ModuleLoader__.load({
 									? react.createElement("div", {
 										key: line.kind,
 										className: "hud-context-tip-line hud-context-tip-activity",
+										...activityLayout,
 									},
 										line.items.map((item, index) => react.createElement(react.Fragment, { key: item.kind },
 											index === 0 ? null : react.createElement("span", { className: "hud-context-activity-sep", "aria-hidden": "true" }, "·"),
@@ -3881,11 +3918,7 @@ window.__ModuleLoader__.load({
 						props.fold === true || activityRow === null ? null : react.createElement("div", {
 							className: "hud-context-activity",
 							role: "list",
-							"data-layout": contextEnglish ? "en" : "zh",
-						},
-							contextEnglish
-								? [activityLineNode(activityItems.slice(0, 2), "line-1"), activityLineNode(activityItems.slice(2, 4), "line-2")]
-								: activityLineNode(activityItems, "line-1")),
+						}, activityLineNode()),
 						props.fold === true || (statsLineNode === null && usageLineNode === null) ? null : react.createElement("div", { className: "hud-context-stats" },
 							statsLineNode,
 							usageLineNode)),

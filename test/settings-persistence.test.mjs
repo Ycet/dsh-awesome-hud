@@ -218,11 +218,13 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
   });
   vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   await context.handler(false, { modules: { git: false }, usage: { codex: false }, context: { barStyle: "segmented", showActivity: false, showStats: false }, panel: { side: "left", newSessionOpen: true }, note: { maxCount: 8 } });
+  await context.handler(false, { outputs: { extensions: ["html", ".ZIP", "7z"] } });
   await context.handler(false, { outputs: { previewCount: 2 } });
   await context.handler(false, { outputs: { maxCount: 17 } });
   const restored = await context.handler(true, null);
   assert.equal(restored.outputs.previewCount, 2, '单独修改列表上限后仍保留折叠数量');
   assert.equal(restored.outputs.maxCount, 17);
+  assert.deepEqual(Array.from(restored.outputs.extensions), ["html", "zip", "7z"], "后续修改和读取时仍保留手动添加的压缩包格式");
   assert.equal(restored.modules.git, false);
   assert.equal(restored.usage.codex, false);
 		assert.deepEqual(JSON.parse(JSON.stringify(restored.context)), { barStyle: "segmented", showActivity: false, showStats: false, showUsage: true, showBreakdown: false });

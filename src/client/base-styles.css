@@ -80,7 +80,10 @@ button.hud-folder-body{cursor:pointer}
 .hud-context-stats{display:flex;flex-direction:column;gap:3px;padding:0 14px 10px}
 .hud-context-activity{display:flex;flex-direction:column;gap:3px;padding:0 14px 7px;font-size:11px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
 .hud-context-activity-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 0;min-width:0}
-.hud-context-activity[data-layout=en] .hud-context-activity-row{flex-wrap:nowrap}
+.hud-context-activity-row[data-layout=en],.hud-context-tip-activity[data-layout=en]{flex-wrap:nowrap;white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
+.hud-context-activity-row[data-layout=en]{padding:2px 5px;margin:-2px -5px}
+.hud-context-activity-row[data-layout=en]>*,.hud-context-tip-activity[data-layout=en]>*{flex:none}
+[data-layout=en]>.hud-context-activity-sep{padding:0 var(--hud-activity-gap,.36em)}
 .hud-context-activity-item{display:inline-block;white-space:nowrap;color:inherit;font:inherit;cursor:help;padding:2px 5px;margin:-2px -5px;border:0;border-radius:6px;background:0 0;transition:background .12s var(--ds-ease-in-out,ease)}
 .hud-context-activity-value{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;font-weight:600}
 .hud-context-activity-item:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
