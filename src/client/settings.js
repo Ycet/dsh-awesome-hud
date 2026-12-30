@@ -747,7 +747,8 @@
 					{ key: "module", title: "guideGroupModule", items: ["guideSessionShowNames", "guideSessionShowModel", "guideSessionShowTeam", "guideSessionWorkspaceMenu", "guideSessionPaths", "guideSessionSessionMenu", "guideSessionRename", "guideSessionNewPage"] },
 				] },
 				{ key: "context", title: "guideContextTitle", summary: "guideContextSummary", groups: [
-					{ key: "module", title: "guideGroupModule", items: ["guideContextShowBar", "guideContextShowRatio", "guideContextShowLines", "guideContextBreakdown", "guideContextActivity", "guideContextHoverBar", "guideContextHoverLines", "guideContextHoverPanel", "guideContextCompress", "guideContextHandoff", "guideContextFoldedBar"] },
+					{ key: "module", title: "guideGroupModule", items: ["guideContextShowBar", "guideContextShowRatio", "guideContextShowLines", "guideContextBreakdown", "guideContextActivity", "guideContextHoverBar", "guideContextHoverLines", "guideContextHoverPanel", "guideContextCompress", "guideContextFoldedBar"] },
+					{ key: "handoff", title: "guideGroupHandoff", items: ["guideContextHandoff", "guideContextReadHandoff", "guideContextHandoffList", "guideContextHandoffDraft"] },
 				] },
 				{ key: "usage", title: "guideUsageTitle", summary: "guideUsageSummary", groups: [
 					// 末两行是固定附录：两个关联插件的仓库地址（点击打开）。

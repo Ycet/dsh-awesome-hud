@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.9)](#️-upgrade-notes-v011x--v0279)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.10)](#️-upgrade-notes-v011x--v02710)
 - [📄 License](#-license)
 
 ---
@@ -93,6 +93,7 @@ A folded context module always keeps the usage bar and its folded tooltip while 
 
 - **Compact**: available while the session is idle, greyed while a task runs; a click runs the upstream `/compact`. When billion-context is installed and enabled, it owns compaction and the upstream command is disabled, so the button instead shows a notice that billion-context has taken over the official compact command and manual compaction is unavailable, without attempting anything;
 - **Handoff** Choose Handoff from the menu to the right of Compact. A subagent named `handoff-docs-create-n` writes the document to the workspace’s `docs/handoff/` directory. Follow its progress in Subagents. Handoff does not deliver a completion notice to the main session. On DSH versions with scoped tool restrictions, the handoff agent also cannot send messages to wake the main session.
+- In a new session, Context shows only its title and the **Read handoff** button. After the first message, the full module returns with **Read handoff** in the Compact menu. Select a Markdown document in `docs/handoff/`. The composer adds an @ file reference and a prompt to your draft. You decide when to send it.
 - **Handoff filenames** follow the HUD interface language: the Chinese UI uses `YYMMDD-交接主题-交接文档.md`, and the English UI uses `YYMMDD-topic-handoff-document.md`. The date is local to the DSH host when the handoff starts. The topic describes the actual work. If `261229-HUD updates-handoff-document.md` already exists, use a more specific topic or a number, such as `261229-HUD updates-2-handoff-document.md`. DSH file tools with exclusive creation support reject overwrites.
 
 ### Usage module
@@ -231,7 +232,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.9
+dsh plugin --profile web add dsh-awesome-hud@0.27.10
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -243,7 +244,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.9
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.9"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.10"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -261,7 +262,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.9/dsh-awesome-hud-0.27.9.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.10/dsh-awesome-hud-0.27.10.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -274,7 +275,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.9
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.10
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -332,7 +333,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
-Current baseline: **1479 tests / 1472 passed / 0 failed / 7 skipped**.
+Current baseline: **1485 tests / 1478 passed / 0 failed / 7 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -356,10 +357,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.9)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.10)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.10** In a new session, Context shows only its title and the **Read handoff** button. After the first message, the full module returns with **Read handoff** in the Compact menu. Select a Markdown document in `docs/handoff/`. The composer adds an @ file reference and a prompt to your draft. You decide when to send it.
 
 **v0.27.9** The session hover card shows the agent mode. Replacing a deleted image at the same number restores its orange reference. Aligned the session rows and added a session icon. Dots separate the provider, model and reasoning level. The model name and team icon match the level color. Hover for 200 ms to see the provider, model label and optional team label. In English, **Quote** now inserts references such as `image 1` in notes. Typing `image 1` or `Image 1` also highlights the reference.
 

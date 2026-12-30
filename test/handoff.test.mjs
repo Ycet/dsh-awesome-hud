@@ -14,7 +14,11 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { apply, formatStyledDate, HANDOFF_PROMPT, HANDOFF_PROMPT_LINES, HANDOFF_PROMPT_LANGUAGE, HANDOFF_SUFFIX_EN, HANDOFF_SUFFIX_ZH, handoffSuffixOf } from "../lib/index.js";
-import { clientSource, hudClient, nodes, moduleOf } from "./helpers/client-harness.mjs";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import vm from "node:vm";
+import { extractFunction, clientSource, hudClient, nodes, moduleOf } from "./helpers/client-harness.mjs";
 
 const hostSource = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
 
@@ -45,7 +49,8 @@ function createHarness(options = {}) {
   const routes = [];
   const agent = { id: "fixture", session: { snapshotEvents: () => catalog } };
   const services = {
-    sessions: { get: (id) => (id === "fixture" ? { header: { cwd: "/workspace" } } : undefined) },
+    workspaceRegistry: options.workspaceRegistry,
+    sessions: { get: (id) => (id === "fixture" ? { header: { cwd: options.cwd ?? "/workspace" } } : undefined) },
     agents: { get: (id) => (hasAgent && id === "fixture" ? agent : options.children?.get(id)) },
   };
   if (!subagentsMissing) {
@@ -266,7 +271,8 @@ test("客户端：会话运行中两个半边一起禁用（与压缩同口径�
 
 test("客户端接线：菜单项「交接」调用 handoff 接口并给成功/失败提示", () => {
   // 菜单项：标签 contextHandoff、run 走 startHandoff，锚定在下拉按钮下方（右侧对齐）
-  assert.match(clientSource, /items: \[\{ key: "handoff", label: t\("contextHandoff"\), run: startHandoff \}\],/);
+  assert.ok(clientSource.includes('label: t("contextHandoff"), icon: { asset: "list-pen" }, run: startHandoff'));
+  assert.ok(clientSource.includes('label: t("handoffRead"), icon: { asset: "at" }'));
   assert.match(clientSource, /const toggleHandoffMenu = \(event\) => \{/);
   assert.match(clientSource, /await call\("handoff", \{ sessionId: targetSession, label: t\("handoffLabel"\), language: handoffLanguage \}\);/);
   // v0.25.2：点击即通知父级乐观显示，成功与失败都必须 settle 清除乐观标记。
@@ -285,9 +291,8 @@ test("客户端接线：菜单项「交接」调用 handoff 接口并给成功/�
   assert.match(clientSource, /const disabled = compacting \|\| props\.running \|\| handoffBusy;/);
   // 下拉菜单复用官方圆角菜单（portal 到 body，不受面板裁切）
   assert.match(clientSource, /handoffMenu === null \? null : react\.createElement\(HudMenu, \{/);
-  // 菜单宽度与「压缩」拆分按钮同宽：打开时实测按钮宽度写进状态，菜单直接用该值
+  // 菜单宽度至少容纳二级菜单入口：打开时实测按钮宽度写进状态，菜单直接用该值
   assert.match(clientSource, /const splitRef = react\.useRef\(null\);/);
-  assert.match(clientSource, /const width = Math\.max\(72, Math\.round\(rect\.width\)\);/);
   assert.match(clientSource, /x: Math\.max\(8, Math\.round\(rect\.right - width\)\),/);
   assert.match(clientSource, /width: handoffMenu\.width,/);
   assert.doesNotMatch(clientSource, /width: 168,/);
@@ -551,4 +556,129 @@ test("DSH 实际文件写入：已有同名文件不覆盖，并发同名写入�
   const writes = await Promise.allSettled([write(first, next, "甲"), write(second, next, "乙")]);
   assert.equal(writes.filter(result => result.status === "fulfilled").length, 1);
   assert.equal(await fs.readFile(next, "utf8"), writes[0].status === "fulfilled" ? "甲" : "乙");
+});
+
+test("读取交接仅列出会话目录中的 Markdown 文档，区分缺失和空目录", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "hud-read-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const { call, captured } = createHarness({ cwd });
+  const list = () => call("handoff/list", { sessionId: "fixture", cwd: tmpdir() });
+  assert.equal((await list()).missing, true);
+  const dir = join(cwd, "docs", "handoff");
+  await mkdir(join(dir, "folder.md"), { recursive: true });
+  await writeFile(join(dir, "ignore.png"), "");
+  assert.deepEqual(await list(), { status: 200, ok: true, missing: false, files: [] });
+  for (const file of ["old.md", "新版 交接.MD", "legacy.markdown"]) await writeFile(join(dir, file), "");
+  assert.deepEqual((await list()).files, ["新版 交接.MD", "old.md", "legacy.markdown"]);
+  assert.equal(captured.length, 0);
+});
+
+test("读取交接追加官方 @ 文件引用与本地化提示，保留草稿且不发送", () => {
+  const dict = hudClient().dictionaries[0];
+  for (const lang of ["zh", "en"]) {
+    const binding = { sessionId: "fixture" };
+    const scope = {};
+    const draft = ["existing"];
+    const input = { state: { getSnapshot: () => ({ phase: "idle" }) },
+      addFiles: ([ref]) => { draft.push(ref); return true; }, submit: () => draft.push("sent") };
+    const hub = { for: b => b === scope ? input : null,
+      requestDraftInitialization(b, opts) {
+        assert.equal(b, binding);
+        assert.equal(opts.whenDraftExists, "append");
+        draft.push(opts.prompt);
+        return "applied";
+      } };
+    const services = { sessions: { scope: id => id === "fixture" ? scope : null, binding: id => id === "fixture" ? binding : null }, conversation: { input: hub } };
+    const add = vm.runInNewContext([..."outputFileMention composerBusyPhase insertHandoffDraft".split(" ").map(k => extractFunction(k)), "insertHandoffDraft"].join("\n"),
+      { ctx: { get: k => services[k] }, t: k => dict[lang][k] });
+    assert.equal(add("other", "old.md"), "no-target");
+    assert.equal(add("fixture", "A B.md"), "ok");
+    const mention = '@"docs/handoff/A B.md"';
+    assert.deepEqual(JSON.parse(JSON.stringify(draft)), ["existing", { source: "reference", label: "A B.md", ref: mention, clipboardText: mention, appearance: "file" },
+      lang === "zh" ? "读取该交接文档，了解任务上下文，先不执行具体动作" : "Read this handoff document to understand the task context. Do not take any action yet."]);
+  }
+});
+
+test("读取交接子菜单按需加载，左右停靠均向面板外展开，缺失、空目录和失败分别提示", async () => {
+  for (const [body, label] of [
+    [{ ok: true, files: ["a.md", "b.md"] }, "a.md"],
+    [{ ok: true, files: [], missing: true }, "handoffMissing"],
+    [{ ok: true, files: [] }, "handoffEmpty"],
+    [{ ok: false }, "handoffListError"],
+  ]) {
+    const client = hudClient({
+      state: { current: "sess", byId: { sess: { cwd: "/workspace", displayTitle: "Test" } } },
+      current: "sess", language: body.missing ? "zh" : "en", respond: () => body,
+    });
+    const render = client.mount(moduleOf(client.panel(), "ContextModule"));
+    nodes(render()).find(n => n.props?.className === "hud-split-toggle").props.onClick({});
+    const main = moduleOf(render(), "HudMenu");
+    assert.equal(main.props.width, body.missing ? 112 : 142);
+    assert.equal(main.props.items[1].label, body.missing ? "读取交接" : "Read handoff");
+    const read = nodes(main.type(main.props)).find(n => n.props?.["aria-haspopup"] === "menu");
+    assert.deepEqual(read.children.map(n => n.type.name ?? n.type).join(","), "MenuIcon,span");
+    assert.equal(read.children[0].props.asset, "at");
+    const left = body.missing ? 20 : 1050;
+    main.props.items[1].openSubmenu({ left, right: left + main.props.width }, { top: 220 });
+    const sub = client.mount(moduleOf(render(), "HandoffDocuments"));
+    const labels = client.dictionaries[0][body.missing ? "zh" : "en"];
+    assert.equal(sub().props.items[0].label, labels.handoffLoading);
+    client.effects.at(-1)();
+    await new Promise(done => setImmediate(done));
+    const menu = sub().props;
+    assert.equal(menu.items[0].label, labels[label] ?? label);
+    assert.equal(menu.items.length, body.files?.length || 1);
+    assert.ok(left === 20 ? menu.x > left + main.props.width : menu.x + menu.width < left);
+    assert.equal(client.calls.at(-1).payload.sessionId, "sess");
+    assert.ok(client.calls.at(-1).url.endsWith("/handoff/list"));
+  }
+});
+
+test("新建会话页只显示上下文标题及读取交接，首条消息后恢复完整模块", () => {
+  const state = { current: "blank", byId: { blank: { blank: true, cwd: "/work" } } };
+  const client = hudClient({ current: "blank", state, language: "zh" });
+  client.button().props.onClick();
+  const panel = client.panel();
+  assert.equal(moduleOf(panel, "ContextModule"), undefined);
+  const blank = moduleOf(panel, "BlankContextModule");
+  assert.equal(blank.props.sessionId, "blank");
+  const render = client.mount(blank);
+  const head = moduleOf(render(), "ModuleHead");
+  assert.equal(head.props.foldable, false);
+  assert.equal(head.props.title, "上下文");
+  const buttons = nodes(head.type(head.props)).filter(n => n.type === "button");
+  assert.equal(buttons.length, 1);
+  assert.equal(buttons[0].children.at(-1), "读取交接");
+  buttons[0].props.onClick({ stopPropagation() {}, currentTarget: { getBoundingClientRect: () => ({ right: 800, bottom: 200 }) } });
+  const list = moduleOf(render(), "HandoffDocuments");
+  const menu = list.type(list.props);
+  assert.equal(menu.props.nested, false);
+  assert.equal(menu.props.y, 204);
+  state.byId.blank.blank = false;
+  const chat = client.panel();
+  assert.equal(moduleOf(chat, "BlankContextModule"), undefined);
+  const full = moduleOf(chat, "ContextModule");
+  assert.ok(nodes(full.type(full.props)).some(n => n.props?.className === "hud-split"));
+});
+
+test("无会话时仅从已登记工作区列出交接文档，不使用传入目录", async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "hud-blank-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, "docs", "handoff"), { recursive: true });
+  await writeFile(join(cwd, "docs", "handoff", "first.md"), "");
+  const { call } = createHarness({ workspaceRegistry: { list: () => [{ id: "ws", path: cwd }] } });
+  assert.deepEqual((await call("handoff/list", { workspaceId: "ws", cwd: "/other" })).files, ["first.md"]);
+  assert.equal((await call("handoff/list", { workspaceId: "unknown", cwd })).ok, false);
+});
+
+test("未绑定新建页只使用工作区空白草稿，已绑定时直接使用当前输入框", async () => {
+  const writes = [];
+  const workspace = { openWorkspace(id, prepare) { assert.equal(id, "ws"); prepare("new"); } };
+  const read = vm.runInNewContext("(async " + extractFunction("readHandoffDocument") + ")", {
+    ctx: { get: key => key === "uiWorkspace" ? workspace : null },
+    insertHandoffDraft(id, name) { writes.push([id, name]); return "ok"; },
+  });
+  await read("", "ws", "a.md");
+  await read("bound", "ws", "b.md");
+  assert.deepEqual(writes, [["new", "a.md"], ["bound", "b.md"]]);
 });

@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.27.9）](#️-升级说明v011x--v0279)
+- [⬆️ 升级说明（v0.11.x → v0.27.10）](#️-升级说明v011x--v02710)
 - [📄 许可证](#-许可证)
 
 ---
@@ -93,6 +93,7 @@
 
 - **压缩**：会话空闲时可点，任务进行中置灰；点击后走上游 `/compact`。装了并启用了 billion-context 时，压缩由它接管、上游命令已被禁用，按钮改为弹出一条「billion-context 已接管官方 compact 指令，无法进行手动压缩」的说明，不做任何压缩尝试；
 - **交接** 点击「压缩」右侧下拉菜单中的「交接」。子代理以 `handoff-docs-create-n` 命名，将文档写入工作区的 `docs/handoff/` 目录。可在「子智能体」模块查看进度。交接任务不向主会话投递完成通知。在支持工具限制的 DSH 版本中，交接子代理也不能主动发消息唤醒主会话。
+- 新建会话页的上下文模块只显示标题和「读取交接」按钮。发送首条消息后恢复完整模块，可从「压缩」菜单选择「读取交接」。选取当前工作区 `docs/handoff/` 下的 Markdown 文档。输入框会追加官方 @ 文件引用和提示词，可编辑后手动发送。
 - **交接文档命名** 后缀跟随 HUD 界面语言：中文界面使用 `YYMMDD-交接主题-交接文档.md`，英文界面使用 `YYMMDD-topic-handoff-document.md`。日期取启动交接时的本地日期，主题根据实际内容拟定。例如 `261229-HUD 交接优化-交接文档.md` 或 `261229-HUD updates-handoff-document.md`。如有重名，细化主题或在主题后加序号，例如 `261229-HUD 交接优化-2-交接文档.md`。支持排他创建的 DSH 文件工具会拒绝覆盖同名文件。
 
 ### 用量模块
@@ -231,7 +232,7 @@
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.27.9
+dsh plugin --profile web add dsh-awesome-hud@0.27.10
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -243,7 +244,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.9
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.9"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.10"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -261,7 +262,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.9/dsh-awesome-hud-0.27.9.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.10/dsh-awesome-hud-0.27.10.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -274,7 +275,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.9
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.10
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -332,7 +333,7 @@ npm run changelog:date
 
 「更新日志」最新版本的日期由 `scripts/changelog-date.mjs` 把关：已发布到 npm 的版本日期永久冻结；尚未发布的版本在有未提交改动（`lib/client.js`、`lib/index.js`、`package.json`）时取写入日期，工作树干净时取这三个文件最后一次提交的日期，不一致就自动对齐；npm 查询失败时跳过不改、只给提示（`package.json` 升了版本但还没补更新日志条目时同样跳过）。`npm test` 的 `pretest` 会先跑这一步。更新日志文案的口径（五类分组与顺序、句长与句数、标点、禁用词、不写实现细节）由 `test/changelog-ste.test.mjs` 把关。
 
-当前基线：**1479 tests / 1472 pass / 0 fail / 7 skipped**。
+当前基线：**1485 tests / 1478 pass / 0 fail / 7 skipped**。
 
 ```
 dsh-awesome-hud/
@@ -356,10 +357,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.27.9）
+## ⬆️ 升级说明（v0.11.x → v0.27.10）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.27.10** 新建会话页的上下文模块只显示标题和「读取交接」按钮。发送首条消息后恢复完整模块，可从「压缩」菜单选择「读取交接」。选取当前工作区 `docs/handoff/` 下的 Markdown 文档。输入框会追加官方 @ 文件引用和提示词，可编辑后手动发送。
 
 **v0.27.9** 会话名称悬停框显示智能体模式。便笺补回同编号图片后恢复橙色引用。会话名称左侧新增图标，各行间距统一。提供商、模型和思考等级在同一行用中点分隔。模型名和行末团队图标与思考等级同色。悬停 200 毫秒可查看提供商、模型标签及已开启的团队标签。英文界面引用便笺图片时会插入英文图号，手输「image 1」或「Image 1」也能高亮。
 

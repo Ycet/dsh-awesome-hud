@@ -498,8 +498,8 @@ test('左栏与右栏的滚动约定：左栏不滚动、右栏独立滚动（CS
 });
 
 test('新建会话页不展示的模块：左栏保持真实开关状态，但置灰且不可点击', () => {
-  // 本页不渲染 上下文 / 子代理任务 / 任务 / 计划清单（与控制端 NEW_SESSION_MODULE_KEYS 对应）
-  const lockedModules = ['context', 'subagents', 'tasks', 'plans'];
+  // 本页不渲染 产物 / 子代理任务 / 任务 / 计划清单（与控制端 NEW_SESSION_MODULE_KEYS 对应）
+  const lockedModules = ['outputs', 'subagents', 'tasks', 'plans'];
   const confirmations = [];
   const runtime = createRuntime(null);
   runtime.render(baseProps({ lockedModules, onConfirm: (...args) => confirmations.push(args) }));
@@ -537,7 +537,7 @@ test('新建会话页不展示的模块：左栏保持真实开关状态，但�
   confirm.props.onClick();
   const submitted = JSON.parse(JSON.stringify(confirmations[0][0]));
   assert.equal(submitted.git, false);
-  for (const key of ['context', 'subagents', 'tasks', 'plans']) {
+  for (const key of ['outputs', 'subagents', 'tasks', 'plans']) {
     assert.equal(submitted[key], true, `本页不展示的 ${key} 不得被写成关闭`);
   }
 });
@@ -545,7 +545,7 @@ test('新建会话页不展示的模块：左栏保持真实开关状态，但�
 test('锁定项保留用户真实的关闭状态（不强行改成启用）', () => {
   const runtime = createRuntime(null);
   const modules = { ...defaultModules(), tasks: false };
-  runtime.render(baseProps({ modules, lockedModules: ['context', 'subagents', 'tasks', 'plans'] }));
+  runtime.render(baseProps({ modules, lockedModules: ['outputs', 'subagents', 'tasks', 'plans'] }));
   const cards = byClass(runtime.element, 'hud-settings-card');
   const taskCard = cards.find(card => textOf(byClass(card, 'hud-settings-card-name')[0]) === 'label:tasks');
   const input = nodes(taskCard).find(node => node.type === 'input');

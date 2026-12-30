@@ -288,7 +288,7 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
   // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
   assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries.at(-1).version, 'v0.25.2', 'v0.25.1 已移出 20 条窗口');
+  assert.equal(entries.at(-1).version, 'v0.25.3', 'v0.25.2 已移出 20 条窗口');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
@@ -296,17 +296,11 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.2'), false, '超出 20 条的旧版本不再保留');
   assert.deepEqual(groupTitles('v0.27.8'), ['changelogGroupExperience', 'changelogGroupFix']);
   assert.deepEqual(groupTitles('v0.27.9'), ['changelogGroupUi', 'changelogGroupFix']);
-  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog0279SessionIcon', 'changelog0279TeamIcon', 'changelog0279Preset']);
-  // v0.25.2：便笺 @ 文件选择修复归类为问题修复，不再放在体验优化。
-  assert.deepEqual(
-    groupTitles('v0.25.2'),
-    ['changelogGroupExperience', 'changelogGroupFix'],
-    'v0.25.2 的分类',
-  );
-  const v0252 = entries.find((entry) => entry.version === 'v0.25.2');
-  const itemsOf0252 = (groupTitle) => v0252.groups.find((group) => group.title === groupTitle)?.items ?? [];
-  assert.ok(itemsOf0252('changelogGroupFix').includes('changelog0252NotePick'), '便笺 @ 文件选择修复应归入问题修复');
-  assert.equal(itemsOf0252('changelogGroupExperience').includes('changelog0252NotePick'), false, '体验优化不应包含问题修复条目');
+  assert.deepEqual(Array.from(entries[1].groups[0].items), ['changelog0279SessionIcon', 'changelog0279TeamIcon', 'changelog0279Preset']);
+  assert.equal(entries[0].version, 'v0.27.10');
+  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog02710ReadHandoff', 'changelog02710Draft']);
+  assert.deepEqual(groupTitles('v0.27.10'), ['changelogGroupFeature', 'changelogGroupUi']);
+  assert.deepEqual(Array.from(entries[0].groups[1].items), ['changelog02710Blank', 'changelog02710Menu']);
   // v0.25.3：新增「UI调整」分类；红框 UI 条目、蓝框功能变更与绿框问题修复分别归类。
   assert.deepEqual(groupTitles('v0.25.3'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupUi', 'changelogGroupChange', 'changelogGroupFix'], 'v0.25.3 的分类顺序');
   const v0253 = entries.find((entry) => entry.version === 'v0.25.3');

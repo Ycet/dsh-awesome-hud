@@ -254,6 +254,8 @@ button.hud-folder-body{cursor:pointer}
 .hud-git-menu{position:fixed;z-index:2147483005;width:190px;max-height:calc(100vh - 16px);overflow-y:auto;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--hud-surface-bg);box-shadow:0 10px 34px rgba(0,0,0,.22);padding:6px;display:flex;flex-direction:column;gap:2px}
 .hud-git-menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:0;border-radius:7px;background:0 0;color:var(--dsw-alias-label-primary);font-size:12.5px;line-height:19px;cursor:pointer;text-align:left}
 .hud-git-menu:not(.hud-branch-menu) .hud-git-menu-item>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.hud-git-menu[data-document-list] .hud-git-menu-item{flex:none}
+.hud-git-menu[data-document-list] .hud-git-menu-item>span.hud-menu-label{white-space:normal;overflow-wrap:anywhere}
 .hud-git-menu-item:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
 .hud-git-menu-item:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px}
 .hud-git-menu-item .hud-icon{color:var(--dsw-alias-label-secondary)}

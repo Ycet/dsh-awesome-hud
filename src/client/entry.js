@@ -250,7 +250,7 @@ window.__ModuleLoader__.load({
 			return Number.isFinite(top) && top >= 0 ? top : 40;
 		}
 		// 新建会话页可展示的模块白名单（其余模块在该页没有数据源，不占位）
-		const NEW_SESSION_MODULE_KEYS = ["balance", "git", "mcp", "note", "todo", "plugins"];
+		const NEW_SESSION_MODULE_KEYS = ["balance", "context", "git", "mcp", "note", "todo", "plugins"];
 		const TURN_NAVIGATION_RIGHT_GAP = 12;
 		const TURN_NAVIGATION_MIN_COLUMN_WIDTH = 720;
 		// Mirrors rc.1 ConversationRoot's width resolver, but uses the HUD-reserved
@@ -819,7 +819,7 @@ window.__ModuleLoader__.load({
 			const effective = measured !== null && measured.key === placementKey ? measured : position;
 			const close = props.onClose;
 			react.useEffect(() => {
-				if (typeof globalThis.addEventListener !== "function") return undefined;
+				if (props.nested || typeof globalThis.addEventListener !== "function") return undefined;
 				const onKeyDown = (event) => {
 					// 输入法选词期间的 Esc 属于候选窗口，不关闭菜单。
 					if (isImeComposing(event)) return;
@@ -830,7 +830,7 @@ window.__ModuleLoader__.load({
 				globalThis.addEventListener("keydown", onKeyDown, true);
 				return () => globalThis.removeEventListener("keydown", onKeyDown, true);
 			}, [close]);
-			const menu = react.createElement("div", { ref: menuRef, className: "hud-git-menu hud-context-menu", role: "menu", onKeyDown: focusMenuItem, "aria-label": props.label, style: { left: effective.left, top: effective.top, width: menuWidth } },
+			const menu = react.createElement("div", { ref: menuRef, className: "hud-git-menu hud-context-menu", "data-document-list": props.documentList || undefined, role: "menu", onKeyDown: focusMenuItem, "aria-label": props.label, style: { left: effective.left, top: effective.top, width: menuWidth, ...(props.documentList ? { boxSizing: "border-box" } : {}) } },
 				items.map((item) => react.createElement(react.Fragment, { key: item.key },
 					item.separatorBefore === true ? react.createElement("div", { className: "hud-git-menu-divider" }) : null,
 					react.createElement("button", {
@@ -839,10 +839,16 @@ window.__ModuleLoader__.load({
 						className: "hud-git-menu-item",
 						disabled: item.disabled === true,
 						"aria-disabled": item.disabled === true ? "true" : undefined,
-						title: item.disabled === true ? item.reason ?? item.label : undefined,
+						title: item.disabled === true ? item.reason ?? item.label : item.title,
+						"aria-haspopup": item.openSubmenu ? "menu" : undefined,
+						"aria-expanded": item.openSubmenu ? !!props.children : undefined,
 						onClick: (event) => {
 							event?.stopPropagation?.();
 							if (item.disabled === true) return;
+							if (item.openSubmenu) {
+								item.openSubmenu(menuRef.current.getBoundingClientRect(), event.currentTarget.getBoundingClientRect());
+								return;
+							}
 							close?.();
 							item.run?.();
 						},
@@ -850,12 +856,12 @@ window.__ModuleLoader__.load({
 					item.icon === undefined ? null : react.createElement(MenuIcon, item.icon),
 					react.createElement("span", { className: "hud-menu-label" }, item.label)))));
 			return react_dom.createPortal(react.createElement(react.Fragment, null,
-				react.createElement("div", {
+				props.nested ? null : react.createElement("div", {
 					style: { position: "fixed", inset: 0, zIndex: 2147483004, background: "transparent" },
 					onClick: () => close?.(),
 					onContextMenu: (event) => { event.preventDefault(); close?.(); },
 				}),
-				menu), document.body);
+				menu, props.children), document.body);
 		}
 
 		/**
@@ -3506,6 +3512,91 @@ window.__ModuleLoader__.load({
 				};
 			}
 
+			/** 只操作当前绑定的输入框。用官方引用芯片和追加草稿接口保留已有内容，不执行提交。 */
+			function insertHandoffDraft(sessionId, name) {
+				const mention = outputFileMention("docs/handoff/" + name);
+				if (!mention) return "unsupported";
+				try {
+					// DSH 的 for 接受会话作用域，requestDraftInitialization 则校验绑定对象本身。
+					const sessions = ctx.get("sessions");
+					const binding = sessions?.binding?.(sessionId);
+					const scope = sessions?.scope?.(sessionId);
+					const hub = ctx.get("conversation")?.input;
+					const input = binding && scope && hub?.for?.(scope);
+					if (!input) return "no-target";
+					if (typeof hub.requestDraftInitialization !== "function" || typeof input.addFiles !== "function") return "unsupported";
+					if (composerBusyPhase(input.state.getSnapshot().phase)) return "failed";
+					const reference = { source: "reference", ref: mention, label: name, appearance: "file", clipboardText: mention };
+					if (!input.addFiles([reference], [])) return "failed";
+					const result = hub.requestDraftInitialization(binding, { prompt: t("handoffReadPrompt"), whenDraftExists: "append" });
+					if (result !== "applied") return "failed";
+					try { input.focus?.(); } catch { /* 草稿已经写入 */ }
+					return "ok";
+				} catch { return "failed"; }
+			}
+
+			// 尚未绑定会话时只打开工作区的空白草稿，不向最近使用的会话追加内容。
+			async function readHandoffDocument(sessionId, workspaceId, name) {
+				const insert = id => {
+					const status = insertHandoffDraft(id, name);
+					if (status !== "ok") toast(t(chatAddToastKey(status)), "error");
+				};
+				if (sessionId) return insert(sessionId);
+				try {
+					const workspace = ctx.get("uiWorkspace");
+					if (!workspaceId || typeof workspace?.openWorkspace !== "function") {
+						toast(t("chatAddNoTarget"), "error");
+						return;
+					}
+					await workspace.openWorkspace(workspaceId, insert);
+				} catch { toast(t("chatAddFailed"), "error"); }
+			}
+
+			function BlankContextModule({ sessionId, workspaceId }) {
+				const [anchor, setAnchor] = react.useState(null);
+				const button = react.createElement("button", {
+					type: "button", className: "hud-btn-small", "aria-haspopup": "menu", "aria-expanded": !!anchor,
+					onClick: event => {
+						event.stopPropagation();
+						setAnchor(anchor ? null : event.currentTarget.getBoundingClientRect());
+					},
+				}, react.createElement(Icon, { name: "at", size: 14 }), t("handoffRead"));
+				return react.createElement("div", { className: "hud-section" },
+					react.createElement(ModuleHead, { icon: "context", title: t("contextModule"), foldable: false, extra: button }),
+					anchor && react.createElement(HandoffDocuments, {
+						sessionId, workspaceId, anchor, standalone: true, onClose: () => setAnchor(null),
+					}));
+			}
+
+			function HandoffDocuments({ sessionId, workspaceId, anchor, standalone = false, onClose }) {
+				const [result, setResult] = react.useState(null);
+				react.useEffect(() => {
+					let active = true;
+					if (!sessionId && !workspaceId) return;
+					call("handoff/list", sessionId ? { sessionId } : { workspaceId }).then(body => {
+						if (active) setResult(body);
+					}).catch(() => { if (active) setResult({ failed: true }); });
+					return () => { active = false; };
+				}, [sessionId, workspaceId]);
+				const placeholder = !sessionId && !workspaceId ? "handoffNoWorkspace" : !result ? "handoffLoading" : result.failed ? "handoffListError"
+					: result.missing ? "handoffMissing" : "handoffEmpty";
+				const items = result?.files?.length ? result.files.map(name => ({
+					key: name, label: name, title: name,
+					run: () => readHandoffDocument(sessionId, workspaceId, name),
+				})) : [{ key: placeholder, label: t(placeholder), disabled: true }];
+				// HUD 可停靠在任意一侧，优先向空间较大的一侧展开。
+				const viewport = viewportSize().width;
+				const right = viewport - anchor.right;
+				const left = anchor.left;
+				const width = Math.min(standalone ? 320 : Math.max(180, Math.max(left, right) - 16), 360, Math.max(120, viewport - 16));
+				return react.createElement(HudMenu, {
+					key: result ? "loaded" : "loading", nested: !standalone, documentList: true, items, width,
+					x: standalone ? anchor.right - width : left > right ? left - width - 4 : anchor.right + 4,
+					y: standalone ? anchor.bottom + 4 : anchor.top - 6,
+					label: t("handoffRead"), onClose,
+				});
+			}
+
 			function ContextModule(props) {
 				const pressure = props.pressure;
 				const cacheHit = cacheHitPercent(props.usage);
@@ -3601,7 +3692,8 @@ window.__ModuleLoader__.load({
 				const compacting = localCompacting || remoteCompacting;
 				// v0.21.2：「交接」下拉菜单（null = 关闭）与启动交接请求中的忙碌态。
 				const [handoffMenu, setHandoffMenu] = react.useState(null);
-				// 「压缩 / 下拉」拆分按钮容器：菜单宽度与它对齐。
+				react.useEffect(() => { setHandoffMenu(null); }, [props.sessionId]);
+				// 「压缩 / 下拉」拆分按钮容器：菜单右侧与它对齐。
 				const splitRef = react.useRef(null);
 				const [handoffBusy, setHandoffBusy] = react.useState(false);
 				// 两个半边共用禁用态：压缩中、会话运行中（与「压缩」口径一致）、交接请求进行中。
@@ -3674,7 +3766,7 @@ window.__ModuleLoader__.load({
 					event?.stopPropagation?.();
 					if (disabled) return;
 					if (handoffMenu !== null) { setHandoffMenu(null); return; }
-					// 量拆分按钮整体宽度（含下拉区），拿不到时退回下拉按钮自身的宽度。
+					// 用拆分按钮右边缘定位，拿不到时退回下拉按钮。
 					const splitRect = splitRef.current !== null && splitRef.current !== undefined
 						&& typeof splitRef.current.getBoundingClientRect === "function"
 						? splitRef.current.getBoundingClientRect()
@@ -3682,8 +3774,9 @@ window.__ModuleLoader__.load({
 					const rect = splitRect ?? (typeof event?.currentTarget?.getBoundingClientRect === "function"
 						? event.currentTarget.getBoundingClientRect()
 						: null);
-					if (rect === null) { setHandoffMenu({ x: 8, y: 8, width: 96 }); return; }
-					const width = Math.max(72, Math.round(rect.width));
+					// 一级菜单只需容纳图标和两种语言中各自的最长标签。
+					const width = t("handoffRead").length <= 4 ? 112 : 142;
+					if (rect === null) { setHandoffMenu({ x: 8, y: 8, width }); return; }
 					setHandoffMenu({
 						x: Math.max(8, Math.round(rect.right - width)),
 						y: Math.round(rect.bottom + 4),
@@ -4000,14 +4093,22 @@ window.__ModuleLoader__.load({
 							usageLineNode)),
 					// v0.21.2：「交接」下拉菜单（portal 到 body，不受面板 overflow 裁切）。
 					handoffMenu === null ? null : react.createElement(HudMenu, {
-						items: [{ key: "handoff", label: t("contextHandoff"), run: startHandoff }],
+						items: [
+							{ key: "handoff", label: t("contextHandoff"), icon: { asset: "list-pen" }, run: startHandoff },
+							{ key: "read", label: t("handoffRead"), icon: { asset: "at" },
+								openSubmenu: (menu, row) => setHandoffMenu({ ...handoffMenu,
+									anchor: handoffMenu.anchor ? null : { left: menu.left, right: menu.right, top: row.top },
+								}) },
+						],
 						x: handoffMenu.x,
 						y: handoffMenu.y,
-						// 与「压缩」按钮同宽（打开时实测写入）
 						width: handoffMenu.width,
 						label: t("contextHandoffMenu"),
 						onClose: () => setHandoffMenu(null),
-					}),
+					}, handoffMenu.anchor ? react.createElement(HandoffDocuments, {
+						key: props.sessionId, sessionId: props.sessionId, anchor: handoffMenu.anchor,
+						onClose: () => setHandoffMenu(null),
+					}) : null),
 					tipNode);
 			}
 
@@ -8055,27 +8156,31 @@ window.__ModuleLoader__.load({
 				};
 
 				/** v0.18.7：上下文模块节点（滚动区与固定区共用同一份 props，避免两处走样）。 */
-				const contextNode = () => react.createElement(ContextModule, {
-					key: "context",
-					sessionId,
-					pressure,
-					breakdown,
-					stats,
-					subagents,
-					subagentRows: state?.byId ?? {},
-					usage: projection.tokenUsage ?? null,
-					settings: contextSettings,
-					running: summary?.running ?? false,
-					// v0.19.2：上下文模块支持折叠（与其它模块同一份 localStorage 折叠状态）。
-					fold: folds.context,
-					onFoldChange: (value) => setFoldValue("context", value),
-					// v0.25.2：点击交接后立即显示专用状态，成功后与宿主跟踪对齐，失败则回滚。
-					onHandoffStart: beginHandoffRequest,
-					onHandoffSettled: settleHandoffRequest,
-					// v0.25.3：点击压缩后立即显示会话「压缩中」标签，请求落定或事件结束后恢复。
-					onCompactingStart: beginCompactionRequest,
-					onCompactingSettled: settleCompactionRequest,
-				});
+				const contextNode = () => newSessionPage
+					? react.createElement(BlankContextModule, {
+						key: JSON.stringify([sessionId, target.workspaceId, target.path]), sessionId, workspaceId: target.workspaceId,
+					})
+					: react.createElement(ContextModule, {
+						key: "context",
+						sessionId,
+						pressure,
+						breakdown,
+						stats,
+						subagents,
+						subagentRows: state?.byId ?? {},
+						usage: projection.tokenUsage ?? null,
+						settings: contextSettings,
+						running: summary?.running ?? false,
+						// v0.19.2：上下文模块支持折叠（与其它模块同一份 localStorage 折叠状态）。
+						fold: folds.context,
+						onFoldChange: (value) => setFoldValue("context", value),
+						// v0.25.2：点击交接后立即显示专用状态，成功后与宿主跟踪对齐，失败则回滚。
+						onHandoffStart: beginHandoffRequest,
+						onHandoffSettled: settleHandoffRequest,
+						// v0.25.3：点击压缩后立即显示会话「压缩中」标签，请求落定或事件结束后恢复。
+						onCompactingStart: beginCompactionRequest,
+						onCompactingSettled: settleCompactionRequest,
+					});
 				/**
 				 * v0.16.0：面板模块渲染表 —— 键 → 「何时渲染 + 如何渲染」。
 				 * 顺序不再写死在 JSX 里，而由 moduleOrder（全局设置）决定；

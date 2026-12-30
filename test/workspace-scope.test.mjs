@@ -303,9 +303,10 @@ test("panelVisibleModules 在新建会话页只放行有数据源的模块", () 
   assert.deepEqual(Array.from(Object.keys(all)).sort(), ["balance", "context", "git", "mcp", "note", "outputs", "plans", "plugins", "subagents", "tasks", "todo"]);
   assert.equal(Array.from(Object.values(all)).every(Boolean), true);
 
-  // 新建会话页：上下文/子代理/任务/计划清单无数据源，恒不展示
+  // 新建会话页：子代理/任务/计划清单无数据源，恒不展示
   const hero = moduleContext.panelVisibleModules(null, true);
-  assert.equal(hero.context, false);
+  assert.equal(hero.context, true);
+  assert.equal(moduleContext.panelVisibleModules({ context: false }, true).context, false);
   assert.equal(hero.subagents, false);
   assert.equal(hero.tasks, false);
   assert.equal(hero.plans, false);
