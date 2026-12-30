@@ -1,7 +1,4 @@
-// dsh-awesome-hud — v0.21.9：会话模块在「智能体团队协作」开启时追加紫色 Agent Team 标签。
-//  1) 判定只认官方 agentTeam 投影的 `enabled === true`：缺失、关闭、类型异常一律不显示；
-//  2) 标签是纯展示（无 onClick），右侧追加在模型标签之后，容器在模型信息缺失时仍然渲染；
-//  3) 样式复用 --hud-lane-5 紫色，文案中英成对；旧的产物截断提示已彻底移除。
+// 团队协作时在模型信息行末显示图标，颜色随思考等级变化。
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -38,14 +35,11 @@ function openSession(projectionValues) {
   return session;
 }
 
-/** 取出会话模块渲染出的模型 / 团队标签。 */
-function chipsOf(session) {
-  return nodes(session.type({ ...session.props })).filter((node) => node.props?.className === "hud-model-chip");
-}
-
-/** 容器类名是否存在。 */
-function hasChipsRow(session) {
-  return nodes(session.type({ ...session.props })).some((node) => node.props?.className === "hud-model-chips");
+function modelRow(session, providerLabel, modelInfo) {
+  const tree = session.type({ ...session.props, providerLabel, modelInfo });
+  const model = moduleOf(tree, "SessionModelRow");
+  if (!model) return undefined;
+  return nodes(model.type(model.props)).find(node => node.props.className === "hud-model-row");
 }
 
 const isAgentTeamEnabled = loadIsAgentTeamEnabled();
@@ -68,46 +62,44 @@ test("纯函数：只有 agentTeam.enabled === true 才算开启", () => {
   assert.equal(isAgentTeamEnabled({ agentTeam: { enabled: "true" } }), false);
 });
 
-test("HudPanel 把投影结果传给会话模块，并渲染紫色 Agent Team 标签", () => {
-  const session = openSession({ agentTeam: { enabled: true, tasks: [] } });
-  assert.equal(session.props.agentTeamEnabled, true, "必须把 isAgentTeamEnabled(projection) 传给会话模块");
-  assert.equal(session.props.modelBadge, null, "本用例没有模型目录快照，模型标签为空");
-
-  assert.equal(hasChipsRow(session), true, "模型信息缺失时容器仍要渲染");
-  const chips = chipsOf(session);
-  assert.equal(chips.length, 1, "只有团队标签");
-  assert.equal(chips[0].props["data-team"], "true");
-  assert.equal(chips[0].props.title, "sessionTeamTitle", "悬停使用本地化文案键");
-  assert.equal(chips[0].children.join(""), "sessionTeamBadge", "标签文案走字典键");
-  assert.equal(chips[0].props.onClick, undefined, "纯展示，不可点击");
+test("团队开启时按提供商、模型、等级、团队图标排列，使用三个中点", () => {
+  const session = openSession({ agentTeam: { enabled: true } });
+  assert.equal(session.props.agentTeamEnabled, true);
+  assert.equal(modelRow(session, null, null), undefined);
+  for (const level of ["low", "mid", "default", "high"]) {
+    const row = modelRow(session, "minimax-cn", { model: "DeepSeek-Flash", effort: "Max", level });
+    assert.equal(row.props["data-level"], level);
+    const parts = row.children.flat(Infinity);
+    assert.deepEqual(parts.map(part => part.props.className), [
+      "hud-model-provider", "hud-model-sep", "hud-model-text", "hud-model-sep",
+      "hud-model-effort", "hud-model-sep", "hud-model-team-icon",
+    ]);
+    assert.deepEqual(parts.slice(0, -1).map(part => part.children[0]), ["minimax-cn", "·", "DeepSeek-Flash", "·", "Max", "·"]);
+    const team = parts.at(-1);
+    assert.equal(team.props.title, undefined);
+    assert.equal(team.props["aria-label"], "sessionTeamTitle");
+    assert.equal(team.children[0].props.name, "ic-agents-outline-medium");
+    assert.equal(team.children[0].props.color, "inherit");
+  }
 });
 
-test("关闭团队协作或不支持投影时完全不渲染标签", () => {
-  const disabled = openSession({ agentTeam: { enabled: false, tasks: [] } });
-  assert.equal(disabled.props.agentTeamEnabled, false);
-  assert.equal(chipsOf(disabled).length, 0);
-  assert.equal(hasChipsRow(disabled), false, "关闭态不占位");
-
-  // 旧版 DSH：会话快照里没有 projectionValues。
-  const missing = openSession(undefined);
-  assert.equal(missing.props.agentTeamEnabled, false);
-  assert.equal(chipsOf(missing).length, 0);
-  assert.equal(hasChipsRow(missing), false);
-
-  // 数据异常：enabled 不是布尔 true。
-  const broken = openSession({ agentTeam: { enabled: "true" } });
-  assert.equal(broken.props.agentTeamEnabled, false);
-  assert.equal(chipsOf(broken).length, 0);
+test("关闭团队协作或不支持投影时隐藏行尾图标和分隔点", () => {
+  for (const projection of [undefined, { agentTeam: { enabled: false } }, { agentTeam: { enabled: "true" } }]) {
+    const session = openSession(projection);
+    assert.equal(session.props.agentTeamEnabled, false);
+    const row = modelRow(session, "provider", { model: "model", effort: "Max", level: "high" });
+    assert.deepEqual(row.children.flat(Infinity).map(part => part.children[0]), ["provider", "·", "model", "·", "Max"]);
+  }
 });
 
-test("渲染接线：容器条件、属性与样式", () => {
-  assert.match(source, /const agentTeamEnabled = isAgentTeamEnabled\(projection\);/);
-  assert.match(source, /agentTeamEnabled,\n/);
-  assert.match(source, /props\.modelBadge === null && props\.agentTeamEnabled !== true \? null : react\.createElement\("div", \{ className: "hud-model-chips" \},/);
-  assert.match(source, /"data-team": "true",/);
-  assert.match(source, /\.hud-model-chip\[data-team=true\]\{color:var\(--hud-lane-5\);background:color-mix\(in srgb,var\(--hud-lane-5\) 14%,transparent\)\}/);
-  // 一行放不下两个标签时换行：容器允许折行，行间距 4px、列间距 6px。
-  assert.match(source, /\.hud-model-chips\{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px\}/);
+test("关闭思考、缺少提供商或只有提供商时不留多余中点", () => {
+  const session = openSession({ agentTeam: { enabled: true } });
+  const model = { model: "plain", effort: null, level: "off" };
+  const parts = (provider, info) => modelRow(session, provider, info).children.flat(Infinity)
+    .map(part => part.props.role === "img" ? "icon" : part.children[0]);
+  assert.deepEqual(parts("provider", model), ["provider", "·", "plain", "·", "icon"]);
+  assert.deepEqual(parts(null, model), ["plain", "·", "icon"]);
+  assert.deepEqual(parts("provider", null), ["provider"]);
 });
 
 test("产物截断提示已彻底移除：渲染、字典、样式与死代码", () => {
@@ -119,7 +111,7 @@ test("产物截断提示已彻底移除：渲染、字典、样式与死代码",
   assert.equal(en.outputsLimitHint, undefined);
 });
 
-test("文案：标签与悬停说明在中英词典里成对存在", () => {
+test("文案：团队图标的悬停说明在中英词典里成对存在", () => {
   const { zh, en } = hudClient().dictionaries[0];
   assert.equal(zh.sessionTeamBadge, "Agent Team");
   assert.equal(en.sessionTeamBadge, "Agent Team");
@@ -127,13 +119,13 @@ test("文案：标签与悬停说明在中英词典里成对存在", () => {
   assert.equal(en.sessionTeamTitle, "Agent teamwork is on for this session");
 });
 
-test("说明页：会话一节补团队标签说明，产物一节保持不变", () => {
+test("说明页：会话一节补团队图标说明，产物一节保持不变", () => {
   const { zh, en } = hudClient().dictionaries[0];
   assert.equal(typeof zh.guideSessionShowTeam, "string");
   assert.equal(typeof en.guideSessionShowTeam, "string");
   const sections = vm.runInNewContext(`${extractConst("GUIDE_SECTIONS")}\nGUIDE_SECTIONS;`);
   const session = sections.find((section) => section.key === "session");
-  assert.ok(session.groups[0].items.includes("guideSessionShowTeam"), "会话一节要列出团队标签说明");
+  assert.ok(session.groups[0].items.includes("guideSessionShowTeam"), "会话一节要列出团队图标说明");
   const outputs = sections.find((section) => section.key === "outputs");
   assert.ok(outputs.groups[0].items.includes("guideOutputsShowOrder"), "产物一节仍描述排序与条数");
   assert.equal(outputs.groups[0].items.some((key) => /LimitHint/.test(key)), false, "产物一节不再引用截断提示");

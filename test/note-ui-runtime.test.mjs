@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import { clientSource as source, extractFunction, extractConst, nodes } from './helpers/client-harness.mjs';
+import { clientSource as source, extractFunction, extractConst, nodes, hudClient } from './helpers/client-harness.mjs';
 
+const locales = hudClient().dictionaries[0];
 const cls = (node) => node?.props?.className;
 const byClass = (node, name) => nodes(node).filter((child) => typeof cls(child) === 'string' && cls(child) === name);
 const textOf = (node) => (typeof node === 'string' ? node : (node?.children ?? []).flat(Infinity).map(textOf).join(''));
@@ -32,7 +33,8 @@ function loadNoteUi(options = {}) {
     noteDeleteConfirm: '删除', noteDelete: '删除便笺', noteCopy: '复制便笺', noteCopySuffix: '_副本', noteEdit: '编辑便笺', noteBack: '返回便笺列表',
     noteAddToInput: '添加至输入框',
     noteDrag: '拖动排序', noteTitlePlaceholder: '便笺标题', noteStorageUnavailable: '保存失败：无法写入本地存储',
-    noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片', noteImageReference: '引用',
+    noteLimitReached: '便笺数量已达上限 {count} 条，请在 HUD 设置中调整', noteImageRemove: '移除图片', noteImageReference: locales[options.language ?? 'zh'].noteImageReference,
+    noteImageRefText: locales[options.language ?? 'zh'].noteImageRefText,
     noteImageCopy: '复制图片', noteImageCopied: '已复制图片', noteImageCopyFailed: '复制图片失败',
     noteImageLimit: '便笺最多保存 {count} 张图片', noteImageStorageUnavailable: '当前环境无法持久化图片',
     noteClear: '清空', noteClearImages: '清空图片', noteClearText: '清空文字', noteClearAll: '清空全部', noteUndo: '撤回', noteClearFailed: '清空失败', noteImportFromChat: '从聊天导入',
@@ -1103,4 +1105,58 @@ test('便笺一次拖入超过 20 张时只保存前 20 张并提示上限', () 
   assert.equal(ui.states[2].length, 20);
   assert.equal(ui.states[2][19].name, '19.png');
   assert.ok(ui.toasts.some(item => item.message.includes('20 张')));
+});
+
+test('英文便笺点击 Quote 插入 image n，手输 image n 和 Image n 均着色并可撤回', () => {
+  for (const placement of [undefined, 'float', 'sidebar']) {
+    const doc = { notes: [{ id: 'n1', title: 'Note 1', text: 'See here.' }], height: 180 };
+    const props = placement ? { editorNoteId: 'n1', editorPlacement: placement } : {};
+    const ui = loadNoteUi({ language: 'en' });
+    let tree = ui.render(props, [doc, placement ? null : { noteId: 'n1' }, REF_IMAGES]);
+    const area = () => nodes(tree).find(node => node.type === 'textarea').props;
+    const refs = () => byClass(tree, 'hud-note-ref').map(textOf);
+    area().onSelect({ target: { selectionStart: 4, selectionEnd: 8 } });
+    const quote = byClass(tree, 'hud-note-thumb-ref')[1];
+    assert.equal(quote.props.title, 'Quote');
+    quote.props.onClick({ stopPropagation() {} });
+    tree = ui.render(props);
+    assert.equal(area().value, 'See image 2.');
+    assert.deepEqual(refs(), ['image 2']);
+    area().onChange({ target: { value: 'See image 2. Image 3, image 1, Image 4.' } });
+    tree = ui.render(props);
+    assert.deepEqual(refs(), ['image 2', 'Image 3', 'image 1']);
+    byClass(tree, 'hud-note-thumb-remove')[0].props.onClick({ stopPropagation() {} });
+    tree = ui.render(props);
+    assert.equal(area().value, 'See image 1. Image 2, image 1, Image 4.');
+    assert.deepEqual(byClass(tree, 'hud-note-ref').map(n => !!n.props['data-deleted']), [false, false, true]);
+    // 切回中文重开便笺，同号的有效引用与已删除引用仍分别指向原图。
+    const reopened = loadNoteUi({ language: 'zh', storage: Object.fromEntries(ui.storage) });
+    reopened.states[2] = REF_IMAGES.slice(1);
+    const saved = reopened.render({ editorNoteId: 'n1' });
+    assert.deepEqual(byClass(saved, 'hud-note-ref').map(n => [textOf(n), !!n.props['data-deleted']]),
+      [['image 1', false], ['Image 2', false], ['image 1', true]]);
+    area().onKeyDown({ key: 'z', ctrlKey: true, preventDefault() {}, stopPropagation() {} });
+    tree = ui.render(props);
+    assert.equal(area().value, 'See image 2. Image 3, image 1, Image 4.');
+    assert.deepEqual(refs(), ['image 2', 'Image 3', 'image 1']);
+  }
+});
+
+test('删除后补回同编号图片，恢复中英文引用并保存新图片绑定，撤回恢复删除线', () => {
+  const ui = loadNoteUi();
+  const note = { id: 'n1', text: '图1 image 1 Image 1 图2', title: 'Note' };
+  let tree = ui.render({}, [{ notes: [note], height: 180 }, { noteId: 'n1' }, REF_IMAGES.slice(0, 1)]);
+  const area = () => byClass(tree, 'hud-note-area')[0].props;
+  const deleted = () => byClass(tree, 'hud-note-ref').map(n => !!n.props['data-deleted']);
+  byClass(tree, 'hud-note-thumb-remove')[0].props.onClick({ stopPropagation() {} });
+  tree = ui.render();
+  assert.deepEqual(deleted(), [true, true, true]);
+  area().onPaste({ clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => ({ type: 'image/png', name: 'new.png' }) }] } });
+  tree = ui.render();
+  assert.deepEqual(deleted(), [false, false, false]);
+  const saved = JSON.parse(ui.storage.get('dsh-awesome-hud:notes'))['/tmp/w'].notes[0];
+  assert.ok(saved.imageRefs.every(ref => ref.imageId === ui.states[2][0].id && !ref.deleted));
+  area().onKeyDown({ key: 'z', ctrlKey: true, preventDefault() {}, stopPropagation() {} });
+  tree = ui.render();
+  assert.deepEqual(deleted(), [true, true, true]);
 });

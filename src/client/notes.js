@@ -30,15 +30,15 @@
 			}
 
 			/**
-			 * 便笺图片引用：正文保留用户可见的「图N」纯文字。元数据记录图片 id、
+			 * 便笺图片引用：正文保留用户输入的中英文图号。元数据记录图片 id、
 			 * 字符范围和可选的删除状态。没有 `imageRefs` 的旧便笺按空数组处理。
 			 */
 			function noteImageRefLabel(index) {
-				return `图${index + 1}`;
+				return interpolate(t("noteImageRefText"), { index: String(index + 1) });
 			}
 
-			/** 丢弃越界、重叠、坏类型或不再像「图N」的引用元数据（正文不变）。 */
-			function normalizeNoteImageRefs(refs, text, imageIds) {
+			/** 丢弃越界、重叠、坏类型或不再符合图号格式的引用元数据（正文不变）。 */
+			function normalizeNoteImageRefs(refs, text, imageIds, appendedFrom = Infinity) {
 				const source = typeof text === "string" ? text : "";
 				const out = [];
 				for (const entry of Array.isArray(refs) ? refs : []) {
@@ -49,7 +49,7 @@
 					if (imageId === "" || !Number.isInteger(start) || !Number.isInteger(length) || length <= 0) continue;
 					const end = start + length;
 					if (start < 0 || end > source.length) continue;
-					if (!/^图[1-9]\d*$/u.test(source.slice(start, end))) continue;
+					if (!/^(?:图|[Ii]mage )[1-9]\d*$/u.test(source.slice(start, end))) continue;
 					const ref = { imageId, start, length };
 					if (entry.deleted === true) ref.deleted = true;
 					out.push(ref);
@@ -64,16 +64,21 @@
 				}
 				if (!Array.isArray(imageIds)) return nonOverlapping;
 				// 完整匹配数字串，避免输入“图10”时把前缀“图1”误绑到第一张。
-				// 已绑定的编号始终跟随原图片，删除标记不会被同号新图覆盖。
+				// 已绑定的编号始终跟随原图片，只有新增附件补齐原编号时才恢复删除标记。
 				const existing = new Map(nonOverlapping.map(ref => [ref.start, ref]));
 				const matched = [];
-				for (const match of source.matchAll(/图([1-9]\d*)/gu)) {
+				for (const match of source.matchAll(/(?:图|[Ii]mage )([1-9]\d*)/gu)) {
 					const start = match.index;
 					const length = match[0].length;
 					const ref = existing.get(start);
-					if (ref?.length === length) matched.push(ref);
+					const index = Number(match[1]) - 1;
+					if (ref?.deleted && index >= appendedFrom && imageIds[index]) {
+						matched.push({ imageId: imageIds[index], start, length });
+					} else if (ref?.length === length) matched.push(ref);
 					else {
-						const imageId = imageIds[Number(match[1]) - 1];
+						// 手输时跳过 preimage、@image 和 /image 等片段，显式插入的引用仍可紧邻文字。
+						if (match[0][0] !== "图" && /[A-Za-z_@/]/u.test(source[start - 1] ?? "")) continue;
+						const imageId = imageIds[index];
 						if (imageId) matched.push({ imageId, start, length });
 					}
 				}
@@ -192,7 +197,7 @@
 				});
 			}
 
-			/** 图片重排或删除后，把仍有效的引用按新顺序改写为对应的「图N」。 */
+			/** 图片重排或删除后，仅更新有效引用的数字，保留原文的语言和大小写。 */
 			function renumberNoteImageRefs(text, refs, orderedIds, caret = null, mentionKinds) {
 				const source = typeof text === "string" ? text : "";
 				const ids = Array.isArray(orderedIds) ? orderedIds : [];
@@ -214,9 +219,10 @@
 						nextText += source.slice(ref.start, oldEnd);
 						nextRefs.push({ ...ref, start, deleted: true });
 					} else {
-						const label = noteImageRefLabel(index);
+						const previous = source.slice(ref.start, oldEnd);
+						const label = previous.replace(/\d+$/u, String(index + 1));
 						nextText += label;
-						if (source.slice(ref.start, oldEnd) !== label) edits.push({ start: ref.start, end: oldEnd, inserted: label });
+						if (previous !== label) edits.push({ start: ref.start, end: oldEnd, inserted: label });
 						nextRefs.push({ imageId: ref.imageId, start, length: label.length });
 						if (nextCaret !== null && caretBase !== null) {
 							if (oldEnd <= caretBase) nextCaret += label.length - ref.length;
@@ -243,11 +249,13 @@
 				const segments = [];
 				let cursor = 0;
 				let refIndex = 0;
+				// 英文图号的空格可能跨越 @ 或 / 标记的边界，下一段要跳过已绘制的部分。
+				let pos = 0;
 				for (const segment of noteTokenSegments(source)) {
 					const start = cursor;
 					const end = start + segment.text.length;
 					cursor = end;
-					let pos = start;
+					pos = Math.max(pos, start);
 					while (refIndex < ranges.length && ranges[refIndex].start + ranges[refIndex].length <= start) refIndex += 1;
 					while (refIndex < ranges.length && ranges[refIndex].start < end) {
 						const ref = ranges[refIndex];
@@ -1205,6 +1213,8 @@ const COMPOSER_IMAGE_LIMIT = 20;
 						const ids = (nextImages ?? imagesRef.current).map(image => image.id);
 						nextPatch = { ...nextPatch, imageRefs: normalizeNoteImageRefs(
 							nextPatch.imageRefs ?? current.imageRefs, nextPatch.text ?? current.text, ids,
+							// 撤销直接还原快照，删除和排序不会把前移的旧图误认成补图。
+							!replay && nextImages?.length > imagesRef.current.length ? imagesRef.current.length : Infinity,
 						) };
 					}
 					const bodyChanged = (nextPatch.text !== undefined && nextPatch.text !== current.text)
@@ -1844,7 +1854,7 @@ const COMPOSER_IMAGE_LIMIT = 20;
 					selectionRef.current = { noteId, start, end: Math.max(start, end) };
 				};
 				/**
-				 * 点击某张缩略图的「引用」：按当前图片顺序生成「图N」，
+				 * 点击某张缩略图的「引用」：按界面语言和当前图片顺序生成图号，
 				 * 替换当前选区（无选区则插入光标处），并登记图片 id 以便后续自动改号。
 				 */
 				const insertImageReference = (imageId) => {

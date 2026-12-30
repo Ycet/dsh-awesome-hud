@@ -288,14 +288,15 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
   // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
   assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries.at(-1).version, 'v0.25.1', 'v0.25.0 已移出 20 条窗口');
+  assert.equal(entries.at(-1).version, 'v0.25.2', 'v0.25.1 已移出 20 条窗口');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
   assert.equal(entries.some((entry) => entry.version === 'v0.21.3'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.2'), false, '超出 20 条的旧版本不再保留');
   assert.deepEqual(groupTitles('v0.27.8'), ['changelogGroupExperience', 'changelogGroupFix']);
-  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog0278Activity']);
+  assert.deepEqual(groupTitles('v0.27.9'), ['changelogGroupUi', 'changelogGroupFix']);
+  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog0279SessionIcon', 'changelog0279TeamIcon', 'changelog0279Preset']);
   // v0.25.2：便笺 @ 文件选择修复归类为问题修复，不再放在体验优化。
   assert.deepEqual(
     groupTitles('v0.25.2'),

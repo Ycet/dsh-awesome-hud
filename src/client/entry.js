@@ -607,6 +607,9 @@ window.__ModuleLoader__.load({
 			gauge: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke-width="1"><path d="M3.4041 13.096C2.49514 12.187 1.87614 11.0288 1.62537 9.76798C1.37459 8.50716 1.50331 7.20028 1.99525 6.01261C2.48719 4.82494 3.32025 3.80981 4.3891 3.09557C5.45795 2.38134 6.71458 2.00008 8.0001 2C9.28563 2.00008 10.5423 2.38134 11.6111 3.09557C12.68 3.80981 13.513 4.82494 14.005 6.01261C14.4969 7.20028 14.6256 8.50716 14.3748 9.76798C14.1241 11.0288 13.5051 12.187 12.5961 13.096" stroke="currentColor"></path><path d="M8 8.49994L11.6114 4.88855" stroke="currentColor"></path><path d="M8 9.75C8.69036 9.75 9.25 9.19036 9.25 8.5C9.25 7.80964 8.69036 7.25 8 7.25C7.30964 7.25 6.75 7.80964 6.75 8.5C6.75 9.19036 7.30964 9.75 8 9.75Z" fill="currentColor"></path></svg>`,
 			database: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke-width="1"><path d="M13.1967 5.1869C13.7232 4.77378 14.0003 4.30517 14.0001 3.82819C14.0003 3.3512 13.7232 2.88259 13.1967 2.46947C12.6702 2.05635 11.9128 1.71328 11.0006 1.47475C10.0885 1.23621 9.05371 1.11062 8.00039 1.1106C6.94707 1.11057 5.9123 1.23612 5.00009 1.47461C4.08742 1.71301 3.32948 2.05604 2.80249 2.46919C2.2755 2.88235 1.99805 3.35106 1.99805 3.82819C1.99805 4.30531 2.2755 4.77402 2.80249 5.18718C3.32948 5.60033 4.08742 5.94336 5.00009 6.18176C5.9123 6.42025 6.94707 6.5458 8.00039 6.54578C9.05371 6.54575 10.0885 6.42016 11.0006 6.18163C11.9128 5.94309 12.6702 5.60002 13.1967 5.1869Z" stroke="currentColor"></path><path d="M2 3.80371V11.7848" stroke="currentColor"></path><path d="M14 3.80371V11.7848" stroke="currentColor"></path><path d="M2 7.81396C2 8.60524 2.63214 9.36411 3.75736 9.92363C4.88258 10.4832 6.4087 10.7975 8 10.7975C9.5913 10.7975 11.1174 10.4832 12.2426 9.92363C13.3679 9.36411 14 8.60524 14 7.81396" stroke="currentColor"></path><path d="M2 11.7847C2 12.6081 2.63214 13.3977 3.75736 13.98C4.88258 14.5622 6.4087 14.8893 8 14.8893C9.5913 14.8893 11.1174 14.5622 12.2426 13.98C13.3679 13.3977 14 12.6081 14 11.7847" stroke="currentColor"></path></svg>`,
 			"plugin-update": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke-width="1"><path vector-effect="non-scaling-stroke" d="M14.5001 8C14.5 9.28552 14.1188 10.5422 13.4045 11.611C12.6903 12.6799 11.6752 13.5129 10.4875 14.0049C9.29982 14.4968 7.99295 14.6255 6.73212 14.3747C5.4713 14.124 4.31314 13.505 3.4041 12.596C2.49514 11.687 1.87614 10.5288 1.62537 9.26798C1.37459 8.00716 1.50331 6.70028 1.99525 5.51261C2.48719 4.32494 3.32025 3.30981 4.3891 2.59557C5.45795 1.88134 6.71458 1.50008 8.0001 1.5C9.9001 1.5 11.7001 2.3 13.0001 3.6L14.5001 5.1" stroke="currentColor"></path><path vector-effect="non-scaling-stroke" d="M14.4999 1.5V5.1H10.8999" stroke="currentColor"></path></svg>`,
+			// 会话与团队图标取自 dsh-builtin，保留 SVG 的 currentColor 以跟随界面配色。
+			"ic-queue-outline-14": `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7.00049 0.199829C3.24488 0.199829 0.199952 3.24408 0.199707 6.99963C0.199707 8.0414 0.434087 9.03061 0.854004 9.91467L1.11279 10.4576L2.19775 9.94202L1.94092 9.39905L1.81787 9.12268C1.5498 8.46885 1.40186 7.75171 1.40186 6.99963C1.4021 3.90808 3.90888 1.40198 7.00049 1.40198C10.0919 1.40219 12.5979 3.90821 12.5981 6.99963C12.5981 10.0913 10.0921 12.5981 7.00049 12.5983C6.36734 12.5983 5.90348 12.5535 5.49268 12.4401C5.08803 12.3283 4.7041 12.1414 4.24463 11.8209C3.57111 11.3511 2.60588 11.1855 1.81006 11.6881L1.79736 11.6959L1.78467 11.7047L1.25537 12.0778L1.65381 13.2672L2.46045 12.6989C2.75029 12.5214 3.18004 12.5442 3.55615 12.8063C4.10063 13.1861 4.60863 13.4423 5.17334 13.5983C5.73194 13.7525 6.31665 13.8004 7.00049 13.8004C10.7561 13.8002 13.8003 10.7553 13.8003 6.99963C13.8 3.24421 10.7559 0.200041 7.00049 0.199829ZM3.81201 7.47327V8.67542H7.11572V7.47327H3.81201ZM3.81201 6.34924H10.2173V5.14709H3.81201V6.34924Z" fill="currentColor" /></svg>`,
+			"ic-agents-outline-medium": `<svg width="16" height="16" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect vector-effect="non-scaling-stroke" x="2.6" y="3.35" width="7.6" height="5.4" rx="1.8" stroke="currentColor"></rect><path vector-effect="non-scaling-stroke" d="M6.4 3.35V1.85" stroke="currentColor"></path><circle cx="5.05" cy="6.05" r="0.65" fill="currentColor"></circle><circle cx="7.75" cy="6.05" r="0.65" fill="currentColor"></circle><path vector-effect="non-scaling-stroke" d="M2.15 13.85C2.15 11.45 4 10.45 6.4 10.45C8.8 10.45 10.65 11.45 10.65 13.85" stroke="currentColor"></path><path vector-effect="non-scaling-stroke" d="M11.95 4.45H12.15C12.9 4.45 13.4 4.95 13.4 5.7V7.5C13.4 8.25 12.9 8.75 12.15 8.75H11.95" stroke="currentColor"></path><path vector-effect="non-scaling-stroke" d="M11.9 10.95C13.05 11.3 13.8 12.2 13.85 13.85" stroke="currentColor"></path></svg>`,
 		});
 		function iconKey(name, keepColors) { return `${name}|${keepColors ? 1 : 0}`; }
 		/**
@@ -1720,18 +1723,16 @@ window.__ModuleLoader__.load({
 		}
 
 		/**
-		 * v0.21.2：会话模块的「模型名：思考等级」合并标签。
-		 *
-		 * 返回 null 表示不渲染（无会话）；否则返回 `{ text, level }`：
-		 *  - level "off"：关闭思考或该模型没有思考档位 —— 只显示模型名，灰色；
-		 *  - level "default"：没存过等级 —— 显示「模型名:Default」，蓝色；
+		 * 模型名与思考等级独立返回，避免按标点拆分含冒号的模型 ID。
+		 *  - level "off"：关闭思考或没有思考档位，只显示模型名；
+		 *  - level "default"：没存过等级，显示蓝色 Default；
 		 *  - level "low"：最低启用档（排除 Off 后的第一位），灰色；
 		 *  - level "high"：最高档，紫色；
 		 *  - level "mid"：其余档位，蓝色。
 		 * 档位顺序以 provider 在 `model.reasoning.efforts` 里声明的顺序为准。
 		 */
-		function resolveModelBadge(current, groups, translate) {
-			if (current === null || current === undefined || typeof current.model !== "string") return null;
+		function resolveModelInfo(current, groups, translate) {
+			if (current === null || current === undefined || typeof current.model !== "string" || !current.model.trim()) return null;
 			const t = typeof translate === "function" ? translate : (key) => key;
 			// Off/None/Disabled 视为「关闭思考」：只显示模型名，不显示档位文字。
 			const offIds = ["off", "none", "disabled"];
@@ -1756,18 +1757,17 @@ window.__ModuleLoader__.load({
 				}
 			}
 			const enabled = efforts.filter((effort) => effort !== null && typeof effort === "object" && !isOffEffort(effort));
-			const sep = t("sessionEffortSeparator");
-			// 纯对话模型（无 efforts）或只有 Off 一档：灰底、只有模型名。
-			if (enabled.length === 0) return { text: current.model, level: "off" };
+			// 纯对话模型（无 efforts）或只有 Off 一档：只显示模型名。
+			if (enabled.length === 0) return { model: current.model, effort: null, level: "off" };
 			const effortId = typeof current.reasoningEffort === "string" ? current.reasoningEffort : "";
-			if (effortId === "") return { text: `${current.model}${sep}${t("sessionEffortDefault")}`, level: "default" };
-			if (efforts.some((effort) => isOffEffort(effort) && effort.id === effortId)) return { text: current.model, level: "off" };
+			if (effortId === "") return { model: current.model, effort: t("sessionEffortDefault"), level: "default" };
+			if (efforts.some((effort) => isOffEffort(effort) && effort.id === effortId)) return { model: current.model, effort: null, level: "off" };
 			const index = enabled.findIndex((effort) => effort.id === effortId);
 			// 会话里存的等级已不在目录中（模型下线/脏数据）：保留原始 id，按普通档着色。
-			if (index < 0) return { text: `${current.model}${sep}${effortId}`, level: "mid" };
+			if (index < 0) return { model: current.model, effort: effortId, level: "mid" };
 			const name = typeof enabled[index].name === "string" && enabled[index].name.length > 0 ? enabled[index].name : effortId;
 			const level = index === 0 ? "low" : index === enabled.length - 1 ? "high" : "mid";
-			return { text: `${current.model}${sep}${name}`, level };
+			return { model: current.model, effort: name, level };
 		}
 
 		/**
@@ -2615,6 +2615,48 @@ window.__ModuleLoader__.load({
 			}
 
 /* @include settings */
+			function SessionModelRow(props) {
+				const area = react.useRef(null);
+				const layout = useHoverCardLayout(area);
+				// 只在实际展示的相邻项之间插入中点，关闭思考或团队协作时不留下占位。
+				const info = props.modelInfo;
+				const team = info && props.agentTeamEnabled === true;
+				const modelItems = [
+					props.providerLabel && react.createElement("span", {
+						key: "provider", className: "hud-model-provider",
+					}, props.providerLabel),
+					info && react.createElement("span", {
+						key: "model", className: "hud-model-text",
+					}, info.model),
+					info?.effort && react.createElement("span", {
+						key: "effort", className: "hud-model-effort",
+					}, info.effort),
+					team && react.createElement("span", {
+						key: "team", className: "hud-model-team-icon", role: "img",
+						"aria-label": t("sessionTeamTitle"),
+					}, react.createElement(Icon, { name: "ic-agents-outline-medium", size: 16, color: "inherit" })),
+				].filter(Boolean);
+				// 整行共用官方悬停框，避免在分隔点和不同字段之间移动时重复计时。
+				const modelText = info?.effort ? info.model + t("sessionEffortSeparator") + info.effort : info?.model;
+				const teamLabel = team ? t("sessionTeamBadge") : null;
+				const anchor = react.createElement("div", {
+					className: "hud-model-row", "data-level": info?.level,
+					title: officialControl("HoverCard") ? undefined : [props.providerLabel, modelText, teamLabel].filter(Boolean).join(" · "),
+				}, modelItems.flatMap((item, index) => index === 0 ? [item] : [
+					react.createElement("span", { key: "sep-" + index, className: "hud-model-sep", "aria-hidden": "true" }, "·"),
+					item,
+				]));
+				const content = react.createElement("div", { className: "hud-hovercard hud-model-card" },
+					props.providerLabel ? react.createElement("div", { className: "hud-model-card-provider" },
+						react.createElement("span", { className: "hud-model-card-dot", "aria-hidden": "true" }),
+						react.createElement("span", null, props.providerLabel)) : null,
+					info ? react.createElement("div", { className: "hud-model-badges" },
+						react.createElement("span", { className: "hud-model-badge", "data-level": info.level }, modelText),
+						team ? react.createElement("span", { className: "hud-model-badge", "data-team": "true" }, teamLabel) : null) : null);
+				return react.createElement("div", { className: "hud-model-hover", ref: area },
+					HudHoverCard({ anchor, content, openDelayMs: 200, disabled: props.disabled, ...layout }));
+			}
+
 			function SessionModule(props) {
 				// v0.17.0：齿轮不再打开设置菜单，而是打开设置弹窗（选项一致，按模块分卡片）。
 				const [settingsOpen, setSettingsOpen] = react.useState(false);
@@ -2666,6 +2708,7 @@ window.__ModuleLoader__.load({
 					onPointerEnter: onModulePointerEnter,
 					onPointerLeave: onModulePointerLeave,
 					onPointerCancel: onModulePointerLeave,
+					"data-hud-session": "",
 				},
 					react.createElement("div", { className: "hud-module-head" },
 						react.createElement(WorkspaceTitle, {
@@ -2725,25 +2768,16 @@ window.__ModuleLoader__.load({
 								// v0.25.2：整个会话模块的鼠标悬停态传给标题行，由状态标签决定是否显示用时。
 								moduleHovered,
 								// v0.24.3：名称悬停框展示会话路径与相对时间。
+								agentPreset: props.agentPreset,
 								sessionPath: props.sessionPath,
 								sessionUpdatedAt: props.sessionUpdatedAt,
 							})),
-						props.providerLabel === null ? null : react.createElement("div", { className: "hud-model-row" },
-							react.createElement("span", { className: "hud-model-dot" }),
-							react.createElement("span", null, props.providerLabel ?? ""),
-							react.createElement("span", { className: "hud-model-note" }, "")),
-						props.modelBadge === null && props.agentTeamEnabled !== true ? null : react.createElement("div", { className: "hud-model-chips" },
-							props.modelBadge === null ? null : react.createElement("span", {
-								className: "hud-model-chip",
-								"data-level": props.modelBadge.level,
-								title: props.modelBadge.text,
-							}, props.modelBadge.text),
-							// v0.21.9：官方「智能体团队协作」开启时，在模型标签右侧追加紫色 Agent Team 标签（纯展示）。
-							props.agentTeamEnabled === true ? react.createElement("span", {
-								className: "hud-model-chip",
-								"data-team": "true",
-								title: t("sessionTeamTitle"),
-							}, t("sessionTeamBadge")) : null)));
+						!props.providerLabel && !props.modelInfo ? null : react.createElement(SessionModelRow, {
+							providerLabel: props.providerLabel,
+							modelInfo: props.modelInfo,
+							agentTeamEnabled: props.agentTeamEnabled,
+							disabled: settingsOpen,
+						})));
 			}
 
 			/**
@@ -2919,6 +2953,42 @@ window.__ModuleLoader__.load({
 					menuNode);
 			}
 
+			// 内置模式沿用 DSH 的语言包，自定义模式优先使用该会话记录的显示名称。
+			function useSessionPresetName(sessionId, preset) {
+				const [label, setLabel] = react.useState(null);
+				const id = typeof preset === "string" ? preset.trim() : "";
+				react.useEffect(() => {
+					if (!sessionId || !id) return;
+					let active = true;
+					const load = async () => {
+						const result = await remoteApi("agentPresets")?.label?.(sessionId);
+						const source = result?.ok ? result.value : null;
+						if (active && source?.id === id && typeof source.name === "string") {
+							setLabel({ sessionId, id, name: source.name });
+						}
+					};
+					load().catch(() => {}); // 旧宿主无此接口时保留模式标识。
+					return () => { active = false; };
+				}, [sessionId, id]);
+				if (label?.sessionId === sessionId && label?.id === id && label.name) return label.name;
+				// 与会话页顶部的 presetDisplayText 一致。新版沿用 ptc 标识，但名称键已改为 presetAgentName。
+				const keys = {
+					standard: ["presetStandardName"], chat: ["presetChatName"],
+					ptc: ["presetAgentName", "presetPtcName"],
+					minimal: ["presetMinimalName"], cordis: ["presetCordisName"],
+				};
+				if (Object.hasOwn(keys, id)) {
+					try {
+						const translate = ctx.locale.bind("settings.agentPreset");
+						for (const key of keys[id]) {
+							const name = translate(key);
+							if (name && name !== key) return name;
+						}
+					} catch { /* 未注册官方语言包 */ }
+				}
+				return id;
+			}
+
 			/**
 			 * 会话名称行（v0.18.1）：名称 hover 灰底，点击在鼠标位置打开菜单；
 			 * 右侧为置顶图钉（仅置顶时显示）与状态徽标；编辑态为内联输入框，无取消/确认按钮。
@@ -2931,6 +3001,7 @@ window.__ModuleLoader__.load({
 				const committing = react.useRef(false);
 				const inputRef = react.useRef(null);
 				const title = props.sessionTitle ?? "";
+				const presetName = useSessionPresetName(props.sessionId, props.agentPreset);
 				// v0.25.2：仅当鼠标位于会话模块内且当前为活动状态时才每秒刷新用时；
 				// 重命名输入时状态标签隐藏，也不启动计时器。
 				const statusLabelText = useSessionStatusLabel(
@@ -3048,6 +3119,8 @@ window.__ModuleLoader__.load({
 					onClick: (event) => { if (event.target !== event.currentTarget) return; onNameClick(event); },
 					onContextMenu: (event) => { if (event.target !== event.currentTarget) return; openMenu(event); },
 				},
+					react.createElement("span", { className: "hud-session-icon", "aria-hidden": "true" },
+						react.createElement(Icon, { name: "ic-queue-outline-14", size: 14 })),
 					react.createElement("button", {
 						type: "button",
 						className: "hud-session-name",
@@ -3080,6 +3153,9 @@ window.__ModuleLoader__.load({
 				const hoverContent = react.createElement("div", { className: "hud-hovercard" },
 					react.createElement("div", { className: "hud-hovercard-title" }, title),
 					hoverPath === "" ? null : react.createElement("div", { className: "hud-hovercard-path" }, hoverPath),
+					!presetName ? null : react.createElement("div", { className: "hud-hovercard-preset" },
+						react.createElement(OfficialIcon, { name: "IconAgentPresetOutlineRegular", size: 14, color: "currentColor" }),
+						react.createElement("span", null, presetName)),
 					hoverTime === null ? null : react.createElement("div", { className: "hud-hovercard-time" }, hoverTime),
 					statusState === null ? null : react.createElement("div", { className: "hud-hovercard-status" },
 						HudStateDot({ state: statusState }),
@@ -3249,7 +3325,7 @@ window.__ModuleLoader__.load({
 			/**
 			 * 当前会话是否开启官方「智能体团队协作」（v0.21.9）：
 			 * 只认 `agentTeam.enabled === true`——投影缺失（旧版 DSH / 未安装该插件）、
-			 * 类型异常或关闭态一律按未开启处理，调用方据此静默隐藏标签。
+			 * 类型异常或关闭态一律按未开启处理，不显示行末团队图标。
 			 */
 			function isAgentTeamEnabled(projectionValues) {
 				if (projectionValues === null || typeof projectionValues !== "object") return false;
@@ -7752,9 +7828,9 @@ window.__ModuleLoader__.load({
 				const modelValue = useSnapshot(modelStore, s => s, null);
 				const modelSnapshot = modelStore === undefined ? null : modelValue;
 				const selection = modelSnapshot?.current;
-				const modelMeta = selection === null || selection === undefined ? { providerLabel: null, modelBadge: null } : {
+				const modelMeta = selection === null || selection === undefined ? { providerLabel: null, modelInfo: null } : {
 					providerLabel: resolveProviderLabel(selection, modelSnapshot.groups ?? []) ?? selection.provider,
-					modelBadge: resolveModelBadge(selection, modelSnapshot.groups ?? [], t),
+					modelInfo: resolveModelInfo(selection, modelSnapshot.groups ?? [], t),
 				};
 				// v0.21.9：agentTeam 投影随会话列表快照下发；关闭或旧版 DSH 缺失时降级为未开启。
 				const agentTeamEnabled = isAgentTeamEnabled(projection);
@@ -8380,11 +8456,12 @@ window.__ModuleLoader__.load({
 						sessionId,
 						sessionActivity: sessionFailure,
 						// v0.24.3：会话名称悬停框的路径与相对时间。
+						agentPreset: projection.agentPreset,
 						sessionPath: summary?.cwd ?? target.path ?? null,
 						sessionUpdatedAt: Number(summary?.updatedAt) || null,
 						onRename: hasSessionNow ? doRenameSession : undefined,
 						providerLabel: modelMeta.providerLabel,
-						modelBadge: modelMeta.modelBadge,
+						modelInfo: modelMeta.modelInfo,
 						agentTeamEnabled,
 						// 设置弹窗读真实设置（不是本页过滤后的 activeModules），否则新建会话页会
 						// 把「本页不展示」的模块显示成关闭、并在确认时写成关闭。

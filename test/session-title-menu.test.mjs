@@ -72,6 +72,12 @@ test('会话名称是按钮：hover 灰底、点击与右键都能打开菜单',
   const row = moduleOf(session.type(session.props), 'SessionTitleRow');
   const tree = nodes(row.type(row.props));
   const button = tree.find((node) => node.props.className === 'hud-session-name');
+  const nameRow = tree.find(node => node.props.className === 'hud-name-row');
+  const [icon, nameButton] = nameRow.children;
+  assert.equal(icon.props.className, 'hud-session-icon');
+  assert.equal(icon.children[0].props.name, 'ic-queue-outline-14');
+  assert.equal(icon.children[0].props.size, 14);
+  assert.equal(nameButton, button);
   assert.equal(button.type, 'button');
   assert.equal(typeof button.props.onClick, 'function');
   assert.equal(typeof button.props.onContextMenu, 'function');

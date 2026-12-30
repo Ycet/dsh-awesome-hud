@@ -147,3 +147,30 @@ test("手输图号按完整数字串识别，不截断多位编号，不覆盖�
   assert.equal(next.text, "图0图01图9图1图1图11");
   assert.deepEqual(plain(bind(next.refs, next.text, ids.slice(1))), plain(next.refs));
 });
+
+test("中英文图片引用混排时保留大小写，跨两位数改号后引用和光标位置同步", () => {
+  const { normalizeNoteImageRefs: bind, renumberNoteImageRefs: move, noteMirrorSegments } = loadHelpers();
+  const ids = Array.from({ length: 10 }, (_, i) => String(i + 1));
+  const adjacent = noteMirrorSegments("@aimage 1", [{ imageId: "1", start: 2, length: 7 }], ids);
+  assert.deepEqual(plain(adjacent.map(part => part.text)), ["@a", "image 1"]);
+  const text = "Image 10, image 1 和图2";
+  const refs = bind([], text, ids);
+  assert.deepEqual(plain(refs.map(ref => ref.imageId)), ["10", "1", "2"]);
+  const next = move(text, refs, ["10", ...ids.slice(0, 9)], text.length);
+  assert.equal(next.text, "Image 1, image 2 和图3");
+  assert.equal(next.caret, next.text.length);
+  assert.deepEqual(plain(bind(next.refs, next.text, ids.slice().reverse())), plain(next.refs));
+  const parts = noteMirrorSegments(next.text, next.refs, ids);
+  assert.equal(parts.map(part => part.text).join(""), next.text);
+  assert.deepEqual(plain(parts.filter(part => part.ref).map(part => part.text)), ["Image 1", "image 2", "图3"]);
+});
+
+test("英文图片引用只匹配实际存在的完整编号，不误认单词后缀和无效编号", () => {
+  const { normalizeNoteImageRefs: bind } = loadHelpers();
+  const ids = ["a", "b"];
+  const first = bind([], "image 1", ids);
+  assert.equal(first[0].imageId, "a");
+  assert.equal(bind(first, "image 10", ids).length, 0);
+  const text = "preimage 1 @image 1 /image 1 image 0 Image 02 image 3 image1 Image 2";
+  assert.deepEqual(plain(bind([], text, ids)), [{ imageId: "b", start: text.lastIndexOf("Image"), length: 7 }]);
+});

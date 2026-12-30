@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.8)](#️-upgrade-notes-v011x--v0278)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.9)](#️-upgrade-notes-v011x--v0279)
 - [📄 License](#-license)
 
 ---
@@ -51,7 +51,7 @@ The screenshots below use demo data.
 
 | Module | What you see and what you can do |
 | --- | --- |
-| Session | Workspace, folders and session name, run state (state name only by default, live elapsed time while hovering the whole session module, and a static Compacting label during compaction), one chip for model and reasoning level (plus an Agent Team chip while teamwork is on); menus for rename, pin, branch, archive and copy. |
+| Session | Workspace, folders and session name, run state (state name only by default, live elapsed time while hovering the whole session module, and a static Compacting label during compaction), provider, model, reasoning level and team icon; menus for rename, pin, branch, archive and copy. |
 | Context | Fill ratio and a seven-category bar (hover anywhere in the Context module to see the segments by default), session stats and token usage; hover cards hide as soon as the pointer leaves their trigger; a folded module always keeps its bar and adds stats and usage lines to the bar tooltip; one-click compaction (with billion-context installed it explains that manual compaction is taken over), or a subagent that writes a handoff document. |
 | Usage | DeepSeek balance, OpenCode Go quota and Codex quota; one of them can show in the title while folded. |
 | Outputs | Documents, sheets, slides, images, videos and txt files this session and its subagents wrote, delivered files and AI-generated images (5 files shown initially by default, adjustable); click to preview, right click to add to chat, open in a floating panel or the default application, reveal or copy a path. |
@@ -74,7 +74,7 @@ The panel also offers **module folding and pinning**, **card and sidebar panel s
 
 By default, the session status chip shows only the state name (Running, Waiting for subagents, Awaiting approval, Awaiting answer, Failed or Idle), with no elapsed time and no wrapping. The chip stays on the same line as the session name and stays right aligned and fully visible; when space runs out, the session name truncates first. While the mouse pointer is anywhere in the session module (including its header and session info area), the four active or waiting states above show only live elapsed time, for example “8m 8s elapsed”, refreshing every second with the same chip color; leaving the session module restores the state name. If the pointer is already inside the module when the state becomes active, elapsed time appears immediately. Touch and keyboard focus do not trigger the switch. When the host has not returned a valid turn start, the chip keeps its original state name instead of showing a guessed duration. Clicking a session name to rename hides the status chip; after the rename is committed or cancelled, hover logic resumes immediately if the pointer is still inside the session module. Clicking Handoff in the Context module immediately shows the yellow “Handoff in progress” chip, which never switches to elapsed time. Multiple handoffs can run at once, and the chip stays until all finish; a failed start rolls the chip back. While the current session compacts its context, whether started by the official `/compact` command or the Compact button in the Context module, the status chip stays on the blue working-state “Compacting” label and never switches to elapsed time on hover. When compaction ends, fails or is cancelled, the real state returns. Compaction has the highest priority. Otherwise, the main session’s Running, Awaiting approval, Awaiting answer and Waiting for subagents states take priority over Handoff in progress, which in turn takes priority over Idle and Failed; when the handoff subagents end or fail, the real session state returns, including Failed. The handoff state is tracked by the host and stays visible after the HUD is closed and opened again or the page is refreshed. The session module header shows the official cube icon to the left of the workspace name; clicking the name still renames it or opens its menu. Opening or closing HUD settings clears the session module hover state, so when the pointer is outside the module after closing, the status chip immediately returns to the original state name and only shows live elapsed time again after the pointer enters the session module.
 
-Shows the workspace name, the session name, the session state, and one chip with the model name and reasoning level (the chip color follows the level). While agent teamwork is on for the session, a purple `Agent Team` chip follows the model chip, with the hover title “Agent teamwork is on for this session”; it is a status label and is not clickable, and it disappears when teamwork is off or when an older DSH build has no such projection. When the model chip is too wide for both to share a line, the team chip drops to the next line. A left click on a name starts renaming in place, while a right click opens the menu at the pointer (a workspace that cannot be renamed falls back to the menu):
+The Session module shows the workspace, session name and status. Hover over the session name to see its agent mode below the folder path. Dots separate the provider, model and reasoning level on one line. The model name, reasoning level and optional team icon share the level color. Hover anywhere on the row for 200 ms to see the provider and the full model label. When teamwork is on, the card also shows a separate `Agent Team` label. A left click on a name starts renaming in place, while a right click opens the menu at the pointer (a workspace that cannot be renamed falls back to the menu):
 
 - **Workspace menu** — Right-click or select **···** to rename, open the DSH workspace editor or copy the name. Older hosts without the editor disable Edit.
 - **Folders** — Click the main folder to show or hide the `+N` additional folders. Right-click any folder or select **···** to reveal it or copy its path. Hover over the workspace name for all paths or over one folder for its full path.
@@ -175,7 +175,7 @@ Notes are shared per workspace (all sessions in one workspace directory use one 
 - **Order**: drag the handle at the left of a note bar to change the order; reordering note images requires a clear horizontal drag of more than 8px, and an image moves only when its center crosses the midpoint of a slot, so a slight slip does not switch places;
 - **New note**: “Add note” starts an empty note in the editor; “Create from chat” starts a note from the input text and images;
 - **Composer shortcut**: the new-session and session composers show a note icon left of the model selector. Hover for 200ms to see “Create note from chat.” When the input contains text or images, clicking the button opens the HUD note editor and keeps the input intact. If the Notes module is hidden, the HUD prompts you to enable it. The button is visible by default and can be hidden under HUD Settings → Notes.
-- **Image references** — Type `图1`, `图2`, etc. or click **Quote** on a thumbnail. A reference turns orange when its image is available, even if you typed it first. Dragging images updates the numbers. Deleting an image leaves its reference with a red strikethrough.
+- **Image references** — Click **Quote** on a thumbnail to insert a reference such as `image 1`. You can also type `image 1`, `Image 1` or `图1`. A reference turns orange when its image is available, even if you typed it first. Dragging images updates the numbers. Deleting an image leaves its reference with a red strikethrough. Adding an image at that number restores the orange reference.
 - **Copy images** Hover over a thumbnail and click the copy icon below Quote. In the full-size preview, click **Copy image** at the right end of the toolbar.
 - **Delete**: the button turns into cancel and confirm, and a confirm deletes; clicking cancel releases focus from the action area so the hover bar does not stay visible after the pointer leaves; the trash button in the Notes header opens the “Delete all” confirmation;
 - **Editor**: click a note to edit it in a DSH floating panel. Click another note in the same session to switch within that panel. The previous and next buttons next to the title also cycle through notes in list order. You can rename notes, paste images, and drag thumbnails to reorder them. Drop one or more images into the floating editor or sidebar to append them to the current note in order.
@@ -231,7 +231,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.8
+dsh plugin --profile web add dsh-awesome-hud@0.27.9
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -243,7 +243,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.8
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.8"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.9"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -261,7 +261,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.8/dsh-awesome-hud-0.27.8.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.9/dsh-awesome-hud-0.27.9.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -274,7 +274,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.8
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.9
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -332,7 +332,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
-Current baseline: **1471 tests / 1465 passed / 0 failed / 6 skipped**.
+Current baseline: **1479 tests / 1472 passed / 0 failed / 7 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -356,10 +356,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.8)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.9)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.9** The session hover card shows the agent mode. Replacing a deleted image at the same number restores its orange reference. Aligned the session rows and added a session icon. Dots separate the provider, model and reasoning level. The model name and team icon match the level color. Hover for 200 ms to see the provider, model label and optional team label. In English, **Quote** now inserts references such as `image 1` in notes. Typing `image 1` or `Image 1` also highlights the reference.
 
 **v0.27.8** Save settings now works when the only change is adding an archive type such as zip to Outputs. English activity counts in Context stay on one line. All four counts and labels scale down together when needed, with a minimum size of 10 px.
 

@@ -40,7 +40,7 @@
 .hud-folder-paths{display:flex;flex-direction:column;gap:8px;max-height:45vh;overflow:auto;overscroll-behavior:contain}
 .hud-folder-path-line{display:flex;align-items:flex-start;gap:6px;max-width:100%;min-width:0;color:var(--dsw-alias-label-secondary)}
 .hud-folder-path-line>.hud-icon{flex:none;color:inherit}
-.hud-folders{min-width:0;max-height:min(32vh,224px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:-3px -6px 0;padding:0 1px}
+.hud-folders{min-width:0;max-height:min(32vh,224px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:-3px -6px;padding:0 1px}
 .hud-folders .hud-folder-row{height:28px;margin:0;padding:0 5px;position:relative;cursor:default}
 .hud-folders .hud-folder-row[data-child=true]{padding-left:25px}
 .hud-folder-row[data-child=true]::before{content:"";position:absolute;left:12px;top:-14px;height:28px;width:7px;border-left:1px solid var(--dsw-alias-border-l2);border-bottom:1px solid var(--dsw-alias-border-l2);border-bottom-left-radius:4px;pointer-events:none}
@@ -52,8 +52,13 @@ button.hud-folder-body{cursor:pointer}
 .hud-folder-name{flex:0 1 auto}
 .hud-folder-parent{flex:1 1 0;color:var(--dsw-alias-label-tertiary)}
 .hud-folder-count{flex:none;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);font-size:11px;line-height:16px;padding:0 5px;color:var(--dsw-alias-label-secondary)}
-.hud-session-meta{display:flex;flex-direction:column;gap:6px;padding:2px 14px 12px}
-.hud-session-name-row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0}
+/* 会话信息按 22px 行高和 8px 间距排列，左侧图标统一占 16px。 */
+[data-hud-session]>.hud-module-head{min-height:22px;padding-bottom:8px}
+[data-hud-session]>.hud-module-head>.hud-settings-btn{width:28px;height:28px;padding:6px;margin:-3px -6px -3px 0;box-sizing:border-box}
+.hud-session-meta{display:flex;flex-direction:column;gap:8px;padding:0 14px 12px}
+.hud-session-name-row{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;min-height:22px}
+/* 与上方 16px 文件夹图标对齐，图标热区沿用整行的重命名和右键菜单。 */
+.hud-session-icon{display:inline-flex;flex:0 0 16px;align-items:center;justify-content:center;margin-right:3px;pointer-events:none}
 .hud-session-name{box-sizing:border-box;display:block;font:inherit;font-weight:500;font-size:13px;line-height:20px;min-width:0;max-width:100%;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);text-align:left;border:0;appearance:none;-webkit-appearance:none;background:0 0;border-radius:6px;padding:2px 6px;margin:-2px 0 -2px -6px;cursor:pointer;transition:background .12s var(--ds-ease-in-out,ease)}
 .hud-session-name:hover:not(:disabled){background:0 0}
 .hud-session-name:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:1px}
@@ -62,14 +67,24 @@ button.hud-folder-body{cursor:pointer}
 .hud-session-edit{box-sizing:border-box;flex:1 1 auto;min-width:0;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--dsw-alias-label-primary);padding:3px 9px;font-size:13px;line-height:19px;font-family:inherit}
 .hud-session-edit:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-1px}
 .hud-session-edit::placeholder{color:var(--dsw-alias-label-tertiary)}
-.hud-model-row{display:inline-flex;align-items:center;gap:7px;color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;min-width:0}
-.hud-model-row .hud-model-note{color:var(--dsw-alias-label-secondary)}
-.hud-model-dot{width:8px;height:8px;border-radius:50%;background:var(--dsw-alias-brand-primary);flex:none;display:inline-block}
-.hud-model-chips{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}
-.hud-model-chip{border-radius:999px;padding:2px 10px;font-size:11px;line-height:18px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);color:var(--dsw-alias-label-primary);border:0;flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hud-model-chip[data-level=default],.hud-model-chip[data-level=mid]{color:var(--dsw-alias-state-business-primary);background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 14%,transparent)}
-.hud-model-chip[data-level=high]{color:var(--hud-lane-5);background:color-mix(in srgb,var(--hud-lane-5) 14%,transparent)}
-.hud-model-chip[data-team=true]{color:var(--hud-lane-5);background:color-mix(in srgb,var(--hud-lane-5) 14%,transparent)}
+.hud-model-hover{min-width:0}
+.hud-model-hover>span{display:block;width:100%;min-width:0}
+.hud-model-row{display:flex;align-items:center;flex-wrap:nowrap;min-height:22px;min-width:0;font-size:11px;line-height:18px;white-space:nowrap;color:var(--dsw-alias-label-primary)}
+.hud-model-provider,.hud-model-text,.hud-model-effort{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hud-model-provider,.hud-model-sep{color:var(--dsw-alias-label-tertiary)}
+.hud-model-sep{flex:none;padding:0 4px}
+.hud-model-text{color:inherit;font-weight:600}
+.hud-model-effort{flex:none;max-width:30%;font-weight:600}
+.hud-model-team-icon{display:inline-flex;flex:none;color:inherit}
+/* 悬停时展示完整名称和原来的双标签，长名称可换行，常驻行与模型标签共用档位配色。 */
+.hud-model-card{max-width:min(300px,calc(100vw - 48px));white-space:normal;overflow-wrap:anywhere}
+.hud-model-card-provider{display:flex;align-items:center;gap:7px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary)}
+.hud-model-card-dot{width:8px;height:8px;border-radius:50%;background:var(--dsw-alias-brand-primary);flex:none}
+.hud-model-badges{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.hud-model-badge{box-sizing:border-box;max-width:100%;padding:2px 6px;border-radius:11px;font-size:11px;line-height:18px;color:var(--dsw-alias-label-primary);background:color-mix(in srgb,currentColor 8%,transparent)}
+:is(.hud-model-row,.hud-model-badge):is([data-level=default],[data-level=mid]){color:var(--dsw-alias-state-business-primary)}
+:is(.hud-model-row,.hud-model-badge)[data-level=high],.hud-model-badge[data-team=true]{color:var(--hud-lane-5)}
+.hud-model-badge:is([data-level=default],[data-level=mid],[data-level=high],[data-team=true]){background:color-mix(in srgb,currentColor 14%,transparent)}
 .hud-context-count{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hud-context-row{display:flex;align-items:center;gap:10px;padding:2px 14px 2px}
 .hud-bar{position:relative;flex:1 1 auto;height:18px;display:flex;align-items:center;cursor:help}

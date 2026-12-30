@@ -1,4 +1,8 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.9", date: "2026-12-30", groups: [
+					{ title: "changelogGroupUi", items: ["changelog0279SessionIcon", "changelog0279TeamIcon", "changelog0279Preset"] },
+					{ title: "changelogGroupFix", items: ["changelog0279EnglishImageRef", "changelog0279RefRestore"] },
+				] },
 				{ version: "v0.27.8", date: "2026-12-30", groups: [
 					{ title: "changelogGroupExperience", items: ["changelog0278Activity"] },
 					{ title: "changelogGroupFix", items: ["changelog0278ArchiveSettings"] },
@@ -84,10 +88,6 @@
 				{ version: "v0.25.2", date: "2026-12-16", groups: [
 					{ title: "changelogGroupExperience", items: ["changelog0252StaticStatus", "changelog0252HoverElapsed", "changelog0252Handoff", "changelog0252HandoffScope", "changelog0252HeaderIcon", "changelog0252ViewAll"] },
 					{ title: "changelogGroupFix", items: ["changelog0252NotePick"] },
-				] },
-				{ version: "v0.25.1", date: "2026-12-15", groups: [
-					{ title: "changelogGroupFeature", items: ["changelog0251StatusElapsed"] },
-					{ title: "changelogGroupExperience", items: ["changelog0251HoverSurface", "changelog0251HoverInfo", "changelog0251HoverOutside", "changelog0251HoverDismiss"] },
 				] },
 			];
 

@@ -311,3 +311,66 @@ test("子智能体悬停框从内容行起算，左右面板外均保留 10px", 
     assert.equal(layout.gap, 24);
   }
 });
+
+test("模型信息整行悬停 200ms 显示完整提供商、原模型标签和独立团队标签", () => {
+  for (const language of ["zh", "en"]) {
+    const client = hudClient({ primitives: fakePrimitives(), state, workspaces, current: "sess", language });
+    const session = sessionModule(client);
+    const show = (enabled, effort) => {
+      const tree = session.type({ ...session.props, providerLabel: "minimax-cn",
+        modelInfo: { model: "DeepSeek-Flash", effort, level: effort ? "mid" : "off" }, agentTeamEnabled: enabled });
+      const row = moduleOf(tree, "SessionModelRow");
+      return cardOf(row.type(row.props)).props;
+    };
+    const card = show(true, "High");
+    assert.equal(card.openDelayMs, 200);
+    assert.equal(card.surface, "theme");
+    assert.equal(card.side, "start");
+    assert.equal(card.anchor.props.className, "hud-model-row");
+    assert.equal(nodes(card.anchor).some(node => node.props.title), false, "避免原生提示与悬停框重叠");
+    const label = language === "zh" ? "DeepSeek-Flash：High" : "DeepSeek-Flash: High";
+    assert.deepEqual(textsOf(card.content), ["minimax-cn", label, "Agent Team"]);
+    const badges = nodes(card.content).filter(node => node.props.className === "hud-model-badge");
+    assert.equal(badges.length, 2);
+    assert.equal(badges[0].props["data-level"], "mid");
+    assert.equal(badges[1].props["data-team"], "true");
+    assert.deepEqual(textsOf(show(false, "High").content), ["minimax-cn", label]);
+    assert.deepEqual(textsOf(show(false, null).content), ["minimax-cn", "DeepSeek-Flash"]);
+  }
+});
+
+test("会话悬停框在路径和时间之间展示当前会话的智能体模式和官方图标", () => {
+  const sess = { ...state.byId.sess, projectionValues: { agentPreset: "ptc" } };
+  const client = hudClient({ primitives: fakePrimitives(), state: { current: "sess", byId: { sess } }, workspaces, current: "sess" });
+  const row = titleRowElement(sessionModule(client));
+  const content = cardOf(row.type(row.props)).props.content;
+  const classes = classNames(content);
+  const index = classes.indexOf("hud-hovercard-preset");
+  assert.ok(index > classes.indexOf("hud-hovercard-path") && index < classes.indexOf("hud-hovercard-time"));
+  assert.ok(textsOf(content).includes("ptc"));
+  assert.ok(nodes(content).some(n => n.props?.name === "IconAgentPresetOutlineRegular"));
+});
+
+test("会话模式使用官方翻译和自定义名称，切换会话不沿用旧名称", async () => {
+  let label = null;
+  let dictionary = { presetAgentName: "智能体模式", presetPtcName: "PTC 模式" };
+  const effects = [];
+  const context = vm.createContext({
+    react: { useState: () => [label, value => { label = value; }], useEffect: fn => effects.push(fn) },
+    ctx: { locale: { bind: ns => key => ns === "settings.agentPreset" ? dictionary[key] ?? key : key } },
+    remoteApi: () => ({ label: async sessionId => ({ ok: true, value: { id: "custom", name: sessionId + " mode" } }) }),
+  });
+  const name = vm.runInContext("(" + extractFunction("useSessionPresetName") + ")", context);
+  assert.equal(name("a", "ptc"), "智能体模式");
+  dictionary = { presetAgentName: "Agent Mode", presetChatName: "Chat mode" };
+  assert.equal(name("a", "ptc"), "Agent Mode");
+  assert.equal(name("a", "chat"), "Chat mode");
+  dictionary = { presetPtcName: "PTC mode" };
+  assert.equal(name("a", "ptc"), "PTC mode");
+  assert.equal(name("a", "custom"), "custom");
+  effects.pop()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(name("a", "custom"), "a mode");
+  assert.equal(name("b", "custom"), "custom");
+  assert.equal(name("b", undefined), "");
+});

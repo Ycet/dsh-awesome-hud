@@ -231,7 +231,7 @@ test("计划清单悬停：0.2 秒后生成三行信息卡（名称 / 创建时�
 test("v0.25.2 状态标签单行：移除换行测宽逻辑，名称让位且标签右对齐不换行", () => {
 	// 旧的换行判定、测宽 ref/状态与 data-wrap/data-align-left 全部移除。
 	assert.doesNotMatch(clientSource, /sessionStatusShouldWrap|sessionStatusOnNextLine|statusChipRef|statusWrap|statusNextLine|data-wrap|data-align-left/);
-	assert.match(clientSource, /\.hud-session-name-row\{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0\}/);
+	assert.match(clientSource, /\.hud-session-name-row\{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;min-height:22px\}/);
 	assert.doesNotMatch(clientSource, /\.hud-session-name-row\{[^}]*flex-wrap:wrap/);
 	assert.match(clientSource, /\.hud-status-slot\{display:flex;flex:none;margin-left:auto;min-width:0\}/);
 	assert.match(clientSource, /\.hud-session-status-chip\{white-space:nowrap\}/);

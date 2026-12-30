@@ -58,7 +58,7 @@ function createSessionRuntime() {
       onSettingsChange() {},
       hasSession: true,
       providerLabel: null,
-      modelBadge: null,
+      modelInfo: null,
       agentTeamEnabled: false,
       sessionActivity: null,
     });
