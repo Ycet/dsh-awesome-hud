@@ -70,14 +70,73 @@
 				return workspaceTimestamp(item?.createdAt);
 			}
 
+			/**
+			 * v0.27.11：会话实际工作目录。工作树会话的 header.cwd 仍是原项目目录，
+			 * 客户端会话列表快照的 projectionValues.workingDirectory 才是当前工作树路径；
+			 * 缺失时回退 header.cwd，保证旧宿主与普通会话行为不变。
+			 */
+			function sessionWorkingDirectoryOfClient(summary) {
+				const current = summary?.projectionValues?.workingDirectory;
+				if (typeof current === "string" && current !== "") return current;
+				const cwd = summary?.cwd;
+				return typeof cwd === "string" && cwd !== "" ? cwd : null;
+			}
+			/**
+			 * v0.27.11：把本地分支按当前检出位置分组，供分支菜单区分主目录与各工作树目录。
+			 * 分支仍来自共享的 refs/heads；未被任何工作树检出的分支归入「其他分支」。
+			 * 旧宿主不返回 worktrees 时退回单组平铺，保持原分支菜单。
+			 * @param {string[]} branches 本地分支名。
+			 * @param {*} worktrees 宿主 git/branches 返回的工作树元数据。
+			 * @returns {Array<{key:string, kind:string, path:string, name:string, branches:string[]}>}
+			 */
+			function gitBranchGroups(branches, worktrees) {
+				const list = Array.isArray(branches) ? branches.filter((name) => typeof name === "string" && name !== "") : [];
+				const entries = Array.isArray(worktrees)
+					? worktrees.filter((item) => item !== null && typeof item === "object" && typeof item.path === "string" && item.path !== "")
+					: [];
+				if (entries.length === 0) return [{ key: "all", kind: "all", path: "", name: "", branches: list }];
+				const mainEntry = entries.find((item) => item.main === true) ?? entries[0];
+				const currentEntry = entries.find((item) => item.current === true) ?? null;
+				const ordered = [mainEntry];
+				if (currentEntry !== null && currentEntry !== mainEntry) ordered.push(currentEntry);
+				for (const item of entries) {
+					if (item !== mainEntry && item !== currentEntry) ordered.push(item);
+				}
+				const assigned = new Set();
+				const groups = [];
+				const directoryName = (item) => {
+					if (typeof item.name === "string" && item.name !== "") return item.name;
+					const parts = item.path.split(/[\\/]/u).filter(Boolean);
+					return parts.length === 0 ? item.path : parts[parts.length - 1];
+				};
+				for (const item of ordered) {
+					const members = [];
+					for (const name of list) {
+						if (!assigned.has(name) && item.branch === name) {
+							assigned.add(name);
+							members.push(name);
+						}
+					}
+					if (members.length === 0) continue;
+					groups.push({
+						key: `worktree:${item.path}`,
+						kind: item === mainEntry ? "main" : "worktree",
+						path: item.path,
+						name: directoryName(item),
+						branches: members,
+					});
+				}
+				const others = list.filter((name) => !assigned.has(name));
+				if (others.length > 0) groups.push({ key: "other", kind: "other", path: "", name: "", branches: others });
+				return groups;
+			}
 			/** 工作区归属按会话 ID 识别。Git 目录与工作区主目录在 0.4 起允许不同。 */
 			function resolveTargetWorkspace(snapshot, workspaceItems, current) {
 				if (arguments.length < 3) current = snapshot?.current;
 				const items = Array.isArray(workspaceItems) ? workspaceItems : [];
 				const archived = new Set(Array.isArray(snapshot?.archivedSessionIds) ? snapshot.archivedSessionIds : []);
 				const bound = current !== undefined && current !== null;
-				const cwd = snapshot?.byId?.[current]?.cwd;
-				const sessionPath = typeof cwd === "string" && cwd !== "" ? cwd : null;
+				const sessionPath = bound ? sessionWorkingDirectoryOfClient(snapshot?.byId?.[current]) : null;
 				let owner, candidates;
 				if (bound) {
 					owner = items.find(item => Array.isArray(item?.sessionIds) && item.sessionIds.includes(current));
@@ -102,17 +161,20 @@
 				if (workspaceId) {
 					if (workspacePath) legacyPaths.add(workspacePath);
 					for (const id of owner.sessionIds ?? candidates) {
-						const path = snapshot?.byId?.[id]?.cwd;
+						const path = sessionWorkingDirectoryOfClient(snapshot?.byId?.[id]);
 						if (typeof path === "string" && path !== "") legacyPaths.add(path);
 					}
 					for (const item of items) {
 						if (!item || item === owner) continue;
 						legacyPaths.delete(item.path);
-						for (const id of item.sessionIds ?? []) legacyPaths.delete(snapshot?.byId?.[id]?.cwd);
+						for (const id of item.sessionIds ?? []) {
+							const path = sessionWorkingDirectoryOfClient(snapshot?.byId?.[id]);
+							if (path !== null) legacyPaths.delete(path);
+						}
 					}
 				}
 				// 未绑定会话的新建页只借用同目录会话，旧目录的会话不能代理新目录的操作。
-				const proxy = bound ? current : candidates.find(id => snapshot.byId[id]?.cwd === workspacePath) ?? null;
+				const proxy = bound ? current : candidates.find(id => sessionWorkingDirectoryOfClient(snapshot.byId[id]) === workspacePath) ?? null;
 				return {
 					path: bound ? sessionPath : workspacePath,
 					candidates,
@@ -1632,6 +1694,8 @@
 				/** 分支切换：下拉菜单位置（null=关闭）/ 分支列表（null=加载中）/ 错误 / 切换中的分支名 */
 				const [branchMenu, setBranchMenu] = react.useState(null);
 				const [branchList, setBranchList] = react.useState(null);
+				/** v0.27.11：分支菜单的工作树检出元数据（旧宿主为空数组时平铺）。 */
+				const [branchWorktrees, setBranchWorktrees] = react.useState([]);
 				const [branchError, setBranchError] = react.useState("");
 				const [branchBusy, setBranchBusy] = react.useState(null);
 				const branchBtnRef = react.useRef(null);
@@ -1661,9 +1725,13 @@
 					const rect = event.currentTarget.getBoundingClientRect();
 					setBranchMenu({ top: rect.bottom + 4, left: rect.left, ready: false });
 					setBranchList(null);
+					setBranchWorktrees([]);
 					setBranchError("");
 					call("git/branches", gitTarget)
-						.then((body) => setBranchList(Array.isArray(body?.branches) ? body.branches : []))
+						.then((body) => {
+							setBranchList(Array.isArray(body?.branches) ? body.branches : []);
+							setBranchWorktrees(Array.isArray(body?.worktrees) ? body.worktrees : []);
+						})
 						.catch((error) => { setBranchError(error?.message ?? String(error)); setBranchList([]); });
 				};
 				const toggleBranchMenu = (event) => {
@@ -1671,7 +1739,7 @@
 					if (branchMenu !== null) { closeBranchMenu(); return; }
 					openBranchMenu(event);
 				};
-				const closeBranchMenu = () => { setBranchMenu(null); setBranchList(null); setBranchError(""); setBranchDeleteConfirm(null); };
+				const closeBranchMenu = () => { setBranchMenu(null); setBranchList(null); setBranchWorktrees([]); setBranchError(""); setBranchDeleteConfirm(null); };
 				const resetBranchAdd = () => { setBranchAddOpen(false); setBranchAddText(""); setBranchAddBusy(false); };
 				const cancelBranchAdd = (event) => { event?.stopPropagation?.(); resetBranchAdd(); };
 				const createBranch = async () => {
@@ -3149,13 +3217,14 @@
 					return react.createElement("div", { className: "hud-git-files-panel hud-git-review", "data-state": clean ? "clean" : "changes" }, head, body);
 				};
 
+				const branchGroups = branchList === null ? [] : gitBranchGroups(branchList, branchWorktrees);
 				return react.createElement(react.Fragment, null,
 					filesOnly ? renderGitFilesPanel()
 					: react.createElement("div", { className: "hud-section" },
 						react.createElement(ModuleHead, {
 							icon: "git",
-							// 标题固定为 git；当前分支名 / 「初始化仓库」移至右侧按钮展示
-							title: "git",
+							// 当前会话在工作树中时，标题显示 git（worktree）；当前分支名仍移至右侧按钮展示。
+							title: props.isWorktree === true ? t("gitTitleWorktree") : "git",
 							// v0.22.1：写操作进行中标题行显示进度文案，替代变更计数。
 							// v0.25.3：平时只显示当前变更文件数量；变更区有文件标黄，全部完整暂存时标绿。
 							countText: writing !== null ? t("gitBusy") : isRepo && gitCount !== null ? gitCount.text : null,
@@ -3312,8 +3381,17 @@
 									? react.createElement("div", { className: "hud-branch-note hud-branch-note-error" }, interpolate(t("gitBranchListFailed"), { detail: branchError }))
 									: branchList.length === 0
 										? react.createElement("div", { className: "hud-branch-note" }, t("gitBranchEmpty"))
-										: branchList.map((name) => {
-											const current = name === (props.git?.branch ?? null);
+										: branchGroups.map((group, groupIndex) => react.createElement(react.Fragment, { key: group.key },
+											groupIndex > 0 ? react.createElement("div", { className: "hud-branch-divider" }) : null,
+											group.kind === "all" ? null : react.createElement("div", {
+												className: "hud-branch-group-title",
+												title: group.path === "" ? undefined : group.path,
+											},
+												react.createElement("span", { className: "hud-branch-group-kind" },
+													group.kind === "main" ? t("gitBranchGroupMain") : group.kind === "worktree" ? t("gitBranchGroupWorktree") : t("gitBranchGroupOther")),
+												group.name === "" ? null : react.createElement("span", { className: "hud-branch-group-dir" }, group.name)),
+											group.branches.map((name) => {
+												const current = name === (props.git?.branch ?? null);
 											const confirming = branchDeleteConfirm === name;
 											return react.createElement("div", {
 												key: name,
@@ -3366,6 +3444,6 @@
 															title: t("gitBranchDelete"),
 															onClick: (event) => { event.stopPropagation(); setBranchDeleteConfirm(name); },
 														}, react.createElement(Icon, { name: "trash-outline", size: 12, color: "var(--dsw-alias-state-error-primary)" }))));
-										}))),
+										}))))),
 				);
 			}

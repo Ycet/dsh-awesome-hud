@@ -1,4 +1,10 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.27.11", date: "2026-12-31", groups: [
+					{ title: "changelogGroupFeature", items: ["changelog02711Prompts"] },
+					{ title: "changelogGroupExperience", items: ["changelog02711OutputsRemove", "changelog02711Todo", "changelog02711WorktreeHover"] },
+					{ title: "changelogGroupUi", items: ["changelog02711BranchGroups", "changelog02711WorktreeTitle"] },
+					{ title: "changelogGroupFix", items: ["changelog02711WorktreeGit"] },
+				] },
 				{ version: "v0.27.10", date: "2026-12-30", groups: [
 					{ title: "changelogGroupFeature", items: ["changelog02710ReadHandoff", "changelog02710Draft"] },
 					{ title: "changelogGroupUi", items: ["changelog02710Blank", "changelog02710Menu"] },
@@ -81,13 +87,6 @@
 					{ title: "changelogGroupFeature", items: ["changelog0254PluginAbnormal", "changelog0254PluginPrerelease", "changelog0254NoteComposerToggle"] },
 					{ title: "changelogGroupChange", items: ["changelog0254PluginStartupCheck"] },
 					{ title: "changelogGroupFix", items: ["changelog0254HudReopen", "changelog0254HudStartup", "changelog0254GitHoverStatus", "changelog0254GitLineCounts", "changelog0254PtcOutputs", "changelog0254PatchOutputs", "changelog0254PresentDeliveries"] },
-				] },
-				{ version: "v0.25.3", date: "2026-12-16", groups: [
-					{ title: "changelogGroupFeature", items: ["changelog0253CompactingStatus", "changelog0253ComposerNote", "changelog0253NoteImageRefs"] },
-					{ title: "changelogGroupExperience", items: ["changelog0253ContextHover", "changelog0253NoteDragGuard", "changelog0253HoverImmediate", "changelog0253OutputsPreview"] },
-					{ title: "changelogGroupUi", items: ["changelog0253WorkspaceIcon", "changelog0253FoldedTip", "changelog0253NoteCount", "changelog0253GitCount", "changelog0253GraphTip"] },
-					{ title: "changelogGroupChange", items: ["changelog0253AlwaysKeepBar"] },
-					{ title: "changelogGroupFix", items: ["changelog0253WidthGuard", "changelog0253NoteCancelFocus", "changelog0253McpGear", "changelog0253CompactionClear", "changelog0253HoverReset"] },
 				] },
 			];
 

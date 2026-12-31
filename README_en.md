@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.10)](#️-upgrade-notes-v011x--v02710)
+- [⬆️ Upgrade Notes (v0.11.x → v0.27.11)](#️-upgrade-notes-v011x--v02711)
 - [📄 License](#-license)
 
 ---
@@ -51,16 +51,16 @@ The screenshots below use demo data.
 
 | Module | What you see and what you can do |
 | --- | --- |
-| Session | Workspace, folders and session name, run state (state name only by default, live elapsed time while hovering the whole session module, and a static Compacting label during compaction), provider, model, reasoning level and team icon; menus for rename, pin, branch, archive and copy. |
-| Context | Fill ratio and a seven-category bar (hover anywhere in the Context module to see the segments by default), session stats and token usage; hover cards hide as soon as the pointer leaves their trigger; a folded module always keeps its bar and adds stats and usage lines to the bar tooltip; one-click compaction (with billion-context installed it explains that manual compaction is taken over), or a subagent that writes a handoff document. |
+| Session | Workspace, folders and session name, run state (state name only by default, live elapsed time while hovering the whole session module, and a static Compacting label during compaction), provider, model, reasoning level and team icon; the name hover card shows the worktree branch and base for worktree sessions; menus for rename, pin, branch, archive and copy. |
+| Context | Fill ratio and a seven-category bar (hover anywhere in the Context module to see the segments by default), session stats and token usage; hover cards hide as soon as the pointer leaves their trigger; a folded module always keeps its bar and adds stats and usage lines to the bar tooltip; one-click compaction (with billion-context installed it explains that manual compaction is taken over), or a subagent that writes a handoff document; custom prompts for handoff and read handoff. |
 | Usage | DeepSeek balance, OpenCode Go quota and Codex quota; one of them can show in the title while folded. |
-| Outputs | Documents, sheets, slides, images, videos and txt files this session and its subagents wrote, delivered files and AI-generated images (5 files shown initially by default, adjustable); click to preview, right click to add to chat, open in a floating panel or the default application, reveal or copy a path. |
-| Git | Branch and the current changed file count (green when the changes area is empty, yellow while unstaged files remain), staged and unstaged groups, diff, branch delete, add to chat, reveal and copy from a right click, commit with AI message, git graph. |
+| Outputs | Documents, sheets, slides, images, videos and txt files this session and its subagents wrote, delivered files and AI-generated images (5 files shown initially by default, adjustable); click to preview, right click to add to chat, open in a floating panel or the default application, reveal or copy a path, or remove the output file. |
+| Git | Branch and the current changed file count (green when the changes area is empty, yellow while unstaged files remain; worktree sessions use the branch and changes of that worktree and show git (worktree) in the title), a branch menu grouped by main directory and worktree directories, staged and unstaged groups, diff, branch delete, add to chat, reveal and copy from a right click, commit with AI message, git graph. |
 | Tasks | The session task list and states, refreshed as the tasks change. With the official Timeline plugin enabled, it shows the active task tree with indentation, paused and blocked labels, an official weighted progress bar and percentage under the tree title, and folds unfinished items above 10; without timeline tasks it falls back to the todo list. |
 | Subagent tasks | Subagents of the current session with their states; open one in the right sidebar. |
 | Plan list | Plans from plan mode with three states; click a row to read the full plan. |
 | Notes | Notes shared by workspace (the title shows only the current count and turns yellow at the limit), with numbered images and orange 图n references, drag ordering, copying, quoting into the input, image preview zoom, and import or send to the chat input; a note shortcut sits left of the composer model selector; while editing, `@` references files and sessions and `/` picks a skill. |
-| To-do | To-do list shared by workspace: check, edit, drag and clear completed items. |
+| To-do | To-do list shared by workspace: check, edit, drag and clear completed items; text shows at most two lines and hovering shows the full text. |
 | MCP | Connected MCP servers and installed official connectors with global on and off switches, icons, failed tags and a gear (the official connector detail page for connectors, the connector settings page for custom servers). |
 | Plugins | The installed third-party plugins and their switches; click a name to open the plugin page. HUD checks registry plugins at DSH startup and labels plugins with issues. |
 
@@ -232,7 +232,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.10
+dsh plugin --profile web add dsh-awesome-hud@0.27.11
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -244,7 +244,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.10
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.10"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.11"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -262,7 +262,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.10/dsh-awesome-hud-0.27.10.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.11/dsh-awesome-hud-0.27.11.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -275,7 +275,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.10
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.11
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -333,7 +333,7 @@ npm run changelog:date
 
 `scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
 
-Current baseline: **1485 tests / 1478 passed / 0 failed / 7 skipped**.
+Current baseline: **1504 tests / 1497 passed / 0 failed / 7 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -357,10 +357,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.10)
+## ⬆️ Upgrade Notes (v0.11.x → v0.27.11)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.27.11** The output file context menu adds **Remove output file** at the bottom without a confirmation step. HUD settings add **Handoff prompt** and **Read handoff prompt** entries in the Context card, each with a secondary page to customize, save or restore defaults. To-do text shows at most two lines, and hovering reveals the full text. For a session in a worktree, the session hover card shows the worktree branch and base, and the Git module uses the branch and changes of that worktree. The branch menu groups branches by main directory and worktree directories, and worktree sessions show git (worktree) in the Git title.
 
 **v0.27.10** In a new session, Context shows only its title and the **Read handoff** button. After the first message, the full module returns with **Read handoff** in the Compact menu. Select a Markdown document in `docs/handoff/`. The composer adds an @ file reference and a prompt to your draft. You decide when to send it.
 

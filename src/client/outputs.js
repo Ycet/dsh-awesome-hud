@@ -477,6 +477,14 @@
 						reason: t("outputsAbsolutePathUnavailable"),
 						run: () => copyOutputText(file.absolutePath, "copiedOutputAbsolutePath"),
 					},
+					// v0.27.11：右键菜单最下方增加「移除产物文件」，与悬浮操作栏删除同效但无需二次确认。
+					{
+						key: "remove-output",
+						label: t("outputsRemoveMenu"),
+						icon: { asset: "trash-outline" },
+						separatorBefore: true,
+						run: () => { hideOutput(file); },
+					},
 				].filter((item) => item !== null);
 				const view = previewListRows(files, expanded, previewCount);
 				// v0.22.3：悬浮操作栏的 @ 按钮在没有聊天输入框时置灰（与右键菜单同一判断）。

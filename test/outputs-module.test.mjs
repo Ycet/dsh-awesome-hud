@@ -964,13 +964,16 @@ test("v0.21.0：产物右键菜单：五项、分割线、添加至聊天/定位
   }))));
   // v0.22.0：未注入浮窗 / 默认应用能力时，菜单是 2 个动作 + 3 个复制项；
   // 能力齐备时的完整顺序见 outputs-open-actions.test.mjs。
-  // v0.24.4：右键菜单移除「不再显示该文件」（隐藏动作只在悬浮操作栏提供）。
-  assert.deepEqual(items.map((item) => item.key), ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute"]);
+  // v0.27.11：右键菜单最下方提供「移除产物文件」，直接隐藏且无需二次确认。
+  assert.deepEqual(items.map((item) => item.key), ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute", "remove-output"]);
   assert.equal(items[0].icon.asset, "at");
   assert.equal(items[1].icon.asset, "folder");
   assert.equal(items[2].separatorBefore, true, "复制组前应有分割线");
   assert.equal(items[2].icon.asset, "copy");
   assert.equal(items[4].disabled, false);
+  assert.equal(items[5].separatorBefore, true, "移除项前应有分割线");
+  assert.equal(items[5].label, zh.outputsRemoveMenu);
+  assert.equal(items[5].icon.asset, "trash-outline");
 
   // 添加至聊天：生成官方 @ 引用并通过 input.addFiles 插入。
   menu.props.items[0].run();
@@ -994,6 +997,11 @@ test("v0.21.0：产物右键菜单：五项、分割线、添加至聊天/定位
     ["docs/a.md", zh.copiedOutputRelativePath],
     ["/abs/docs/a.md", zh.copiedOutputAbsolutePath],
   ]);
+
+  // v0.27.11：移除产物文件立即写入隐藏记录，不需要二次确认。
+  menu.props.items[5].run();
+  const hiddenRecord = JSON.parse(runtime.context.localStorage.getItem("dsh-awesome-hud:outputs-hidden:v1"));
+  assert.ok(hiddenRecord.s1["docs/a.md"] > 0, "移除后立即隐藏该文件");
 });
 
 test("v0.21.0：无目标会话 / 旧宿主绝对路径 / 带空格路径的菜单边界", async () => {

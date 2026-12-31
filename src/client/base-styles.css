@@ -386,7 +386,7 @@ body[data-ds-dark-theme]{--hud-surface-bg:var(--dsw-static-neutral-bluish-900);-
 .hud-todo-item[data-dragging=true]{opacity:.55;position:relative;z-index:2;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,transparent);outline:1px dashed color-mix(in srgb,var(--dsw-alias-state-business-primary) 55%,transparent);outline-offset:-1px}
 .hud-todo-check{flex:none;width:20px;height:20px;border:0;border-radius:6px;background:0 0;color:var(--dsw-alias-label-secondary);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .hud-todo-check:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}
-.hud-todo-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:19px;color:var(--dsw-alias-label-primary);cursor:pointer}
+.hud-todo-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:19px;color:var(--dsw-alias-label-primary);cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis}
 .hud-todo-item[data-confirming=true] .hud-todo-actions{opacity:1;visibility:visible}
 .hud-todo-item[data-done=true] .hud-todo-text{color:var(--dsw-alias-label-secondary);text-decoration:line-through}
 .hud-todo-edit{box-sizing:border-box;flex:1 1 auto;min-width:0;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);color:var(--dsw-alias-label-primary);padding:3px 8px;font-size:13px;line-height:18px;font-family:inherit}
@@ -404,6 +404,9 @@ body[data-ds-dark-theme]{--hud-surface-bg:var(--dsw-static-neutral-bluish-900);-
 .hud-branch-add-input:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-1px}
 .hud-branch-divider{flex:none;height:1px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent);margin:2px 4px}
 .hud-branch-scroll{overflow-y:auto;min-height:0;flex:1 1 auto;display:flex;flex-direction:column;gap:2px}
+.hud-branch-group-title{display:flex;align-items:baseline;gap:5px;min-width:0;padding:3px 8px 1px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary)}
+.hud-branch-group-kind{flex:none;font-weight:600}
+.hud-branch-group-dir{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8}
 .hud-branch-menu .hud-git-menu-item[data-current=true]{color:var(--dsw-alias-state-business-primary);font-weight:600}
 .hud-branch-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 .hud-branch-check{flex:none;width:14px;text-align:center}

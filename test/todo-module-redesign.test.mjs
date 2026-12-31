@@ -128,7 +128,8 @@ test("拖动手柄与勾选：手柄始终显示、24px 圆形热区与蓝色悬
   assert.match(source, /\.hud-todo-view \.hud-todo-check \.hud-icon\{color:inherit\}/);
   assert.match(source, /\.hud-todo-view \.hud-todo-check:hover:not\(:disabled\)\{background:var\(--hud-todo-quiet-bg-hover\);color:var\(--hud-todo-accent\)\}/);
   // 文本：可点击编辑、可见焦点；完成态次要色 + 柔和删除线。
-  assert.match(source, /\.hud-todo-view \.hud-todo-text\{flex:1 1 auto;min-width:0;padding:0;border-radius:4px;font-size:13px;line-height:19px;color:var\(--dsw-alias-label-primary\);cursor:pointer\}/);
+  // v0.27.11：待办文字最多两行，超出以省略号截断。
+  assert.match(source, /\.hud-todo-view \.hud-todo-text\{flex:1 1 auto;min-width:0;padding:0;border-radius:4px;font-size:13px;line-height:19px;color:var\(--dsw-alias-label-primary\);cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere\}/);
   assert.match(source, /\.hud-todo-view \.hud-todo-text:focus-visible\{outline:2px solid var\(--hud-todo-accent\);outline-offset:2px\}/);
   assert.match(source, /\.hud-todo-view \.hud-todo-item\[data-done=true\] \.hud-todo-text\{color:var\(--dsw-alias-label-secondary\);text-decoration:line-through;text-decoration-color:color-mix\(in srgb,currentColor 55%,transparent\)\}/);
   // 悬停操作栏紧贴行右侧；拖动时整行使用不透明的蓝色浅底，遮罩与行底一致。

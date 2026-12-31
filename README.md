@@ -34,7 +34,7 @@
 - [🔧 技术栈](#-技术栈)
 - [🧪 开发与测试](#-开发与测试)
 - [🔗 关联插件](#-关联插件)
-- [⬆️ 升级说明（v0.11.x → v0.27.10）](#️-升级说明v011x--v02710)
+- [⬆️ 升级说明（v0.11.x → v0.27.11）](#️-升级说明v011x--v02711)
 - [📄 许可证](#-许可证)
 
 ---
@@ -51,16 +51,16 @@
 
 | 模块 | 你能看到 / 能做什么 |
 | --- | --- |
-| 会话 | 工作区、文件夹与会话名称、运行状态（默认只显示状态名，悬停整个会话模块时才显示实时用时；压缩上下文时固定显示「压缩中」）、提供商、模型和思考等级（开启团队协作时行末显示团队图标）；菜单里重命名、置顶、分支、归档、复制。 |
-| 上下文 | 占用率与七类分段进度条（默认悬停整个上下文模块即分段展示）、会话统计与 Token 用量；悬停框离开对应热区后立即收起；折叠后始终保留进度条，悬停时显示已开启的统计与用量；一键压缩（装了 billion-context 时改为说明不可手动压缩），或派子代理写交接文档。 |
+| 会话 | 工作区、文件夹与会话名称、运行状态（默认只显示状态名，悬停整个会话模块时才显示实时用时；压缩上下文时固定显示「压缩中」）、提供商、模型和思考等级（开启团队协作时行末显示团队图标）；工作树会话的名称悬停框显示工作树分支与基点；菜单里重命名、置顶、分支、归档、复制。 |
+| 上下文 | 占用率与七类分段进度条（默认悬停整个上下文模块即分段展示）、会话统计与 Token 用量；悬停框离开对应热区后立即收起；折叠后始终保留进度条，悬停时显示已开启的统计与用量；一键压缩（装了 billion-context 时改为说明不可手动压缩），或派子代理写交接文档；可自定义交接与读取交接提示词。 |
 | 用量 | DeepSeek 余额、OpenCode Go 额度、Codex 额度；折叠后在标题展示其中一项。 |
-| 产物 | 本会话及其子会话写出的文档 / 表格 / 演示 / 图片 / 视频 / txt 等文件、交付的文件与 AI 生成的图片（折叠数量可调，默认显示 5 个）；点击预览，右键加入聊天、浮窗打开、默认应用打开、定位或复制路径。 |
-| Git | 分支与当前变更文件数量（变更区为空标绿，仍有未暂存文件标黄）、暂存与未暂存分组、diff、分支删除、右键添加至聊天 / 定位 / 复制、commit（含 AI 生成提交信息）、git graph。 |
+| 产物 | 本会话及其子会话写出的文档 / 表格 / 演示 / 图片 / 视频 / txt 等文件、交付的文件与 AI 生成的图片（折叠数量可调，默认显示 5 个）；点击预览，右键加入聊天、浮窗打开、默认应用打开、定位、复制路径或移除产物文件。 |
+| Git | 分支与当前变更文件数量（变更区为空标绿，仍有未暂存文件标黄；工作树会话使用工作树的分支与变更，标题显示 git（worktree））、分支菜单按主目录与工作树目录分组、暂存与未暂存分组、diff、分支删除、右键添加至聊天 / 定位 / 复制、commit（含 AI 生成提交信息）、git graph。 |
 | 任务 | 会话任务清单与完成状态，随任务变化实时刷新。启用官方时间线插件后优先展示当前活动任务树（含层级缩进、暂停/阻塞标签，任务名下方有官方加权口径的进度条与百分比，未完成项超过 10 条可折叠），没有时间线任务时回退待办清单。 |
 | 子智能体 | 当前会话的子代理层级与状态，点击在右侧栏打开该子代理会话。 |
 | 计划清单 | plan 模式产出的计划与三种状态，点击查看计划全文。 |
 | 便笺 | 按工作区共享的多条便笺（标题只显示当前条数，达到上限标黄），支持图片序号与橙色图n引用、拖动排序、复制、引用到输入框、图片预览缩放、导入与发送到聊天输入框；输入框模型按钮左侧提供从聊天创建便笺快捷按钮；编辑时可用 `@` 引用文件与会话、用 `/` 选择技能。 |
-| 待办 | 按工作区共享的待办清单，勾选、编辑、拖动排序、清空已完成。 |
+| 待办 | 按工作区共享的待办清单，勾选、编辑、拖动排序、清空已完成；文字最多显示两行，悬停查看完整文字。 |
 | MCP | 已接入的 MCP 服务、已安装的官方连接器与全局启停开关，带图标、失败标签与齿轮（官方连接器直达插件详情页，自定义 MCP 直达连接器配置页）。 |
 | 插件 | 已安装第三方插件的列表与启停状态；点名称跳插件管理页，启动 DSH 时检查注册表插件更新，并标记异常插件。 |
 
@@ -232,7 +232,7 @@
 
 ```bash
 # 1. 安装（无需 git；本机需有 pnpm，dsh plugin 会调用它）
-dsh plugin --profile web add dsh-awesome-hud@0.27.10
+dsh plugin --profile web add dsh-awesome-hud@0.27.11
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -244,7 +244,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.10
 
 ```bash
 # 1. 安装（锁定版本 tag，要求本机 git 可访问 GitHub）
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.10"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.11"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -262,7 +262,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. 安装（可直接用 Release 资产 URL，也可先下载 .tgz 再传本地路径）
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.10/dsh-awesome-hud-0.27.10.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.11/dsh-awesome-hud-0.27.11.tgz"
 
 # 2. 重启 DSH Web 服务并刷新页面
 ```
@@ -275,7 +275,7 @@ dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/d
 
 ```bash
 # 从 npm 安装（推荐）
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.10
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.11
 
 # 从本地源码安装（开发）
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -333,7 +333,7 @@ npm run changelog:date
 
 「更新日志」最新版本的日期由 `scripts/changelog-date.mjs` 把关：已发布到 npm 的版本日期永久冻结；尚未发布的版本在有未提交改动（`lib/client.js`、`lib/index.js`、`package.json`）时取写入日期，工作树干净时取这三个文件最后一次提交的日期，不一致就自动对齐；npm 查询失败时跳过不改、只给提示（`package.json` 升了版本但还没补更新日志条目时同样跳过）。`npm test` 的 `pretest` 会先跑这一步。更新日志文案的口径（五类分组与顺序、句长与句数、标点、禁用词、不写实现细节）由 `test/changelog-ste.test.mjs` 把关。
 
-当前基线：**1485 tests / 1478 pass / 0 fail / 7 skipped**。
+当前基线：**1504 tests / 1497 pass / 0 fail / 7 skipped**。
 
 ```
 dsh-awesome-hud/
@@ -357,10 +357,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ 升级说明（v0.11.x → v0.27.10）
+## ⬆️ 升级说明（v0.11.x → v0.27.11）
 
 <details>
 <summary>按版本查看各版本改动要点</summary>
+
+**v0.27.11** 产物文件右键菜单底部新增「移除产物文件」，无需二次确认。HUD 设置的上下文卡片新增「交接提示词」和「读取交接提示词」配置入口，点击「配置」打开二级页面，可自定义、保存或恢复默认。待办文字最多显示两行，鼠标悬停可查看完整文字。会话在工作树中运行时，会话名称悬停框显示工作树分支与基点，Git 模块改用会话实际所在工作树的分支与变更；分支菜单按主目录与工作树目录分组显示，工作树会话的 Git 标题显示 git（worktree）。
 
 **v0.27.10** 新建会话页的上下文模块只显示标题和「读取交接」按钮。发送首条消息后恢复完整模块，可从「压缩」菜单选择「读取交接」。选取当前工作区 `docs/handoff/` 下的 Markdown 文档。输入框会追加官方 @ 文件引用和提示词，可编辑后手动发送。
 

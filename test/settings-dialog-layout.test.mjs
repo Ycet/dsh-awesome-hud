@@ -409,7 +409,8 @@ test('置灰设置项：原因文字走红字样式，未置灰行保持次要�
   }));
   const cards = byClass(dialog, 'hud-settings-section hud-settings-section-card');
   const contextRows = byClass(cards[1], 'hud-setting-row');
-  assert.equal(contextRows.length, 5, '上下文卡片五项设置');
+  // v0.27.11：上下文卡片新增交接提示词与读取交接提示词两个配置入口。
+  assert.equal(contextRows.length, 7, '上下文卡片七项设置');
   assert.equal(contextRows[0].props['data-disabled'], false);
   assert.equal(textOf(byClass(contextRows[0], 'hud-setting-hint')[0]), 'settingsContextActivityHint');
   assert.equal(textOf(byClass(contextRows[4], 'hud-setting-hint')[0]), 'settingsContextBreakdownHint');

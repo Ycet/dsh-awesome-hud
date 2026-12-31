@@ -347,8 +347,8 @@ test('说明页：13 个模块小节，每节按小标题分组并逐行「名�
     // 整节上限：HUD 面板（8 + 2 + 11，v0.24.0 增加「官方面板互斥」；v0.24.2 增加「对话标签页」与「侧栏浮层」；
     // v0.24.3 增加「更多入口」与「悬停提示」）、
     // Git（7 + 3 + 4）、便笺（9 + 11，v0.22.0 增加「引用到输入框」与「切换便笺」）与计划清单（4 + 4）分多个小标题，允许更多；
-    // 上下文分为模块说明和交接文档两组，共 10 + 4 条。
-    const limit = section.key === 'context' ? 14 : section.key === 'panel' ? 23 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 18 : 12;
+    // 上下文分为模块说明和交接文档两组，v0.27.11 增加提示词配置说明后共 10 + 5 条。
+    const limit = section.key === 'context' ? 15 : section.key === 'panel' ? 23 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 18 : 12;
     assert.ok(total >= 3 && total <= limit, `${section.key} 整节条目总数应为 3–${limit} 条（保持简短）`);
   }
 });

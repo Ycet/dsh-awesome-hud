@@ -38,7 +38,7 @@ const WORKSPACE_FUNCTIONS = [
   "isStorageRecord", "readStorageEntry", "writeStorageEntry", "commitStorage",
   "mergeTodoLists", "normalizeTodoList", "migrateWorkspaceScope", "migrateWorkspaceStorage",
   "persistWorkspaceTodos", "resolveWorkspaceKey", "isNewSessionPage", "liveSessionsOf",
-  "resolveTargetWorkspace", "panelVisibleModules",
+  "resolveTargetWorkspace", "sessionWorkingDirectoryOfClient", "panelVisibleModules",
   // v0.24.3：工作区悬停框的创建时间解析（ISO 字符串 / 毫秒数 → 时间戳）。
   "workspaceTimestamp", "workspaceCreationStamp",
 ];
@@ -146,6 +146,28 @@ test("resolveTargetWorkspace 新建会话页取最近更新的非空工作区，
   assert.equal(none.path, null);
   assert.equal(none.gitSessionId, null);
   assert.equal(none.sendSessionId, null);
+});
+
+test("resolveTargetWorkspace 工作树会话使用 workingDirectory 投影作为会话目录", () => {
+  const context = createContext(memoryStorage());
+  const items = [{ workspaceId: "w1", path: "/ws/main", title: "Main", sessionIds: ["s1"], updatedAt: 10 }];
+  const snapshot = {
+    current: "s1",
+    byId: {
+      s1: {
+        cwd: "/ws/main",
+        projectionValues: {
+          workingDirectory: "/ws/main/.agents/worktrees/wt",
+          sessionWorktree: { path: "/ws/main/.agents/worktrees/wt", branch: "wt-branch", from: "refs/heads/dev", baseCommit: "abcdef1", repositoryRoot: "/ws/main" },
+        },
+      },
+    },
+    archivedSessionIds: [],
+  };
+  const target = context.resolveTargetWorkspace(snapshot, items);
+  assert.equal(target.path, "/ws/main/.agents/worktrees/wt", "Git 与产物使用会话实际所在工作树目录");
+  assert.equal(target.workspacePath, "/ws/main", "工作区实体仍指向注册的主目录");
+  assert.equal(target.workspaceKey, "workspace:w1", "便笺与待办仍按工作区共享");
 });
 
 test("migrateWorkspaceScope 归并旧会话级数据并只执行一次", () => {

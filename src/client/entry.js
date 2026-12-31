@@ -956,6 +956,14 @@ window.__ModuleLoader__.load({
 		// 注意：不能把它当成「整页只读一次」的缓存——面板在切页面、关开面板、开合右侧栏时都会重挂，
 		// 若重挂时复用页面加载时的旧快照，就会把用户刚确认的设置（面板侧位、跳转开关…）回退掉。
 		let lastSettingsBody = null;
+		// v0.27.11：交接 / 读取交接自定义提示词缓存（空字符串 = 使用默认提示词）。
+		// 「读取交接」写入草稿时需要同步可读；保存提示词后立即更新，不需要重挂页面。
+		const handoffPromptState = { handoff: "", read: "" };
+		function applyHandoffPromptSettings(body) {
+			if (body === null || typeof body !== "object") return;
+			if (typeof body.handoffPrompt === "string") handoffPromptState.handoff = normalizePromptSetting(body.handoffPrompt);
+			if (typeof body.handoffReadPrompt === "string") handoffPromptState.read = normalizePromptSetting(body.handoffReadPrompt);
+		}
 		const gitFilesViewListeners = new Set();
 		// 所有挂载中的 Git 视图（HUD 内联模块、变更文件浮窗 / 侧栏）共享写操作广播：
 		// 任一视图暂存、提交或切换分支后，同会话 / 同工作区的其它视图立即重新拉取快照，而不是等 5s 轮询。
@@ -982,6 +990,8 @@ window.__ModuleLoader__.load({
 			if (body === null || body === undefined || body.ok !== true) return;
 			const previousGitView = lastSettingsBody?.git?.view;
 			lastSettingsBody = body;
+			// v0.27.11：宿主返回的自定义提示词同步到同步可读缓存。
+			applyHandoffPromptSettings(body);
 			if (body.git?.view !== undefined && body.git.view !== previousGitView) {
 				for (const listener of gitFilesViewListeners) listener(normalizeGitView(body.git.view));
 			}
@@ -2775,6 +2785,8 @@ window.__ModuleLoader__.load({
 								moduleHovered,
 								// v0.24.3：名称悬停框展示会话路径与相对时间。
 								agentPreset: props.agentPreset,
+								// v0.27.11：工作树会话在智能体模式下方显示分支与基点。
+								sessionWorktree: props.sessionWorktree,
 								sessionPath: props.sessionPath,
 								sessionUpdatedAt: props.sessionUpdatedAt,
 							})),
@@ -3008,6 +3020,7 @@ window.__ModuleLoader__.load({
 				const inputRef = react.useRef(null);
 				const title = props.sessionTitle ?? "";
 				const presetName = useSessionPresetName(props.sessionId, props.agentPreset);
+				const sessionWorktree = props.sessionWorktree ?? null;
 				// v0.25.2：仅当鼠标位于会话模块内且当前为活动状态时才每秒刷新用时；
 				// 重命名输入时状态标签隐藏，也不启动计时器。
 				const statusLabelText = useSessionStatusLabel(
@@ -3162,6 +3175,15 @@ window.__ModuleLoader__.load({
 					!presetName ? null : react.createElement("div", { className: "hud-hovercard-preset" },
 						react.createElement(OfficialIcon, { name: "IconAgentPresetOutlineRegular", size: 14, color: "currentColor" }),
 						react.createElement("span", null, presetName)),
+					sessionWorktree === null ? null : react.createElement("div", { className: "hud-hovercard-worktree" },
+						react.createElement("span", { className: "hud-hovercard-worktree-icon", "aria-hidden": "true" },
+							officialIcon("IconGitBranchOutlineRegular") === null
+								? react.createElement(Icon, { name: "git-branch", size: 12, color: "currentColor" })
+								: react.createElement(OfficialIcon, { name: "IconGitBranchOutlineRegular", size: 12, color: "currentColor" })),
+						react.createElement("span", { className: "hud-hovercard-worktree-body" },
+							react.createElement("span", { className: "hud-hovercard-worktree-branch" }, sessionWorktree.branch),
+							sessionWorktree.base === "" ? null : react.createElement("span", { className: "hud-hovercard-worktree-note" },
+								interpolate(t("sessionWorktreeFrom"), { base: sessionWorktree.base })))),
 					hoverTime === null ? null : react.createElement("div", { className: "hud-hovercard-time" }, hoverTime),
 					statusState === null ? null : react.createElement("div", { className: "hud-hovercard-status" },
 						HudStateDot({ state: statusState }),
@@ -3337,6 +3359,42 @@ window.__ModuleLoader__.load({
 				if (projectionValues === null || typeof projectionValues !== "object") return false;
 				const team = projectionValues.agentTeam;
 				return team !== null && typeof team === "object" && team.enabled === true;
+			}
+			/**
+			 * v0.27.11：会话在工作树中运行时，读取官方 sessionWorktree 投影。
+			 * 只认对象且 branch 非空的值；缺失、null 或类型异常按普通会话处理。
+			 * from 为完整分支引用（refs/heads/... 或 refs/remotes/...），没有基点分支时用 baseCommit 前 7 位。
+			 * @param projectionValues 会话列表快照里的 projectionValues。
+			 * @returns {{branch:string, base:string}|null}
+			 */
+			function sessionWorktreeOf(projectionValues) {
+				const worktree = projectionValues !== null && typeof projectionValues === "object" ? projectionValues.sessionWorktree : null;
+				if (worktree === null || typeof worktree !== "object") return null;
+				const branch = typeof worktree.branch === "string" ? worktree.branch.trim() : "";
+				if (branch === "") return null;
+				const from = typeof worktree.from === "string" && worktree.from !== "" ? worktree.from : null;
+				let base = "";
+				if (from !== null) {
+					const prefix = ["refs/heads/", "refs/remotes/"].find((candidate) => from.startsWith(candidate) && from.length > candidate.length);
+					base = prefix === undefined ? from : from.slice(prefix.length);
+				} else if (typeof worktree.baseCommit === "string") {
+					base = worktree.baseCommit.slice(0, 7);
+				}
+				return { branch, base };
+			}
+
+			/**
+			 * v0.27.11：当前会话是否运行在工作树中。
+			 * 分离 HEAD 的工作树也按路径识别，避免只凭 branch 判断而漏掉标题标记。
+			 * @param projectionValues 会话列表快照里的 projectionValues。
+			 * @returns {boolean}
+			 */
+			function sessionIsWorktree(projectionValues) {
+				const worktree = projectionValues !== null && typeof projectionValues === "object" ? projectionValues.sessionWorktree : null;
+				if (worktree === null || typeof worktree !== "object") return false;
+				const hasPath = typeof worktree.path === "string" && worktree.path.trim() !== "";
+				const hasBranch = typeof worktree.branch === "string" && worktree.branch.trim() !== "";
+				return hasPath || hasBranch;
 			}
 
 			/** 五类消息按官方 messageTokens 等比缩放（余数补给最大的一类）。 */
@@ -3528,7 +3586,12 @@ window.__ModuleLoader__.load({
 					if (composerBusyPhase(input.state.getSnapshot().phase)) return "failed";
 					const reference = { source: "reference", ref: mention, label: name, appearance: "file", clipboardText: mention };
 					if (!input.addFiles([reference], [])) return "failed";
-					const result = hub.requestDraftInitialization(binding, { prompt: t("handoffReadPrompt"), whenDraftExists: "append" });
+					// v0.27.11：优先使用自定义的「读取交接」提示词；空字符串回退界面语言的默认提示词。
+					const customPrompt = typeof handoffPromptState !== "undefined" && handoffPromptState !== null && typeof handoffPromptState.read === "string"
+						? handoffPromptState.read.trim()
+						: "";
+					const promptText = customPrompt !== "" ? customPrompt : t("handoffReadPrompt");
+					const result = hub.requestDraftInitialization(binding, { prompt: promptText, whenDraftExists: "append" });
 					if (result !== "applied") return "failed";
 					try { input.focus?.(); } catch { /* 草稿已经写入 */ }
 					return "ok";
@@ -7062,7 +7125,8 @@ window.__ModuleLoader__.load({
 				// 目标工作区：工作区级存储键 + git 模块与便笺「发送到对话」的代理会话
 				const target = react.useMemo(() => resolveTargetWorkspace(state, workspaceItems, current), [state, workspaceItems, current]);
 				const moduleSessionId = current ?? target.gitSessionId ?? "";
-				const gitKey = `git:${summary?.cwd ?? target.path ?? moduleSessionId}`;
+				// v0.27.11：Git 快照按会话实际工作目录（工作树内为工作树路径）缓存，避免复用主仓库挂载键。
+				const gitKey = `git:${target.path ?? summary?.cwd ?? moduleSessionId}`;
 				const [git, setGit] = useModuleSnapshot(gitKey, null);
 				const gitRevision = react.useRef(0);
 				// 切换主目录后可能还没有新会话。此时直接绑定已登记的工作区，不发送旧会话 ID。
@@ -7858,6 +7922,8 @@ window.__ModuleLoader__.load({
 				// 当前会话的投影值（contextPressure / contextBreakdown / sessionStats / todos …）：
 				// 统一取会话列表快照（客户端 sessions 服务没有 projectionValues(sessionId) 方法）。
 				const projection = projectionValuesOf(summary);
+				// v0.27.11：工作树会话的 Git 模块标题显示 worktree 标记。
+				const isWorktreeSession = sessionIsWorktree(projection);
 				const todos = Array.isArray(projection.todos) ? projection.todos.filter((item) => item && typeof item === "object" && typeof item.content === "string") : [];
 				// v0.26.0：时间线有可见任务时优先，否则沿用现有官方 todo 任务源。
 				const taskView = selectTaskView(todos, timelineSource);
@@ -8237,6 +8303,8 @@ window.__ModuleLoader__.load({
 						key: `${moduleSessionId}-${target.path ?? ""}`,
 						...gitScope,
 						localChangesSessionId: sessionId,
+						// v0.27.11：当前会话在工作树中时，Git 模块标题追加 worktree 标记。
+						isWorktree: sessionId !== "" && !newSessionPage && isWorktreeSession,
 						git: git ?? null,
 						// v0.21.7（issue #3）：轮询终态错误传给 GitModule，加载态让位给错误提示 + 重试
 						gitError: git === null ? (gitError ?? null) : null,
@@ -8562,7 +8630,10 @@ window.__ModuleLoader__.load({
 						sessionActivity: sessionFailure,
 						// v0.24.3：会话名称悬停框的路径与相对时间。
 						agentPreset: projection.agentPreset,
-						sessionPath: summary?.cwd ?? target.path ?? null,
+						// v0.27.11：工作树会话的悬停框信息（普通会话为 null）。
+						sessionWorktree: sessionWorktreeOf(projection),
+						// v0.27.11：路径优先使用会话当前工作目录投影，工作树会话显示工作树路径。
+						sessionPath: sessionWorkingDirectoryOfClient(summary) ?? target.path ?? null,
 						sessionUpdatedAt: Number(summary?.updatedAt) || null,
 						onRename: hasSessionNow ? doRenameSession : undefined,
 						providerLabel: modelMeta.providerLabel,

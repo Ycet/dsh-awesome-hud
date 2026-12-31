@@ -43,6 +43,10 @@
 				// v0.20.1：是否已由 drop 提交过（dragend 兜底提交时避免重复落盘）。
 				const droppedRef = react.useRef(false);
 				const [clearOpen, setClearOpen] = react.useState(false);
+				// v0.27.11：待办项悬停 0.2s 后展示完整文字悬停框（文字最多两行，超出省略）。
+				const [hoverTip, setHoverTip] = react.useState(null);
+				const hoverTimerRef = react.useRef(null);
+				const hoverCloseTimerRef = react.useRef(null);
 				// v0.19.2：已完成的待办整组移到最下方并默认折叠。
 				const [doneExpanded, setDoneExpanded] = react.useState(false);
 				react.useEffect(() => {
@@ -204,10 +208,60 @@
 					droppedRef.current = true;
 					commitDrag();
 				};
-				// 卸载时清掉落盘后的过渡恢复计时器。
+				// 卸载时清掉落盘后的过渡恢复计时器与悬停提示计时器。
 				react.useEffect(() => () => {
 					if (typeof window !== "undefined") window.clearTimeout(settleTimerRef.current);
+					if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+					cancelHoverTipClose(hoverCloseTimerRef, window);
 				}, []);
+				/** 立即收起待办悬停框并取消打开/延迟收起计时器。 */
+				const cancelTodoHover = () => {
+					if (hoverTimerRef.current !== null) {
+						window.clearTimeout(hoverTimerRef.current);
+						hoverTimerRef.current = null;
+					}
+					cancelHoverTipClose(hoverCloseTimerRef, window);
+					setHoverTip(null);
+				};
+				const cancelTodoHoverClose = () => cancelHoverTipClose(hoverCloseTimerRef, window);
+				/** 指针离开待办项或悬停框：已展示的延迟收起，尚未展示的直接取消。 */
+				const scheduleTodoHoverClose = () => {
+					if (hoverTip === null) { cancelTodoHover(); return; }
+					armHoverTipClose(hoverCloseTimerRef, window, () => setHoverTip(null));
+				};
+				/** 鼠标进入待办项：0.2s 后在 HUD 面板外侧展示完整待办文字；拖动中不展示。 */
+				const scheduleTodoHover = (event, item) => {
+					const anchorEl = event?.currentTarget ?? null;
+					cancelTodoHoverClose();
+					if (hoverTip !== null && hoverTip.id === item.id) return;
+					if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+					if (hoverTip !== null) setHoverTip(null);
+					hoverTimerRef.current = window.setTimeout(() => {
+						hoverTimerRef.current = null;
+						if (anchorEl?.isConnected === false) return;
+						if (dragRef.current !== null) return;
+						const style = hudOutsideTipStyle(anchorEl, 340);
+						if (style === null) return;
+						setHoverTip({ id: item.id, text: item.text, style });
+					}, FILE_TIP_DELAY_MS);
+				};
+				// 悬停框展示期间：滚动、窗口缩放或面板布局变化时收起。
+				react.useEffect(() => {
+					if (hoverTip === null) return undefined;
+					const hide = () => cancelTodoHover();
+					window.addEventListener("scroll", hide, true);
+					window.addEventListener("resize", hide);
+					const stopPanelPrefs = subscribePanelPrefs(hide);
+					const stopHud = subscribeHud(hide);
+					const stopSidebar = subscribeSidebar(hide);
+					return () => {
+						window.removeEventListener("scroll", hide, true);
+						window.removeEventListener("resize", hide);
+						stopPanelPrefs();
+						stopHud();
+						stopSidebar();
+					};
+				}, [hoverTip]);
 				// v0.20.1：删除二次确认——点击行外或按 Esc 取消，避免长期停留在确认态。
 				react.useEffect(() => {
 					if (deleteConfirmId === null) return undefined;
@@ -316,6 +370,10 @@
 						"data-dragging": dragPreview !== null && dragPreview.id === item.id,
 						"data-confirming": item.id === deleteConfirmId || undefined,
 						style: dragOffsets === null || (dragOffsets[item.id] ?? 0) === 0 ? undefined : { transform: `translateY(${dragOffsets[item.id]}px)` },
+						// v0.27.11：悬停整个待办项 0.2s 后展示完整文字；拖动或点击行内操作时收起。
+						onMouseEnter: (event) => scheduleTodoHover(event, item),
+						onMouseLeave: scheduleTodoHoverClose,
+						onPointerDown: cancelTodoHover,
 					},
 						// 已完成的待办位于折叠区，不提供拖动手柄。
 						item.done ? null : react.createElement("button", {
@@ -339,7 +397,7 @@
 							className: "hud-todo-text",
 							role: "button",
 							tabIndex: 0,
-							title: t("todoEdit"),
+							// v0.27.11：移除原生 title，避免与完整文字悬停框重叠。
 							"aria-label": t("todoEdit"),
 							onClick: () => startEdit(item),
 							onKeyDown: (event) => {
@@ -418,6 +476,15 @@
 						title: t("todoClear"),
 						onClick: () => setClearOpen(true),
 					}, react.createElement(Icon, { name: "trash-outline", size: 14 })));
+				// v0.27.11：待办完整文字悬停框（portal 到 body，贴在面板外侧）。
+				const hoverTipNode = hoverTip === null ? null : react_dom.createPortal(react.createElement("div", {
+					className: "hud-info-tip",
+					role: "tooltip",
+					"data-hud-tip": "todo",
+					style: hoverTip.style,
+					onMouseEnter: cancelTodoHoverClose,
+					onMouseLeave: scheduleTodoHoverClose,
+				}, hudHoverCardContent({ title: hoverTip.text })), document.body);
 				return react.createElement("div", { className: "hud-section" },
 					react.createElement(ModuleHead, {
 						icon: "todo",
@@ -460,5 +527,6 @@
 									doneBar,
 									doneExpanded ? doneTodos.map(renderTodoRow) : null))),
 						// 脱离 HUD 的层叠上下文，避免被宿主浮窗遮住。
-						clearModal === null ? null : react_dom.createPortal(clearModal, document.body));
+						clearModal === null ? null : react_dom.createPortal(clearModal, document.body),
+						hoverTipNode);
 			}

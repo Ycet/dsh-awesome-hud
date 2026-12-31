@@ -744,11 +744,11 @@
 					{ key: "settings", title: "guidePanelGroupSettings", items: ["guidePanelSettingsEntry", "guidePanelSettingsLayout", "guidePanelSettingsPin", "guidePanelSettingsCards", "guidePanelSettingsSave", "guidePanelSettingsLocked", "guidePanelSettingsChangelog", "guidePanelSettingsDisabled", "guidePanelNoSelect"] },
 				] },
 				{ key: "session", title: "guideSessionTitle", summary: "guideSessionSummary", groups: [
-					{ key: "module", title: "guideGroupModule", items: ["guideSessionShowNames", "guideSessionShowModel", "guideSessionShowTeam", "guideSessionWorkspaceMenu", "guideSessionPaths", "guideSessionSessionMenu", "guideSessionRename", "guideSessionNewPage"] },
+					{ key: "module", title: "guideGroupModule", items: ["guideSessionShowNames", "guideSessionShowModel", "guideSessionShowTeam", "guideSessionWorktree", "guideSessionWorkspaceMenu", "guideSessionPaths", "guideSessionSessionMenu", "guideSessionRename", "guideSessionNewPage"] },
 				] },
 				{ key: "context", title: "guideContextTitle", summary: "guideContextSummary", groups: [
 					{ key: "module", title: "guideGroupModule", items: ["guideContextShowBar", "guideContextShowRatio", "guideContextShowLines", "guideContextBreakdown", "guideContextActivity", "guideContextHoverBar", "guideContextHoverLines", "guideContextHoverPanel", "guideContextCompress", "guideContextFoldedBar"] },
-					{ key: "handoff", title: "guideGroupHandoff", items: ["guideContextHandoff", "guideContextReadHandoff", "guideContextHandoffList", "guideContextHandoffDraft"] },
+					{ key: "handoff", title: "guideGroupHandoff", items: ["guideContextHandoff", "guideContextReadHandoff", "guideContextHandoffList", "guideContextHandoffDraft", "guideContextHandoffPrompt"] },
 				] },
 				{ key: "usage", title: "guideUsageTitle", summary: "guideUsageSummary", groups: [
 					// 末两行是固定附录：两个关联插件的仓库地址（点击打开）。
@@ -779,7 +779,7 @@
 					{ key: "edit", title: "guideNoteGroupEdit", items: ["guideNoteEdit", "guideNoteTitleLabel", "guideNoteFindReplace", "guideNoteImages", "guideNoteImage", "guideNoteResize", "guideNoteImport", "guideNoteSend", "guideNoteSwitch", "guideNoteClear"] },
 				] },
 				{ key: "todo", title: "guideTodoTitle", summary: "guideTodoSummary", groups: [
-					{ key: "module", title: "guideGroupModule", items: ["guideTodoShowShared", "guideTodoShowCount", "guideTodoCheck", "guideTodoEdit", "guideTodoDrag", "guideTodoClear"] },
+					{ key: "module", title: "guideGroupModule", items: ["guideTodoShowShared", "guideTodoShowCount", "guideTodoCheck", "guideTodoEdit", "guideTodoHover", "guideTodoDrag", "guideTodoClear"] },
 				] },
 				{ key: "mcp", title: "guideMcpTitle", summary: "guideMcpSummary", groups: [
 					{ key: "module", title: "guideGroupModule", items: ["guideMcpShowList", "guideMcpToggle", "guideMcpScope", "guideMcpConnectors", "guideMcpBack"] },
@@ -898,6 +898,133 @@
 			}
 
 			/**
+			 * v0.27.11：提示词配置二级页面（在当前 HUD 设置弹窗内覆盖显示）。
+			 * 左上角返回按钮回到 HUD 设置页；支持恢复默认与保存，独立于设置页的恢复默认 / 保存设置。
+			 */
+			function promptPageLanguage() {
+				try {
+					const active = ctx.locale?.getSnapshot?.().active;
+					return typeof active === "string" && active !== "" ? active : "zh-CN";
+				} catch { return "zh-CN"; }
+			}
+			function PromptEditorPage(props) {
+				const target = props.target === "read" ? "read" : "handoff";
+				const [loaded, setLoaded] = react.useState(null);
+				const [draft, setDraft] = react.useState("");
+				const [saving, setSaving] = react.useState(false);
+				const [error, setError] = react.useState(null);
+				const titleKey = target === "handoff" ? "promptHandoffTitle" : "promptReadHandoffTitle";
+				const hintKey = target === "handoff" ? "promptHandoffHint" : "promptReadHandoffHint";
+				const customOf = (body) => normalizePromptSetting(target === "handoff" ? body?.handoffPrompt : body?.handoffReadPrompt);
+				react.useEffect(() => {
+					let alive = true;
+					call("handoff/prompt", { language: promptPageLanguage() }).then((body) => {
+						if (!alive) return;
+						const fallbackDefault = target === "handoff" ? (typeof body?.default === "string" ? body.default : "") : t("handoffReadPrompt");
+						const custom = customOf(body);
+						setLoaded({
+							defaultPrompt: fallbackDefault,
+							custom,
+							handoffPrompt: normalizePromptSetting(body?.handoffPrompt),
+							handoffReadPrompt: normalizePromptSetting(body?.handoffReadPrompt),
+							persistent: body?.persistent !== false,
+						});
+						setDraft(custom === "" ? fallbackDefault : custom);
+					}).catch((loadError) => {
+						if (alive) setError(interpolate(t("promptLoadFailed"), { detail: loadError?.message ?? String(loadError) }));
+					});
+					return () => { alive = false; };
+				}, [target]);
+				/** 保存提示词或恢复默认；空内容按默认处理。exit 为 true 时成功后执行 afterExit 或返回设置页。 */
+				const persistPrompt = async (value, exit, afterExit = null) => {
+					if (saving || loaded === null) return;
+					const normalized = normalizePromptSetting(value);
+					const defaultNormalized = normalizePromptSetting(loaded.defaultPrompt);
+					const next = normalized === "" || normalized === defaultNormalized ? "" : normalized;
+					setSaving(true);
+					setError(null);
+					try {
+						const body = await call("handoff/prompt", { target, prompt: next, language: promptPageLanguage() });
+						if (typeof applyHandoffPromptSettings === "function") applyHandoffPromptSettings(body);
+						const handoffPrompt = normalizePromptSetting(body?.handoffPrompt);
+						const handoffReadPrompt = normalizePromptSetting(body?.handoffReadPrompt);
+						const nextDefault = target === "handoff" && typeof body?.default === "string" ? body.default : loaded.defaultPrompt;
+						const nextCustom = target === "handoff" ? handoffPrompt : handoffReadPrompt;
+						setLoaded({ defaultPrompt: nextDefault, custom: nextCustom, handoffPrompt, handoffReadPrompt, persistent: body?.persistent !== false });
+						setDraft(nextCustom === "" ? nextDefault : nextCustom);
+						toast(next === "" ? t("promptRestored") : t("promptSaved"), "success");
+						if (exit) (afterExit ?? props.onBack)?.();
+					} catch (saveError) {
+						setError(interpolate(t("promptSaveFailed"), { detail: saveError?.message ?? String(saveError) }));
+					} finally {
+						setSaving(false);
+					}
+				};
+				/** 返回或关闭二级页面；输入框为空时恢复默认提示词后再退出。 */
+				const handleExit = (afterExit) => {
+					if (saving) return;
+					if (loaded !== null && normalizePromptSetting(draft) === "") {
+						void persistPrompt("", true, afterExit);
+						return;
+					}
+					afterExit?.();
+				};
+				const handleBack = () => { handleExit(() => props.onBack?.()); };
+				react.useEffect(() => {
+					if (typeof document === "undefined" || typeof document.addEventListener !== "function") return undefined;
+					const onKeyDown = (event) => {
+						if (isImeComposing(event)) return;
+						if (event.key !== "Escape") return;
+						event.preventDefault();
+						handleBack();
+					};
+					document.addEventListener("keydown", onKeyDown, true);
+					return () => document.removeEventListener("keydown", onKeyDown, true);
+				}, [draft, loaded, saving]);
+				const backIcon = react.createElement("svg", { width: 15, height: 15, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" },
+					react.createElement("path", { d: "M9.75 3.5 5.25 8l4.5 4.5", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" }));
+				return react.createElement("div", { className: "hud-settings-prompt-page", role: "tabpanel", "data-prompt-target": target },
+					react.createElement("div", { className: "hud-modal-head hud-settings-prompt-head" },
+						react.createElement("button", {
+							type: "button",
+							className: "hud-settings-prompt-back",
+							"aria-label": t("promptBack"),
+							title: t("promptBack"),
+							onClick: handleBack,
+						}, backIcon),
+						react.createElement("span", { className: "hud-settings-prompt-title" }, t(titleKey)),
+						react.createElement("button", { type: "button", className: "hud-modal-close", onClick: () => handleExit(() => props.onClose?.()) }, t("closeModal"))),
+					react.createElement("div", { className: "hud-settings-prompt-body" },
+						react.createElement("p", { className: "hud-settings-prompt-hint" }, t(hintKey)),
+						loaded !== null && loaded.persistent === false ? react.createElement("div", { className: "hud-settings-prompt-note", "data-kind": "warn" }, t("promptNotPersistent")) : null,
+						error === null ? null : react.createElement("div", { className: "hud-settings-prompt-note", "data-kind": "error", role: "alert" }, error),
+						react.createElement("textarea", {
+							...IME_INPUT_PROPS,
+							className: "hud-settings-prompt-input",
+							rows: 16,
+							value: draft,
+							disabled: loaded === null || saving,
+							placeholder: loaded === null ? t("promptLoading") : "",
+							"aria-label": t(titleKey),
+							onChange: (event) => setDraft(event.target.value),
+						})),
+					react.createElement("div", { className: "hud-settings-footer hud-settings-prompt-footer" },
+						react.createElement("button", {
+							type: "button",
+							className: "hud-settings-btn",
+							"data-kind": "reset",
+							disabled: loaded === null || saving,
+							onClick: () => { void persistPrompt("", false); },
+						}, t("promptRestore")),
+						react.createElement("button", {
+							type: "button",
+							className: "hud-settings-btn",
+							"data-kind": "confirm",
+							disabled: loaded === null || saving,
+							onClick: () => { void persistPrompt(draft, true); },
+						}, t("promptSave"))));
+			}
+			/**
 			 * HUD 设置弹窗（v0.17.0）：由「会话」模块右上角齿轮打开。
 			 * 选项与旧设置菜单一致（模块显隐 + 排列顺序 + 用量模块内容），但改为弹窗呈现：
 			 * 每个模块一张卡片，卡片之间用间距与描边区分；「用量模块内容」单独一张卡片；
@@ -930,6 +1057,8 @@
 				const [tab, setTab] = react.useState("settings");
 				// v0.21.0：「恢复默认设置」三项菜单的锚点（null = 菜单关闭）；坐标取自鼠标位置。
 				const [resetMenu, setResetMenu] = react.useState(null);
+				// v0.27.11：提示词配置二级页面（"handoff" / "read" / null）；打开时覆盖显示在同一弹窗内。
+				const [promptEditor, setPromptEditor] = react.useState(null);
 				// v0.20.0：记录本次打开设置页时的草稿；「保存设置」仅在本次打开后确实改过东西时可点。
 				const initialRef = react.useRef({
 					modules: { ...draft },
@@ -1236,10 +1365,14 @@
 				react.useEffect(() => {
 					const onKeyDown = (event) => {
 						if (isImeComposing(event)) return;
-						if (event.key === "Escape") { event.preventDefault(); props.onClose(); return; }
+						if (event.key === "Escape") {
+							// v0.27.11：提示词二级页面由自身处理 Esc 返回设置页，不关闭整个弹窗。
+							if (typeof promptEditor === "string" && promptEditor !== "") return;
+							event.preventDefault(); props.onClose(); return;
+						}
 						if (event.key !== "Tab") return;
 						// v0.18.5：排除 roving tabindex 的未激活标签（tabindex=-1），Tab 只在当前标签上停靠。
-						const nodes = cardRef.current?.querySelectorAll?.('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])');
+						const nodes = cardRef.current?.querySelectorAll?.('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])');
 						// v0.18.5：说明页打开时设置页只是 visibility:hidden 隐藏（仍占布局以锁定高度），聚焦循环要跳过它。
 						const isVisible = (node) => node.offsetParent !== null && (typeof window === "undefined" || window.getComputedStyle?.(node)?.visibility !== "hidden");
 						const list = nodes === undefined || nodes === null ? [] : Array.from(nodes).filter(isVisible);
@@ -1254,7 +1387,7 @@
 					const doc = typeof document !== "undefined" ? document : null;
 					doc?.addEventListener?.("keydown", onKeyDown, true);
 					return () => doc?.removeEventListener?.("keydown", onKeyDown, true);
-				}, [props.onClose]);
+				}, [props.onClose, promptEditor]);
 				const dialog = react.createElement("div", {
 					className: "hud-modal hud-settings-modal",
 					role: "dialog",
@@ -1268,6 +1401,8 @@
 						className: "hud-modal-card hud-settings-modal-card",
 						ref: cardRef,
 						tabIndex: -1,
+						// v0.27.11：提示词二级页面打开时隐藏底层设置页，保留弹窗尺寸。
+						"data-prompt-editor": promptEditor === null ? undefined : promptEditor,
 						onClick: (event) => event.stopPropagation(),
 					},
 						// v0.18.5：头部改为「HUD 设置 / 使用说明」两个标签（选中项品牌色下划线），不再单独渲染标题。
@@ -1482,7 +1617,24 @@
 											checked: contextDraft.showBreakdown === true,
 											label: t("settingsContextBreakdown"),
 											onChange: (next) => setContextDraft((prev) => ({ ...prev, showBreakdown: next })),
-										}))),
+										})),
+									// v0.27.11：两个提示词自定义入口（右侧按钮打开二级页面，不替换设置页控件）。
+									react.createElement(SettingRow, { label: t("settingsHandoffPrompt"), hint: t("settingsHandoffPromptHint") },
+										react.createElement("button", {
+											type: "button",
+											className: "hud-btn-small hud-prompt-entry",
+											"data-prompt-target": "handoff",
+											"aria-haspopup": "dialog",
+											onClick: () => setPromptEditor("handoff"),
+										}, t("settingsPromptConfigure"))),
+									react.createElement(SettingRow, { label: t("settingsReadHandoffPrompt"), hint: t("settingsReadHandoffPromptHint") },
+										react.createElement("button", {
+											type: "button",
+											className: "hud-btn-small hud-prompt-entry",
+											"data-prompt-target": "read",
+											"aria-haspopup": "dialog",
+											onClick: () => setPromptEditor("read"),
+										}, t("settingsPromptConfigure")))),
 								// 3. 「用量」设置：三行数据恒列出（不可用者置灰），末行为「跳转」按钮开关
 								react.createElement("div", { className: "hud-settings-section hud-settings-section-card" },
 									react.createElement("div", { className: "hud-settings-section-title" }, t("settingsUsageTitle")),
@@ -1653,7 +1805,13 @@
 								width: RESET_MENU_WIDTH,
 								label: t("settingsResetMenu"),
 								onClose: () => setResetMenu(null),
-							}))));
+							})),
+						// v0.27.11：提示词配置二级页面覆盖在设置页上方，返回时恢复设置页。
+						promptEditor === null ? null : react.createElement(PromptEditorPage, {
+							target: promptEditor,
+							onBack: () => setPromptEditor(null),
+							onClose: props.onClose,
+						})));
 				return react_dom.createPortal(dialog, document.body);
 			}
 

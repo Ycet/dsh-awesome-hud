@@ -288,7 +288,9 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
   // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
   assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries.at(-1).version, 'v0.25.3', 'v0.25.2 已移出 20 条窗口');
+  // v0.27.11：加入新版本后，原最旧的 v0.25.3 移出 20 条窗口。
+  assert.equal(entries.some((entry) => entry.version === 'v0.25.3'), false, '超出 20 条的旧版本不再保留');
+  assert.equal(entries.at(-1).version, 'v0.25.4', 'v0.25.3 已移出 20 条窗口');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
@@ -296,23 +298,19 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.2'), false, '超出 20 条的旧版本不再保留');
   assert.deepEqual(groupTitles('v0.27.8'), ['changelogGroupExperience', 'changelogGroupFix']);
   assert.deepEqual(groupTitles('v0.27.9'), ['changelogGroupUi', 'changelogGroupFix']);
-  assert.deepEqual(Array.from(entries[1].groups[0].items), ['changelog0279SessionIcon', 'changelog0279TeamIcon', 'changelog0279Preset']);
-  assert.equal(entries[0].version, 'v0.27.10');
-  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog02710ReadHandoff', 'changelog02710Draft']);
+  assert.deepEqual(Array.from(entries[2].groups[0].items), ['changelog0279SessionIcon', 'changelog0279TeamIcon', 'changelog0279Preset']);
+  // v0.27.11：当前版本的固定分组与要点。
+  assert.equal(entries[0].version, 'v0.27.11');
+  assert.deepEqual(groupTitles('v0.27.11'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupUi', 'changelogGroupFix']);
+  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog02711Prompts']);
+  assert.deepEqual(Array.from(entries[0].groups[1].items), ['changelog02711OutputsRemove', 'changelog02711Todo', 'changelog02711WorktreeHover']);
+  assert.deepEqual(Array.from(entries[0].groups[2].items), ['changelog02711BranchGroups', 'changelog02711WorktreeTitle']);
+  assert.deepEqual(Array.from(entries[0].groups[3].items), ['changelog02711WorktreeGit']);
+  // v0.27.10：上一版本的分组与要点顺序。
+  assert.equal(entries[1].version, 'v0.27.10');
   assert.deepEqual(groupTitles('v0.27.10'), ['changelogGroupFeature', 'changelogGroupUi']);
-  assert.deepEqual(Array.from(entries[0].groups[1].items), ['changelog02710Blank', 'changelog02710Menu']);
-  // v0.25.3：新增「UI调整」分类；红框 UI 条目、蓝框功能变更与绿框问题修复分别归类。
-  assert.deepEqual(groupTitles('v0.25.3'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupUi', 'changelogGroupChange', 'changelogGroupFix'], 'v0.25.3 的分类顺序');
-  const v0253 = entries.find((entry) => entry.version === 'v0.25.3');
-  const itemsOf0253 = (groupTitle) => v0253.groups.find((group) => group.title === groupTitle)?.items ?? [];
-  assert.deepEqual(Array.from(itemsOf0253('changelogGroupFeature')), ['changelog0253CompactingStatus', 'changelog0253ComposerNote', 'changelog0253NoteImageRefs']);
-  assert.deepEqual(Array.from(itemsOf0253('changelogGroupExperience')), ['changelog0253ContextHover', 'changelog0253NoteDragGuard', 'changelog0253HoverImmediate', 'changelog0253OutputsPreview']);
-  // 红框：文件夹图标、折叠提示附加两行、便笺/Git 标题计数归 UI调整。
-  assert.deepEqual(Array.from(itemsOf0253('changelogGroupUi')), ['changelog0253WorkspaceIcon', 'changelog0253FoldedTip', 'changelog0253NoteCount', 'changelog0253GitCount', 'changelog0253GraphTip']);
-  // 蓝框：移除折叠时保留进度条设置归功能变更。
-  assert.deepEqual(Array.from(itemsOf0253('changelogGroupChange')), ['changelog0253AlwaysKeepBar']);
-  // 绿框：关闭 HUD 设置后悬停态残留归问题修复。
-  assert.deepEqual(Array.from(itemsOf0253('changelogGroupFix')), ['changelog0253WidthGuard', 'changelog0253NoteCancelFocus', 'changelog0253McpGear', 'changelog0253CompactionClear', 'changelog0253HoverReset']);
+  assert.deepEqual(Array.from(entries[1].groups[0].items), ['changelog02710ReadHandoff', 'changelog02710Draft']);
+  assert.deepEqual(Array.from(entries[1].groups[1].items), ['changelog02710Blank', 'changelog02710Menu']);
   // v0.25.4：验证插件功能、更新机制以及 HUD、Git、产物修复的分组。
   assert.deepEqual(groupTitles('v0.25.4'), ['changelogGroupFeature', 'changelogGroupChange', 'changelogGroupFix'], 'v0.25.4 的分类顺序');
   const v0254 = entries.find((entry) => entry.version === 'v0.25.4');

@@ -171,7 +171,7 @@ test("能力齐备：菜单顺序对齐官方（浮窗在显示之前，默认�
   const menu = openMenu(runtime, props, baseFile);
   assert.deepEqual(
     JSON.parse(JSON.stringify(keyOf(menu.props.items))),
-    ["add-to-chat", "float", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute"],
+    ["add-to-chat", "float", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute", "remove-output"],
   );
   assert.equal(itemOf(menu.props.items, "float").label, zh.outputsOpenInFloat);
   // 关联答案未到时用官方通用文案，而不是空白或应用名。
@@ -188,14 +188,14 @@ test("能力缺失：浮窗项 / 默认应用项分别隐藏，其余菜单不�
   const legacy = openMenu(runtime, { ...base, canOpenFloat: false, canOpenNative: false }, baseFile);
   assert.deepEqual(
     JSON.parse(JSON.stringify(keyOf(legacy.props.items))),
-    ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute"],
+    ["add-to-chat", "reveal", "copy-name", "copy-relative", "copy-absolute", "remove-output"],
   );
   // 只有浮窗能力。
   const floatOnly = openMenu(runtime, { ...base, canOpenFloat: true, canOpenNative: false }, baseFile);
-  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(floatOnly.props.items))), ["add-to-chat", "float", "reveal", "copy-name", "copy-relative", "copy-absolute"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(floatOnly.props.items))), ["add-to-chat", "float", "reveal", "copy-name", "copy-relative", "copy-absolute", "remove-output"]);
   // 只有默认应用能力。
   const nativeOnly = openMenu(runtime, { ...base, canOpenFloat: false, canOpenNative: true }, baseFile);
-  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(nativeOnly.props.items))), ["add-to-chat", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(keyOf(nativeOnly.props.items))), ["add-to-chat", "reveal", "open-app", "copy-name", "copy-relative", "copy-absolute", "remove-output"]);
 });
 
 test("浮窗项：只调用 onOpenFloat，不触碰 onOpen / onOpenWithApplication", () => {

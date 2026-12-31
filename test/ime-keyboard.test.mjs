@@ -24,7 +24,7 @@ function fixture() {
     'cancelBranchAdd', 'cancelBranchCreate', 'closeMenu', 'closeBranchMenu', 'closeGraph',
     'cancelConfirm', 'closeCommit', 'cancelAiConfirmation', 'setClearOpen', 'setOpenId', 'openMenu', 'setDeleteConfirmId', 'setDeleteConfirmPath', 'submitManualAdd', 'closeAddRow',
     // v0.21.0：官方样式下拉菜单的开合 / 设置弹窗重置菜单。
-    'setOpen', 'setResetMenu'];
+    'setOpen', 'setResetMenu', 'handleBack'];
   const context = vm.createContext({
     triggerRef: { current: null }, branchCreateOpenRef: { current: true }, actionMenu: false,
     // v0.17.0 起设置弹窗的键盘监听器通过 props.onClose 关闭；补一个等价的桩函数供通用用例调用。
@@ -180,6 +180,7 @@ test('所有可编辑文本控件接入 composition 生命周期，包含便笺�
   }).filter(props => !props.includes('type: "checkbox"'));
   // v0.20.0：新增 commit 弹窗的「AI 生成提示词」文本域、便笺标题输入框与设置里的数字输入框；
   // 便笺的查找和替换输入框也须接入组合输入。
-  assert.equal(textControls.length, 15);
+  // v0.27.11：新增提示词配置二级页面的文本域。
+  assert.equal(textControls.length, 16);
   for (const props of textControls) assert.ok(props.includes('...IME_INPUT_PROPS'), props);
 });

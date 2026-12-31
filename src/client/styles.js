@@ -401,7 +401,7 @@ body:not([data-ds-dark-theme]) .hud-settings-modal .hud-select-trigger:is(:hover
 .hud-todo-view .hud-todo-check{flex:none;width:24px;height:24px;border-radius:999px;color:var(--dsw-alias-label-secondary);transition:background-color .12s var(--ds-ease-in-out,ease),color .12s var(--ds-ease-in-out,ease)}
 .hud-todo-view .hud-todo-check .hud-icon{color:inherit}
 .hud-todo-view .hud-todo-check:hover:not(:disabled){background:var(--hud-todo-quiet-bg-hover);color:var(--hud-todo-accent)}
-.hud-todo-view .hud-todo-text{flex:1 1 auto;min-width:0;padding:0;border-radius:4px;font-size:13px;line-height:19px;color:var(--dsw-alias-label-primary);cursor:pointer}
+.hud-todo-view .hud-todo-text{flex:1 1 auto;min-width:0;padding:0;border-radius:4px;font-size:13px;line-height:19px;color:var(--dsw-alias-label-primary);cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere}
 .hud-todo-view .hud-todo-text:focus-visible{outline:2px solid var(--hud-todo-accent);outline-offset:2px}
 .hud-todo-view .hud-todo-item[data-done=true] .hud-todo-text{color:var(--dsw-alias-label-secondary);text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent)}
 .hud-todo-view .hud-todo-actions{right:4px;gap:2px}
@@ -664,4 +664,57 @@ body:not([data-ds-dark-theme]) .hud-settings-modal .hud-select-trigger:is(:hover
 .hud-settings-modal-card>.hud-settings-footer>.hud-settings-btn:focus-visible{
   outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:1px
 }
+
+/* v0.27.11：提示词配置二级页面。 */
+.hud-settings-prompt-entry{flex:none;white-space:nowrap}
+.hud-settings-prompt-page{
+  position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;min-width:0;box-sizing:border-box;
+  border-radius:15px;background:var(--hud-surface-bg);overflow:hidden
+}
+.hud-settings-modal-card[data-prompt-editor]{position:relative}
+.hud-settings-modal-card[data-prompt-editor]>.hud-settings-head,
+.hud-settings-modal-card[data-prompt-editor]>.hud-settings-body,
+.hud-settings-modal-card[data-prompt-editor]>.hud-settings-footer{visibility:hidden;pointer-events:none}
+.hud-settings-prompt-head{flex:none;padding:0 14px;height:40px;box-sizing:border-box}
+.hud-settings-prompt-back{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;
+  padding:0;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer
+}
+.hud-settings-prompt-back:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent);color:var(--dsw-alias-label-primary)}
+.hud-settings-prompt-back:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:1px}
+.hud-settings-prompt-title{
+  flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:13px;line-height:19px;font-weight:600;color:var(--dsw-alias-label-primary)
+}
+.hud-settings-prompt-body{
+  flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;
+  padding:12px 16px 14px;overflow-y:auto;overscroll-behavior:contain
+}
+.hud-settings-prompt-hint{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.hud-settings-prompt-note{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}
+.hud-settings-prompt-note[data-kind=error]{color:var(--dsw-alias-state-error-primary)}
+.hud-settings-prompt-note[data-kind=warn]{color:var(--dsw-alias-state-warn-primary)}
+.hud-settings-prompt-input{
+  box-sizing:border-box;flex:1 1 auto;min-height:240px;width:100%;resize:none;padding:10px 12px;
+  border:1px solid var(--dsw-alias-border-l2);border-radius:10px;
+  background:color-mix(in srgb,var(--dsw-alias-label-primary) 3%,var(--hud-surface-bg));
+  color:var(--dsw-alias-label-primary);
+  font-family:var(--ds-font-family-code,ui-monospace,'SF Mono','JetBrains Mono','Fira Code',Consolas,'Liberation Mono',Menlo,Courier,'PingFang SC','Microsoft YaHei');
+  font-size:12px;line-height:18px;overflow-wrap:anywhere
+}
+.hud-settings-prompt-input:focus-visible{outline:none;border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 55%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,transparent)}
+.hud-settings-prompt-input::placeholder{color:var(--dsw-alias-label-tertiary)}
+.hud-settings-prompt-input:disabled{opacity:.6}
+
+/* v0.27.11：工作树会话的悬停信息行。 */
+.hud-hovercard-worktree{display:flex;align-items:flex-start;gap:8px;min-width:0;max-width:100%}
+.hud-hovercard-worktree-icon{display:inline-flex;flex:none;align-items:center;height:16px;color:var(--dsw-alias-label-tertiary)}
+.hud-hovercard-worktree-icon .hud-icon{color:inherit}
+.hud-hovercard-worktree-body{display:flex;flex-direction:column;min-width:0}
+.hud-hovercard-worktree-branch{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);
+  font-family:var(--ds-font-family-code,ui-monospace,'SF Mono','JetBrains Mono','Fira Code',Consolas,'Liberation Mono',Menlo,Courier,'PingFang SC','Microsoft YaHei');
+  font-size:12px;line-height:16px
+}
+.hud-hovercard-worktree-note{font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}
 `;
