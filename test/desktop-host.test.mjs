@@ -133,19 +133,6 @@ test('桌面真实 subprocess：Git 全部操作与 host 路由、设置、MCP�
     assert.equal((await ok('git')).counts.unstaged, 1);
     await git('reset', '--hard', second);
     await confirmReset('hard');
-    await ok('git/merge-commit', { commit: second });
-    assert.equal(await git('rev-parse', 'HEAD'), second);
-    // 冲突合并必须自动回滚，保留执行前分支和文件内容。
-    await ok('git/checkout', { branch: 'fixture-history' });
-    await writeFile(join(root, 'tracked.txt'), 'conflicting\n');
-    await ok('git/stage', { path: 'tracked.txt' });
-    await ok('git/commit', { message });
-    const conflicting = await git('rev-parse', 'HEAD');
-    await ok('git/checkout', { branch: 'main' });
-    const conflict = await call('git/merge-commit', { sessionId: 'fixture', commit: conflicting });
-    assert.equal(conflict.code, 'merge-conflict', JSON.stringify(conflict));
-    assert.equal(await git('rev-parse', 'HEAD'), second);
-    assert.equal(await readFile(join(root, 'tracked.txt'), 'utf8'), 'second\n');
     assert.equal((await ok('subagents')).entries.length, 1);
     assert.equal((await ok('plans')).plans[0].title, '兼容性验证');
     assert.equal((await ok('compact')).ok, true);

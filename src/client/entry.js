@@ -103,7 +103,7 @@ window.__ModuleLoader__.load({
 		/** 最多保留最近使用的会话数，超出按 LRU 淘汰，避免 localStorage 无限增长。 */
 		const FOLDS_MAX_SESSIONS = 200;
 		/** 可折叠模块的键（与模块 id 一致），用于校验与补齐。 */
-		const FOLD_MODULE_KEYS = Object.freeze(["context", "usage", "git", "outputs", "subagents", "tasks", "plans", "note", "todo"]);
+		const FOLD_MODULE_KEYS = Object.freeze(["context", "usage", "git", "outputs", "subagents", "sidechat", "tasks", "plans", "note", "todo"]);
 		const NOTES_STORAGE_KEY = "dsh-awesome-hud:notes";
 		const TODOS_STORAGE_KEY = "dsh-awesome-hud:todos";
 		// 便笺/待办按工作区共享（v0.12.0 起）；迁移标记键记录「已按工作区归并过」的路径。
@@ -618,6 +618,8 @@ window.__ModuleLoader__.load({
 		 * 该文件会 404，这里用同一路径渲染，刷新页面即可看到图标，重启 DSH 后自动回到资产来源。
 		 */
 		const FALLBACK_ICONS = Object.freeze({
+			// 侧边对话模块标题图标：官方侧边对话使用的 queue-outline 图标（气泡与两条文字线，与 assets/icons/sidechat.svg 同形，旧宿主白名单 404 时兜底）。
+			sidechat: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke-width="1"><path vector-effect="non-scaling-stroke" d="M5 6.75H11" stroke="currentColor"></path><path vector-effect="non-scaling-stroke" d="M5 9H8" stroke="currentColor"></path><path vector-effect="non-scaling-stroke" d="M2.37067 11.2497C1.5872 9.89252 1.32042 8.29798 1.61945 6.7597C1.91847 5.22141 2.76317 3.84293 3.99801 2.87809C5.23285 1.91325 6.7747 1.427 8.33964 1.50888C9.90458 1.59076 11.3873 2.23526 12.5147 3.32369C13.6422 4.41232 14.3384 5.8717 14.4751 7.43304C14.6118 8.99438 14.1797 10.5525 13.2585 11.8205C12.3372 13.0885 10.9889 13.9809 9.4617 14.3334C8.18666 14.6277 6.8587 14.529 5.64964 14.0601C5.17095 13.8745 4.76937 13.4929 4.26509 13.3963C3.67389 13.2832 2.95232 13.5595 2.0377 14.3334" stroke="currentColor"></path></svg>`,
 			changelog: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none"><path d="M829.952 65.536H196.608c-60.928 0-116.224 51.2-116.224 112.128v668.672c0 58.88 49.152 112.128 116.224 112.128h633.344c62.976 0 116.224-49.152 116.224-112.128V177.664c0-55.296-65.024-112.128-116.224-112.128z m58.88 780.8c0 31.232-25.6 55.296-56.832 55.296H204.288c-31.232 0-56.832-25.6-56.832-55.296V183.296c0-31.232 25.6-56.832 56.832-56.832H312.32v391.68l116.224-112.128 116.224 112.128V126.464h289.28c31.232 0 56.832 25.6 56.832 55.296v665.088h-2.048z" fill="currentColor"></path></svg>`,
 			// v0.21.1：「添加至 .gitignore」图标（旧宿主未放行白名单时兜底）。
 			ignore: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none"><path d="M815.9 253.1c0-11.6-4.4-23.1-13.1-31.8-17.5-17.5-46.1-17.5-63.6 0L218.4 742.1c-8.7 8.7-13.1 20.3-13.1 31.8s4.3 23 13.1 31.8c17.5 17.5 46.1 17.5 63.6 0l520.8-520.8c8.7-8.7 13.1-20.3 13.1-31.8z" fill="currentColor"></path><path d="M512 136.3c50.7 0 99.9 9.9 146.2 29.5 44.7 18.9 84.9 46 119.5 80.6 34.5 34.5 61.6 74.7 80.6 119.5 19.6 46.3 29.5 95.5 29.5 146.2s-9.9 99.9-29.5 146.2c-18.9 44.7-46 84.9-80.6 119.5-34.5 34.5-74.7 61.6-119.5 80.6-46.3 19.6-95.5 29.5-146.2 29.5s-99.9-9.9-146.2-29.5c-44.7-18.9-84.9-46-119.4-80.6-34.5-34.5-61.6-74.7-80.6-119.5-19.6-46.3-29.5-95.5-29.5-146.2s9.9-99.9 29.5-146.2c18.9-44.7 46-84.9 80.6-119.5 34.5-34.5 74.7-61.6 119.4-80.6 46.3-19.6 95.5-29.5 146.2-29.5m0-70C265.9 66.3 66.3 265.9 66.3 512S265.9 957.7 512 957.7 957.7 758.1 957.7 512 758.1 66.3 512 66.3z" fill="currentColor"></path></svg>`,
@@ -2132,9 +2134,11 @@ window.__ModuleLoader__.load({
 				const foldable = props.foldable ?? true;
 				const fold = props.fold ?? false;
 				const countTone = ["warn", "success", "error"].includes(props.countTone) ? props.countTone : undefined;
-				const headProps = { className: "hud-module-head", "data-fold": foldable ? fold : false };
+				const headProps = { className: "hud-module-head", "data-fold": foldable ? fold : false, ...(props.headProps !== null && typeof props.headProps === "object" ? props.headProps : {}) };
 				if (foldable && props.onToggle) headProps.onClick = () => props.onToggle();
-				const title = react.createElement("span", { className: "hud-module-title" }, props.title);
+				const title = react.createElement("span", {
+					className: typeof props.titleClassName === "string" && props.titleClassName !== "" ? `hud-module-title ${props.titleClassName}` : "hud-module-title",
+				}, props.title);
 				const count = props.countText === undefined || props.countText === null ? null : react.createElement("span", {
 						className: props.pill === false ? "hud-module-count" : "hud-module-count hud-module-pill",
 						"data-tone": countTone,
@@ -2416,6 +2420,7 @@ window.__ModuleLoader__.load({
 				context: () => t("contextModule"),
 				git: () => t("gitModule"),
 				outputs: () => t("outputsModule"),
+				sidechat: () => t("sidechatModule"),
 				subagents: () => t("subagentsModule"),
 				tasks: () => t("tasksModule"),
 				mcp: () => t("mcpModule"),
@@ -3171,10 +3176,11 @@ window.__ModuleLoader__.load({
 				const statusState = statusDotState(props.statusKind);
 				const hoverContent = react.createElement("div", { className: "hud-hovercard" },
 					react.createElement("div", { className: "hud-hovercard-title" }, title),
-					hoverPath === "" ? null : react.createElement("div", { className: "hud-hovercard-path" }, hoverPath),
+					hoverPath === "" ? null : hudHoverCardPath(hoverPath),
 					!presetName ? null : react.createElement("div", { className: "hud-hovercard-preset" },
-						react.createElement(OfficialIcon, { name: "IconAgentPresetOutlineRegular", size: 14, color: "currentColor" }),
-						react.createElement("span", null, presetName)),
+						react.createElement("span", { className: "hud-hovercard-leading-icon", "aria-hidden": "true" },
+							react.createElement(OfficialIcon, { name: "IconAgentPresetOutlineRegular", size: 14, color: "currentColor" })),
+						react.createElement("span", { className: "hud-hovercard-preset-text" }, presetName)),
 					sessionWorktree === null ? null : react.createElement("div", { className: "hud-hovercard-worktree" },
 						react.createElement("span", { className: "hud-hovercard-worktree-icon", "aria-hidden": "true" },
 							officialIcon("IconGitBranchOutlineRegular") === null
@@ -3381,6 +3387,20 @@ window.__ModuleLoader__.load({
 					base = worktree.baseCommit.slice(0, 7);
 				}
 				return { branch, base };
+			}
+
+			/** 汇总会话快照里各工作树分支的基点，供 Git graph 分支标签显示「基于 xxx」。 */
+			function worktreeBasesOf(sessionMap, currentWorktree) {
+				const bases = new Map();
+				for (const item of Object.values(sessionMap ?? {})) {
+					const info = sessionWorktreeOf(projectionValuesOf(item));
+					if (info === null || info.base === "" || bases.has(info.branch)) continue;
+					bases.set(info.branch, info.base);
+				}
+				if (currentWorktree !== null && currentWorktree !== undefined && currentWorktree.branch !== "" && currentWorktree.base !== "") {
+					bases.set(currentWorktree.branch, currentWorktree.base);
+				}
+				return Object.fromEntries([...bases.entries()].sort(([left], [right]) => left.localeCompare(right)));
 			}
 
 			/**
@@ -4189,6 +4209,15 @@ window.__ModuleLoader__.load({
 						? react.createElement("span", { className: "hud-activity-spinner", "aria-hidden": "true" })
 						: react.createElement(StateDot, { state: "ongoing", size: 14 });
 				}
+				if (status === "attention") {
+					// 与官方会话面板 attention 状态同形：实心圆内镂空感叹号（evenodd 挖空，跟随主题色）。
+					return react.createElement("svg", {
+						width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true",
+					}, react.createElement("path", {
+						fillRule: "evenodd", clipRule: "evenodd", fill: "currentColor",
+						d: "M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM8 4.05a.75.75 0 0 1 .75.75v3.6a.75.75 0 0 1-1.5 0V4.8a.75.75 0 0 1 .75-.75ZM8 10.32a.88.88 0 1 1 0 1.76.88.88 0 0 1 0-1.76Z",
+					}));
+				}
 				const CheckCircle = officialIcon("IconCheckCircleOutlineRegular");
 				if (status === "done" && CheckCircle !== null) return react.createElement(CheckCircle, { size: 14 });
 				const mark = { failed: "M5 5l6 6m0-6-6 6", canceled: "M5 5l6 6", done: "m5 8 2 2 4-4" }[status];
@@ -4333,6 +4362,144 @@ window.__ModuleLoader__.load({
 							expanded: view.expanded,
 							remaining: view.remaining,
 							expandText: interpolate(t("subagentsExpandRest"), { count: String(view.remaining) }),
+							onToggle: setExpanded,
+						})));
+			}
+
+			// —— 侧边对话模块（v0.28.0）——
+			/** 与官方会话面板共用 sidechat 活动快照：数据、归档过滤、状态与打开动作都由官方插件给出。 */
+			function useNativeSidechatItems(sessionId, visible) {
+				const hub = ctx.get?.("sessionPanelActivities");
+				const select = react.useCallback((snapshot) => snapshot.get(sessionId)?.get("sidechat"), [sessionId]);
+				const items = useSnapshot(visible ? hub?.items : undefined, select, undefined);
+				react.useEffect(() => visible ? hub?.hold?.(sessionId) : undefined, [hub, sessionId, visible]);
+				return visible && Array.isArray(items) ? items : [];
+			}
+
+			/** 官方 ActivitySection 的排序口径：进行中在前（需要处理 → 运行中），已结束在后；组内时间倒序。 */
+			function orderedSidechatItems(items) {
+				const list = Array.isArray(items) ? items.filter((item) => item !== null && typeof item === "object" && typeof item.id === "string") : [];
+				const stamp = (item) => (typeof item.time === "number" && Number.isFinite(item.time) ? item.time : undefined);
+				const latestFirst = (left, right) => {
+					const a = stamp(left), b = stamp(right);
+					if (a === b) return 0;
+					if (a === undefined) return 1;
+					if (b === undefined) return -1;
+					return b - a;
+				};
+				const tier = (status) => status === "attention" ? 0 : status === "running" ? 1 : status === "waiting" ? 2 : 3;
+				const active = list.filter((item) => tier(item.status) < 3);
+				const settled = list.filter((item) => tier(item.status) >= 3);
+				active.sort((left, right) => tier(left.status) - tier(right.status) || latestFirst(left, right));
+				settled.sort(latestFirst);
+				return [...active, ...settled];
+			}
+
+			/** 侧边对话状态 → HUD 状态（官方活动只会给出 attention / running / done）。 */
+			function sidechatStatusOf(status) {
+				return status === "attention" ? "attention" : status === "running" || status === "waiting" ? "running" : "done";
+			}
+
+			/** 官方活动行口径的用时：秒 / 分秒 / 时分 / 天时。 */
+			function sidechatDurationLabel(ms) {
+				const total = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));
+				const days = Math.floor(total / 86400);
+				const hours = Math.floor(total / 3600) % 24;
+				const minutes = Math.floor(total / 60) % 60;
+				const seconds = total % 60;
+				if (days > 0) return interpolate(t("sidechatDurationDays"), { days: String(days), hours: String(hours) });
+				if (hours > 0) return interpolate(t("sidechatDurationHours"), { hours: String(hours), minutes: String(minutes) });
+				if (minutes > 0) return interpolate(t("sidechatDurationMinutes"), { minutes: String(minutes), seconds: String(seconds) });
+				return interpolate(t("sidechatDurationSeconds"), { seconds: String(seconds) });
+			}
+
+			/** 官方活动行口径的相对时间（无空格的紧凑写法）。 */
+			function sidechatRelativeLabel(at, now) {
+				const bucket = hudRelativeTime(at, now);
+				const key = {
+					now: "sidechatRelativeNow",
+					minutes: "sidechatRelativeMinutes",
+					hours: "sidechatRelativeHours",
+					days: "sidechatRelativeDays",
+					months: "sidechatRelativeMonths",
+					years: "sidechatRelativeYears",
+				}[bucket.unit];
+				if (key === undefined) return undefined;
+				return bucket.unit === "now" ? t(key) : interpolate(t(key), { n: String(bucket.n) });
+			}
+
+			/** 复制官方 rowTimeOf：running 显示用时，done 显示相对时间，attention 不显示时间。 */
+			function sidechatRowTime(item, now) {
+				const time = item?.time;
+				if (typeof time === "string") return time === "" ? undefined : time;
+				if (typeof time !== "number" || !Number.isFinite(time)) return undefined;
+				if (item.status === "running") return sidechatDurationLabel(Math.max(0, now - time));
+				if (item.status === "done" || item.status === "failed" || item.status === "canceled") return sidechatRelativeLabel(time, now);
+				return undefined;
+			}
+
+			function sidechatHoverDetails(item, statusLabel, time, statusIcon) {
+				const details = item?.details;
+				const title = details?.title === null ? undefined : (details?.title ?? item?.text ?? "");
+				return {
+					title,
+					status: { label: statusLabel, time: time === statusLabel ? undefined : time },
+					statusIcon,
+					lines: details?.description,
+				};
+			}
+
+			function SidechatsModule(props) {
+				const [expanded, setExpanded] = react.useState(false);
+				const rowsRef = react.useRef(null);
+				const hoverLayout = useHoverCardLayout(rowsRef, props.fold);
+				const items = orderedSidechatItems(props.items);
+				const view = previewListRows(items, expanded);
+				const hasRunning = items.some((item) => sidechatStatusOf(item.status) === "running");
+				const [, tick] = react.useState(0);
+				react.useEffect(() => {
+					if (props.fold) return undefined;
+					const timer = setInterval(() => tick((value) => value + 1), hasRunning ? 1000 : 30000);
+					return () => clearInterval(timer);
+				}, [props.fold, hasRunning]);
+				const now = Date.now();
+				return react.createElement("div", { className: "hud-section" },
+					react.createElement(ModuleHead, {
+						icon: "sidechat",
+						title: t("sidechatModule"),
+						countText: String(items.length),
+						fold: props.fold,
+						onToggle: () => props.onFoldChange(!props.fold),
+					}),
+					props.fold ? null : react.createElement("div", { className: "hud-module-body hud-activity-list", ref: rowsRef },
+						view.rows.map((item) => {
+							const status = sidechatStatusOf(item.status);
+							const statusLabel = t(status === "running" ? "sidechatRunning" : status === "attention" ? "sidechatAttention" : "sidechatDone");
+							const time = sidechatRowTime(item, now);
+							const label = item?.text ?? item?.details?.title ?? item.id;
+							const glyph = activityStatusIcon(status, statusLabel);
+							const fallback = hudHoverCardContent({ title: label, timeText: [statusLabel, time].filter(Boolean).join(" · ") });
+							const content = props.renderFactorySlot?.("conversation.session.panel.details",
+								sidechatHoverDetails(item, statusLabel, time, glyph), { fallback }) ?? fallback;
+							const open = () => {
+								try { item.action?.onClick?.(); } catch { /* 官方打开动作异常时保持列表可用 */ }
+							};
+							const anchor = react.createElement("div", { className: "hud-activity-item" },
+								react.createElement("button", {
+									type: "button",
+									className: "hud-subagent-row hud-sidechat-row",
+									onClick: open,
+								},
+									glyph,
+									react.createElement("span", { className: "hud-activity-label" }, label),
+									time ? react.createElement("span", { className: "hud-activity-time" }, time) : null,
+									activityTrailingIcon("IconRightUpOutlineRegular", "\u2197")));
+							return react.createElement(HudHoverCard, { key: item.id, anchor, content, openDelayMs: 200, ...hoverLayout });
+						}),
+						listMoreButton({
+							expanded: view.expanded,
+							remaining: view.remaining,
+							expandText: interpolate(t("sidechatExpandRest"), { count: String(view.remaining) }),
 							onToggle: setExpanded,
 						})));
 			}
@@ -6873,11 +7040,11 @@ window.__ModuleLoader__.load({
 
 			/**
 			 * 新建会话页与刚创建会话的默认折叠集（false = 展开，true = 折叠）。
-			 * 默认展开：上下文、任务、子代理任务、计划清单、产物。
+			 * 默认展开：上下文、任务、子智能体、侧边对话、计划清单、产物。
 			 * 默认折叠：用量、Git、便笺和待办。
 			 */
 			function defaultFoldMap() {
-				return { context: false, tasks: false, subagents: false, plans: false, outputs: false, usage: true, git: true, note: true, todo: true };
+				return { context: false, tasks: false, subagents: false, sidechat: false, plans: false, outputs: false, usage: true, git: true, note: true, todo: true };
 			}
 
 			/**
@@ -7867,9 +8034,9 @@ window.__ModuleLoader__.load({
 
 				/**
 				 * v0.21.0：模块标题吸附态检测。
-				 * 标题本身用 position:sticky 固定在滚动区顶部（会话/上下文固定区下方）；
-				 * 只有真正被固定区遮住时（scrollTop > 0 且标题顶到滚动区上沿、所属 section 尚未
-				 * 完全滑出）才写 data-stuck=true 并铺不透明底色，避免边栏样式下标题常驻色带。
+				 * 标题本身用 position:sticky 固定在滚动区顶部（会话/上下文固定区下方），
+				 * 并始终铺设不透明底色，避免快速滚动时内容透出标题造成重叠；
+				 * data-stuck=true 仅在被固定区遮住时写出，用来显示标题上沿的分割线。
 				 */
 				react.useEffect(() => {
 					// v0.21.2：滚动区与置顶区各自独立滚动，两处标题都要吸附。
@@ -7924,6 +8091,12 @@ window.__ModuleLoader__.load({
 				const projection = projectionValuesOf(summary);
 				// v0.27.11：工作树会话的 Git 模块标题显示 worktree 标记。
 				const isWorktreeSession = sessionIsWorktree(projection);
+				// v0.28.0：Git 模块折叠标题与分支行展示工作树来源基点（不猜测来源）。
+				const worktreeInfo = sessionId !== "" && !newSessionPage ? sessionWorktreeOf(projection) : null;
+				// Git graph 的分支标签需要知道其他工作树的基点；快照内容不变时复用同一对象，避免打断 GitModule 的 memo。
+				const worktreeBases = worktreeBasesOf(state?.byId, worktreeInfo);
+				const worktreeBasesKey = JSON.stringify(worktreeBases);
+				const stableWorktreeBases = react.useMemo(() => worktreeBases, [worktreeBasesKey]);
 				const todos = Array.isArray(projection.todos) ? projection.todos.filter((item) => item && typeof item === "object" && typeof item.content === "string") : [];
 				// v0.26.0：时间线有可见任务时优先，否则沿用现有官方 todo 任务源。
 				const taskView = selectTaskView(todos, timelineSource);
@@ -8032,6 +8205,9 @@ window.__ModuleLoader__.load({
 				// （与会话模块同一「固定头区」语义）。模块被隐藏时不渲染置顶区，也不留空容器。
 				const pinnedKey = normalizePinned(pinnedModule);
 				const pinnedActive = pinnedKey !== "" && activeModules[pinnedKey] !== false;
+				// 侧边对话：官方 sessionPanelActivities 的 sidechat 活动快照；无条目（或模块关闭/新建页）时自动隐藏。
+				// 折叠时仍保持订阅，标题行才能继续显示数量；列表由模块内部按 fold 隐藏。
+				const sidechatItems = useNativeSidechatItems(sessionId, activeModules.sidechat !== false && newSessionPage !== true);
 				// 便笺、待办按稳定的工作区 ID 共享；没有注册信息时沿用目录或会话键。
 				const workspaceKey = target.workspaceKey;
 				const scopeProps = {
@@ -8305,6 +8481,8 @@ window.__ModuleLoader__.load({
 						localChangesSessionId: sessionId,
 						// v0.27.11：当前会话在工作树中时，Git 模块标题追加 worktree 标记。
 						isWorktree: sessionId !== "" && !newSessionPage && isWorktreeSession,
+						worktreeBase: worktreeInfo?.base ?? "",
+						worktreeBases: stableWorktreeBases,
 						git: git ?? null,
 						// v0.21.7（issue #3）：轮询终态错误传给 GitModule，加载态让位给错误提示 + 重试
 						gitError: git === null ? (gitError ?? null) : null,
@@ -8321,6 +8499,13 @@ window.__ModuleLoader__.load({
 						onGit: gitOnSnapshot,
 						// v0.22.3：右键「显示」文案跟随宿主文件管理器（与工作区菜单同口径）。
 						fileManager: hostDesktop.fileManager,
+					}),
+					sidechat: () => activeModules.sidechat === false || sidechatItems.length === 0 ? null : react.createElement(SidechatsModule, {
+						key: "sidechat",
+						items: sidechatItems,
+						fold: folds.sidechat,
+						onFoldChange: (value) => setFoldValue("sidechat", value),
+						renderFactorySlot,
 					}),
 					outputs: () => {
 						// v0.23.0：空态也算内容——只要宿主支持 outputs 路由，没有产物时也渲染模块，

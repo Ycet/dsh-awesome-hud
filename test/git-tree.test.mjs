@@ -108,8 +108,8 @@ test("Host 批量接口：paths 白名单、去重上限与单路径兼容", () 
 
 test("HUD 模块标题吸附：滚动区与固定区都生效、不透明底色、限制在 section 内", () => {
   // v0.21.2：置顶模块在固定区里，标题同样吸附，因此两个容器共用同一套规则。
-  assert.match(source, /\.hud-panel-body>\.hud-section>\.hud-module-head,\.hud-panel-pin>\.hud-section>\.hud-module-head\{position:sticky;top:0;z-index:1\}/);
-  assert.match(source, /\.hud-panel-body>\.hud-section>\.hud-module-head\[data-stuck=true\],\.hud-panel-pin>\.hud-section>\.hud-module-head\[data-stuck=true\]\{background:var\(--hud-surface-bg\)\}/);
+  assert.match(source, /\.hud-panel-body>\.hud-section>\.hud-module-head,\.hud-panel-pin>\.hud-section>\.hud-module-head\{position:sticky;top:0;z-index:3;background:var\(--hud-surface-bg\)\}/);
+  assert.doesNotMatch(source, /\.hud-module-head\[data-stuck=true\],\.hud-panel-pin>\.hud-section>\.hud-module-head\[data-stuck=true\]\{background:/, "吸顶标题始终使用不透明底色，避免快速滚动时内容重叠");
   assert.match(source, /const stuck = scrolled && headTop <= bodyTop \+ 1 && sectionBottom > bodyTop \+ 2;/);
   assert.match(source, /\.hud-panel-body>\.hud-section:not\(:first-child\)>\.hud-module-head\[data-stuck=true\]::before,\.hud-panel-pin>\.hud-section:not\(:first-child\)>\.hud-module-head\[data-stuck=true\]::before\{content:'';position:absolute;left:0;right:0;top:0;height:1px;/);
   // 边栏样式：固定区（会话 + 可选置顶上下文）与第一个滚动区模块都要有分割线。

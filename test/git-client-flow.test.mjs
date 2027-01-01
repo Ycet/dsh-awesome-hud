@@ -235,9 +235,11 @@ test('分支菜单：当前分支勾选，点击行调用切换；空列表给�
   assert.match(clientSource, /react\.createElement\("span", \{ className: "hud-branch-check" \}, current \? "\\u2713" : ""\)/);
   assert.match(clientSource, /onClick: \(event\) => \{ event\.stopPropagation\(\); switchBranch\(name\); \},/);
   assert.match(clientSource, /className: "hud-branch-note" \}, t\("gitBranchEmpty"\)\)/);
-  // 标题栏按钮渲染当前分支名，非仓库时换成「初始化仓库」
-  assert.match(clientSource, /className: "hud-btn-small hud-git-btn hud-branch-switch",/);
-  assert.match(clientSource, /react\.createElement\(Icon, \{ name: "git-branch", size: 13 \}\),\s*\n\s*react\.createElement\("span", null, props\.git\.branch\)\)\)/);
+  // v0.28.0：分支入口从标题行按钮改为展开后的分支行
+  assert.match(clientSource, /className: "hud-git-branch-row",/);
+  assert.match(clientSource, /className: "hud-git-branch-row-name"/);
+  assert.match(clientSource, /react\.createElement\(Icon, \{ name: "git-branch", size: 14 \}\)/);
+  assert.doesNotMatch(clientSource, /className: "hud-btn-small hud-git-btn hud-branch-switch",/);
 });
 
 test('revert 全部确认：记录暂存区数量，并在提示里区分「已暂存不受影响」与「跳过条目」', async () => {
@@ -377,6 +379,58 @@ test('提交：多行提交信息原样传给宿主，客户端不得压成单�
   assert.deepEqual(plain(toasts), [{ text: '已提交', kind: 'success' }]);
   assert.equal(calls.some((call) => call.method === '__open' && call.payload === false), true, '提交成功后关闭弹窗');
   assert.equal(calls.some((call) => call.method === '__message' && call.payload === ''), true, '提交成功后清空输入');
+});
+
+test('修订上次提交：不依赖提交信息，成功后关闭并清空且只调用 amend 接口', async () => {
+  const { context, calls, toasts } = createStub({
+    i18n: {
+      gitAmendDone: '已修订上次提交',
+      gitAmendNoHead: '当前分支还没有提交，无法修订',
+      gitCommitEmptyStaged: '暂存区没有可提交的变更，请先暂存文件',
+    },
+    globals: {
+      stagedCount: 1,
+      hasHead: true,
+      commitMessage: '草稿不应覆盖原提交信息',
+      setCommitOpen: (value) => calls.push({ method: '__open', payload: value }),
+      setCommitMessage: (value) => calls.push({ method: '__message', payload: value }),
+    },
+  });
+  context.runWrite = (method, extra, onOk) => { calls.push({ method, payload: extra }); onOk?.(); };
+  const doAmendCommit = loadHandler(context, 'doAmendCommit');
+  await doAmendCommit();
+  assert.deepEqual(recorded(calls, 'git/amend-commit'), [{}]);
+  assert.equal(calls.some((call) => call.method === 'git/commit'), false, '修订不得创建普通提交');
+  assert.deepEqual(plain(toasts), [{ text: '已修订上次提交', kind: 'success' }]);
+  assert.equal(calls.some((call) => call.method === '__open' && call.payload === false), true, '修订成功后关闭弹窗');
+  assert.equal(calls.some((call) => call.method === '__message' && call.payload === ''), true, '修订成功后清空输入');
+  context.stagedCount = 0;
+  await doAmendCommit();
+  assert.equal(recorded(calls, 'git/amend-commit').length, 1, '无暂存时不得修订');
+  assert.equal(toasts.at(-1).text, '暂存区没有可提交的变更，请先暂存文件');
+  context.stagedCount = 1;
+  context.hasHead = false;
+  await doAmendCommit();
+  assert.equal(recorded(calls, 'git/amend-commit').length, 1, '无上次提交时不得修订');
+  assert.deepEqual(plain(toasts.at(-1)), { text: '当前分支还没有提交，无法修订', kind: 'warn' });
+});
+
+test('修订上次提交：宿主错误码转为明确提示，不触发成功回调', async () => {
+  const { context, toasts } = createStub({
+    i18n: {
+      gitAmendNoHead: '当前分支还没有提交，无法修订',
+      gitCommitEmptyStaged: '暂存区没有可提交的变更，请先暂存文件',
+    },
+  });
+  const runWrite = loadHandler(context, 'runWrite', 'let writingRef = { current: false }; const setWriting = () => {};');
+  context.call = async () => { throw Object.assign(new Error('upstream'), { code: 'amend-no-head' }); };
+  await runWrite('git/amend-commit', {}, () => { throw new Error('不应成功'); });
+  context.call = async () => { throw Object.assign(new Error('upstream'), { code: 'amend-empty-staged' }); };
+  await runWrite('git/amend-commit', {}, () => { throw new Error('不应成功'); });
+  assert.deepEqual(plain(toasts), [
+    { text: '当前分支还没有提交，无法修订', kind: 'warn' },
+    { text: '暂存区没有可提交的变更，请先暂存文件' },
+  ]);
 });
 
 test('generate 确认态在提交信息框内展示模型说明并保留草稿', async () => {

@@ -211,6 +211,7 @@ test("Git graph 悬停框单列创建时间，旧数据或无效时间不留空�
     assert.equal(tip.props["data-placement"], "above");
     const rows = tip.children.filter(Boolean);
     assert.equal(rows[0].children[0], commit.message);
+    assert.equal(nodes(tip).some((node) => node.props?.className === "hud-git-tip-checkout"), false, "无检出信息时不显示位置行");
     assert.equal(rows[1].children[0], `${commit.hash} · ${commit.date}`);
     assert.equal(rows.length, i === 0 ? 3 : 2);
     if (i === 0) {
@@ -219,6 +220,44 @@ test("Git graph 悬停框单列创建时间，旧数据或无效时间不留空�
       assert.equal(rows[2].children[0], "hoverCreatedAt");
     }
   }
+});
+
+test("Git graph 悬停框在已检出分支标签内显示项目目录或工作树基点", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const refs = [
+    { kind: "head", text: "HEAD" },
+    { kind: "branch", text: "main", worktree: { main: true, path: "/work/main", name: "repo" } },
+    { kind: "branch", text: "dev", worktree: { main: false, path: "/work/wt-one", name: "wt-one" } },
+    { kind: "branch", text: "side" },
+  ];
+  const commits = [{ hash: "a".repeat(40), subject: "标题", message: "标题", date: "2 hours ago", committedAt: "2026-12-29T08:07:59+08:00", refs }];
+  const client = hudClient({
+    current: "fixture", state: { current: "fixture", byId: { fixture: { cwd: "/repo" } } }, language: "zh",
+    respond: () => ({ ok: true, commits, currentBranch: "dev" }),
+  });
+  const git = moduleOf(client.panel(), "GitModule");
+  const render = client.mount({ ...git, props: { ...git.props, fold: false, worktreeBases: { dev: "main" }, git: { isRepo: true, branch: "dev", files: [] } } });
+  await nodes(render()).find((node) => node?.type === "button" && node.props.title === "git graph").props.onClick();
+  const graph = client.mount(moduleOf(render(), "GitGraphView"));
+  const anchor = { getBoundingClientRect: () => ({ left: 50, right: 750, top: 700, bottom: 740 }) };
+  nodes(graph()).find((node) => node.props.className === "hud-git-head").props.onMouseEnter({ currentTarget: anchor });
+  t.mock.timers.tick(500);
+  const tip = nodes(graph()).find((node) => node.props.className === "hud-git-tip");
+  assert.equal(nodes(tip).some((node) => node.props?.className === "hud-git-tip-checkout"), false, "不再显示独立的检出位置行");
+  const pills = nodes(tip).filter((node) => (node?.props?.className ?? "").split(" ").includes("hud-git-tip-ref"));
+  const pillOf = (name) => pills.find((pill) => nodes(pill).some((node) => node?.props?.className === "hud-git-tip-ref-text" && node.children[0] === name));
+  const hintOf = (name) => {
+    const pill = pillOf(name);
+    const hint = pill === undefined ? undefined : nodes(pill).find((node) => node?.props?.className === "hud-git-tip-ref-checkout");
+    return hint === undefined ? null : hint.children[0];
+  };
+  assert.equal(hintOf("main"), "(项目目录)", "主目录检出的分支标签用括号追加项目目录");
+  assert.equal(hintOf("dev"), "(工作树 · 基于 main)", "工作树检出的分支标签用括号追加工作树与基点");
+  assert.equal(pillOf("side") !== undefined, true, "未检出分支仍显示分支标签");
+  assert.equal(hintOf("side"), null, "未检出分支标签不追加说明");
+  const css = client.styles.join("");
+  assert.match(css, /\.hud-git-tip-ref-checkout\{[^}]*color:var\(--hud-ui-blue\)/, "括号与检出说明使用蓝色文字");
+  assert.doesNotMatch(css, /\.hud-git-tip-ref-checkout\{[^}]*opacity:\.82/, "蓝色文字不再被半透明弱化");
 });
 
 test("浮窗文件行悬停卡：按鼠标事件坐标放在鼠标左侧，placement 不进入内联样式", (t) => {

@@ -143,11 +143,10 @@ function extractExpression(from) {
   return source.slice(from, index).trim();
 }
 
-// v0.21.2：标题行按钮改成「加载中 → 空 / 仓库 → 分支 / 非仓库 → 初始化」三段分流。
-// v0.21.7（issue #3）：错误终态优先于加载态，右侧为「重试」按钮。
+// v0.28.0：仓库态标题行不再渲染旧分支按钮（分支入口移到正文的分支行）；错误态优先，其次加载态与非仓库初始化。
 const headExtra = extractExpression(source.indexOf("extra: erroring") + "extra: ".length);
 
-test("Git 模块标题栏：加载中不出按钮，非仓库展示「初始化仓库」，仓库展示分支切换按钮", () => {
+test("Git 模块标题栏：加载中不出按钮，非仓库展示「初始化仓库」，仓库态不再显示分支按钮", () => {
   assert.ok(headExtra.startsWith("erroring"), "extra 必须以「错误终态」优先分流");
   const sandbox = {
     react: { createElement: (type, props, ...children) => ({ type, props, children }) },
@@ -190,13 +189,10 @@ test("Git 模块标题栏：加载中不出按钮，非仓库展示「初始化�
   const busy = vm.runInNewContext(headExtra, { ...sandbox, erroring: false, loading: false, isRepo: false, initBusy: true });
   assert.equal(busy.props.disabled, true);
 
-  // 仓库：仍是分支切换按钮（位置相同），不出现「初始化仓库」
+  // 仓库：标题行不再显示旧分支按钮（分支入口改为正文分支行），也不出现「初始化仓库」
   const repoExtra = vm.runInNewContext(headExtra, { ...sandbox, erroring: false, loading: false, isRepo: true, props: { git: { branch: "main" } } });
-  assert.equal(repoExtra.props.className, "hud-btn-small hud-git-btn hud-branch-switch");
-  assert.equal(repoExtra.props.ref.marker, "branchBtn");
-  assert.equal(repoExtra.children[1].children[0], "main");
+  assert.equal(repoExtra, null);
 
-  // 仓库但无分支名（分离 HEAD 且读不到名字）：不渲染任何按钮
   const noBranch = vm.runInNewContext(headExtra, { ...sandbox, erroring: false, loading: false, isRepo: true, props: { git: { branch: null } } });
   assert.equal(noBranch, null);
 });
@@ -226,7 +222,7 @@ test("Git 模块：加载中先给提示，非仓库只展示提示，仓库正�
   assert.match(source, /const changesFiles = react\.useMemo\(\(\) => gitFiles\.filter\(\(file\) => file\.unstaged === true\), \[gitFiles\]\);/);
 });
 
-test("端到端：非仓库快照渲染「初始化仓库」，init 后的快照渲染分支按钮", async () => {
+test("端到端：非仓库快照渲染「初始化仓库」，init 后仓库态移除初始化按钮", async () => {
   const fake = createFakeSubprocess();
   const call = createHarness(fake.subprocess);
   const renderExtra = (snapshot) => vm.runInNewContext(headExtra, {
@@ -251,11 +247,10 @@ test("端到端：非仓库快照渲染「初始化仓库」，init 后的快照
   assert.equal(before.isRepo, false);
   assert.equal(renderExtra(before).children[1], "gitInitRepo");
 
-  // 点击后：host 执行 init 并回传仓库快照 → 同一位置换成分支按钮
+  // 点击后：host 执行 init 并回传仓库快照 → 标题行不再渲染初始化/旧分支按钮（分支入口在正文分支行）
   const after = await call("git/init");
-  const head = renderExtra(after);
-  assert.equal(head.props.className, "hud-btn-small hud-git-btn hud-branch-switch");
-  assert.equal(head.children[1].children[0], after.branch);
+  assert.equal(after.isRepo, true);
+  assert.equal(renderExtra(after), null);
 });
 
 test("初始化仓库的调用、提示与中英文案齐备", () => {

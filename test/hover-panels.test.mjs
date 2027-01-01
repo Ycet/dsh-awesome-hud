@@ -31,9 +31,10 @@ function gitHoverContext() {
 			return slash < 0 ? { name: path, dir: "" } : { name: path.slice(slash + 1), dir: path.slice(0, slash) };
 		},
 		formatHoverDateTime: (time) => (time === 0 ? "" : "2026-12-15 16:04"),
+		folderIcon: () => ({ type: "folder-icon", props: {}, children: [] }),
 		t: translateZh,
 	});
-	vm.runInContext(`${extractFunction("gitChangeHoverInfo")}\n${extractFunction("hudHoverCardContent")}`, context);
+	vm.runInContext(`${extractFunction("gitChangeHoverInfo")}\n${extractFunction("hudHoverCardPath")}\n${extractFunction("hudHoverCardContent")}`, context);
 	return context;
 }
 
@@ -54,7 +55,7 @@ test("Git 悬停信息：同一文件同时有两类变更时，每组只显示�
 		"client.js", "/work/repo/dsh/lib/client.js", "编辑于 2026-12-15 16:04", "未暂存",
 	], "文件信息分为四行");
 	assert.deepEqual(Array.from(context.hudHoverCardContent(both).children).map((node) => node.props.className), [
-		"hud-hovercard-title", "hud-hovercard-path", "hud-hovercard-time", "hud-hovercard-status",
+		"hud-hovercard-title", "hud-hovercard-path-row", "hud-hovercard-time", "hud-hovercard-status",
 	]);
 	const staged = context.gitChangeHoverInfo({ kind: "file", group: "staged", target }, root, translateZh);
 	assert.deepEqual(JSON.parse(JSON.stringify(staged.statuses)), [{ label: "已暂存", kind: "done" }]);

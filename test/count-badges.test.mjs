@@ -43,11 +43,11 @@ function makeGitClient() {
 }
 
 /** 直接给 GitModule 注入快照，取 ModuleHead 的入参与真实渲染出的数字药丸。 */
-function renderGitHead(snapshot) {
+function renderGitHead(snapshot, fold = false) {
   const client = makeGitClient();
   const git = moduleOf(client.panel(), "GitModule");
   assert.ok(git, "会话页应渲染 Git 模块");
-  const tree = nodes(git.type({ ...git.props, git: snapshot, fold: false }));
+  const tree = nodes(git.type({ ...git.props, git: snapshot, fold }));
   const head = tree.find((node) => node?.type?.name === "ModuleHead");
   assert.ok(head, "Git 模块应渲染 ModuleHead");
   const headTree = nodes(head.type(head.props));
@@ -55,14 +55,24 @@ function renderGitHead(snapshot) {
   return { head, pill };
 }
 
-test("数字标签紧跟模块名称，Git 额外按钮在折叠按钮之前", () => {
-  const { head } = renderGitHead(snapshotOf([fileOf("a", true)]));
-  const header = head.type(head.props);
+test("展开态数字标签紧跟 git 名称；折叠态计数位于标题行右侧、折叠按钮之前", () => {
+  const expanded = renderGitHead(snapshotOf([fileOf("a", true)]));
+  assert.equal(expanded.head.props.countText, "1");
+  assert.equal(expanded.head.props.countBesideTitle, true);
+  assert.equal(expanded.pill.children[0], "1");
+  const header = expanded.head.type(expanded.head.props);
   const label = header.children.find((node) => node?.props?.className === "hud-module-label");
   assert.equal(label.children[0].props.className, "hud-module-title");
   assert.match(label.children[1].props.className, /hud-module-pill/);
-  assert.match(header.children[2].props.className, /hud-branch-switch/);
+  assert.equal(header.children[2], null, "仓库态标题行不再有旧分支按钮");
   assert.equal(header.children.at(-1).props.className, "hud-module-fold");
+  const collapsed = renderGitHead(snapshotOf([fileOf("a", true)]), true);
+  assert.equal(collapsed.head.props.countText, "1");
+  assert.equal(collapsed.head.props.countBesideTitle, false);
+  const collapsedHeader = collapsed.head.type(collapsed.head.props);
+  assert.equal(collapsedHeader.children[1].props.className, "hud-module-title hud-git-head-title");
+  assert.match(collapsedHeader.children[3].props.className, /hud-module-pill/);
+  assert.equal(collapsedHeader.children[4].props.className, "hud-module-fold");
   assert.match(source, /\.hud-module-label\{[^}]*flex:1 1 auto/);
   assert.match(source, /\.hud-module-head>\.hud-module-fold\{margin-inline-start:auto\}/);
 });
@@ -89,21 +99,21 @@ test("Git 计数纯函数：只展示当前变更文件数量；变更区为空�
 
 test("Git 模块标题：只显示当前变更文件总数；变更区有文件标黄，全部完整暂存标绿", () => {
   const twoStagedOnePending = [fileOf("a.md", true, false), fileOf("b.js", true, true), fileOf("c.txt", false, true)];
-  let rendered = renderGitHead(snapshotOf(twoStagedOnePending));
+  let rendered = renderGitHead(snapshotOf(twoStagedOnePending), true);
   assert.equal(rendered.head.props.countText, "3", "合并去重后的全部变更 3 个，不显示暂存比例");
   assert.equal(rendered.head.props.countTone, "warn");
   assert.equal(rendered.pill.children[0], "3");
   assert.equal(rendered.pill.props["data-tone"], "warn", "尚有未暂存变更时数字标签标黄");
   assert.equal(rendered.pill.props["data-pending"], undefined);
 
-  rendered = renderGitHead(snapshotOf([fileOf("a.md", false, true), fileOf("b.js", false, true)]));
+  rendered = renderGitHead(snapshotOf([fileOf("a.md", false, true), fileOf("b.js", false, true)]), true);
   assert.equal(rendered.head.props.countText, "2");
   assert.equal(rendered.head.props.countTone, "warn");
   assert.equal(rendered.pill.props["data-tone"], "warn");
 
   // 所有文件都在暂存区，但其中 b 还有未暂存改动、仍在变更区：标签必须仍为黄色。
   const allStaged = [fileOf("a.md", true, false), fileOf("b.js", true, true), fileOf("c.txt", true, false)];
-  rendered = renderGitHead(snapshotOf(allStaged));
+  rendered = renderGitHead(snapshotOf(allStaged), true);
   assert.equal(rendered.head.props.countText, "3");
   assert.equal(rendered.head.props.countTone, "warn");
   assert.equal(rendered.pill.children[0], "3");
@@ -111,7 +121,7 @@ test("Git 模块标题：只显示当前变更文件总数；变更区有文件�
 
   // 所有变更文件都完整暂存、变更区为空：绿色。
   const clean = [fileOf("a.md", true, false), fileOf("b.js", true, false), fileOf("c.txt", true, false)];
-  rendered = renderGitHead(snapshotOf(clean));
+  rendered = renderGitHead(snapshotOf(clean), true);
   assert.equal(rendered.head.props.countText, "3");
   assert.equal(rendered.head.props.countTone, "success");
   assert.equal(rendered.pill.children[0], "3");
@@ -121,14 +131,14 @@ test("Git 模块标题：只显示当前变更文件总数；变更区有文件�
 test("Git 模块标题：旧快照缺 counts 时按文件列表计数；无变更不渲染标签", () => {
   const files = [fileOf("a.md", true, false), fileOf("b.js", false, true)];
   const legacy = snapshotOf(files, { counts: undefined, changedCount: 2 });
-  let rendered = renderGitHead(legacy);
+  let rendered = renderGitHead(legacy, true);
   assert.equal(rendered.head.props.countText, "2");
   assert.equal(rendered.head.props.countTone, "warn");
-  rendered = renderGitHead(snapshotOf([fileOf("a.md", true, false)], { counts: undefined, changedCount: 1 }));
+  rendered = renderGitHead(snapshotOf([fileOf("a.md", true, false)], { counts: undefined, changedCount: 1 }), true);
   assert.equal(rendered.head.props.countText, "1");
   assert.equal(rendered.head.props.countTone, "success", "缺 counts 时按文件列表判断变更区为空");
 
-  rendered = renderGitHead(snapshotOf([], { changedCount: 0, counts: { staged: 0, unstaged: 0 } }));
+  rendered = renderGitHead(snapshotOf([], { changedCount: 0, counts: { staged: 0, unstaged: 0 } }), true);
   assert.equal(rendered.head.props.countText, null, "无变更时不显示数字标签");
   assert.equal(rendered.pill, undefined);
 });
@@ -141,7 +151,18 @@ test("标题标签样式与接线：warn 黄、success 绿，写操作中仍显�
   assert.match(source, /\.hud-module-pill\[data-tone=success\]\{color:var\(--dsw-alias-state-success-primary\);background:color-mix\(in srgb,var\(--dsw-alias-state-success-primary\) 15%,transparent\)\}/);
   assert.match(source, /\.hud-module-count\[data-tone=warn\]\{color:var\(--dsw-alias-state-warn-primary\)\}/);
   assert.match(source, /\.hud-module-count\[data-tone=success\]\{color:var\(--dsw-alias-state-success-primary\)\}/);
-  assert.match(source, /countText: writing !== null \? t\("gitBusy"\) : isRepo && gitCount !== null \? gitCount\.text : null,/);
+	assert.match(source, /countText: writing !== null \? t\("gitBusy"\) : isRepo && gitCount !== null \? gitCount\.text : null,/);
   assert.match(source, /countTone: writing !== null \|\| !isRepo \? undefined : gitCount\?\.tone,/);
   assert.match(source, /countText: noteCount\?\.text,\s*\n\s*countTone: noteCount\?\.tone,/);
+});
+
+test("Git 变更分组标题：staged / changes 右侧不再显示数字标签", () => {
+  const start = source.indexOf("const renderGitGroupHead =");
+  const end = source.indexOf("const renderFileGroups =", start);
+  assert.ok(start > 0 && end > start);
+  const groupHead = source.slice(start, end);
+  assert.doesNotMatch(groupHead, /hud-git-group-count/);
+  assert.doesNotMatch(groupHead, /String\(count\)/);
+  assert.match(source, /renderGitGroupHead\("staged", "gitUnstageAllTitle"/);
+  assert.match(source, /renderGitGroupHead\("changes", "gitStageAllTitle"/);
 });

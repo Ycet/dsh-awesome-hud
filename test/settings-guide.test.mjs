@@ -291,13 +291,13 @@ test('点「使用说明」切到说明页，再点「HUD 设置」切回（随�
   assert.equal(byClass(dialog, 'hud-settings-guide').length, 0);
 });
 
-test('说明页：13 个模块小节，每节按小标题分组并逐行「名称：说明」', () => {
+test('说明页：14 个模块小节，每节按小标题分组并逐行「名称：说明」', () => {
   const runtime = createRuntime();
   const sections = runtime.sections;
-  assert.equal(sections.length, 13, '每个模块一个小节');
-  // v0.21.2：顺序按用户确认的清单（HUD 面板 → 会话 → 上下文 → 用量 → 产物 → Git → 任务 → 子代理 → 计划清单 → 便笺 → 待办 → MCP → 插件）。
+  assert.equal(sections.length, 14, '每个模块一个小节');
+  // 顺序按用户确认的清单（HUD 面板 → 会话 → 上下文 → 用量 → 产物 → Git → 任务 → 侧边对话 → 子代理 → 计划清单 → 便笺 → 待办 → MCP → 插件）。
   assert.deepEqual(sections.map(section => section.key), [
-    'panel', 'session', 'context', 'usage', 'outputs', 'git', 'tasks', 'subagents', 'plans', 'note', 'todo', 'mcp', 'plugins',
+    'panel', 'session', 'context', 'usage', 'outputs', 'git', 'tasks', 'sidechat', 'subagents', 'plans', 'note', 'todo', 'mcp', 'plugins',
   ]);
 
   let dialog = runtime.render(baseProps());
@@ -309,7 +309,7 @@ test('说明页：13 个模块小节，每节按小标题分组并逐行「名�
   assert.deepEqual(toc.map(textOf), sections.map(section => section.title));
 
   // v0.21.2：小标题固定按「小标题数量 ∈ 1–3」，HUD 面板与 Git 是三段，上下文、计划清单与便笺是两段。
-  assert.deepEqual(sections.map(section => section.groups.length), [3, 1, 2, 1, 1, 3, 1, 1, 2, 2, 1, 1, 1]);
+  assert.deepEqual(sections.map(section => section.groups.length), [3, 1, 2, 1, 1, 3, 1, 1, 1, 2, 2, 1, 1, 1]);
 
   const rendered = byClass(dialog, 'hud-guide-section');
   assert.equal(rendered.length, sections.length);
@@ -348,7 +348,7 @@ test('说明页：13 个模块小节，每节按小标题分组并逐行「名�
     // v0.24.3 增加「更多入口」与「悬停提示」）、
     // Git（7 + 3 + 4）、便笺（9 + 11，v0.22.0 增加「引用到输入框」与「切换便笺」）与计划清单（4 + 4）分多个小标题，允许更多；
     // 上下文分为模块说明和交接文档两组，v0.27.11 增加提示词配置说明后共 10 + 5 条。
-    const limit = section.key === 'context' ? 15 : section.key === 'panel' ? 23 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 18 : 12;
+    const limit = section.key === 'context' ? 15 : section.key === 'panel' ? 23 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 20 : 12;
     assert.ok(total >= 3 && total <= limit, `${section.key} 整节条目总数应为 3–${limit} 条（保持简短）`);
   }
 });

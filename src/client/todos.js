@@ -240,7 +240,7 @@
 						hoverTimerRef.current = null;
 						if (anchorEl?.isConnected === false) return;
 						if (dragRef.current !== null) return;
-						const style = hudOutsideTipStyle(anchorEl, 340);
+						const style = hudOutsideTipStyle(anchorEl, 244);
 						if (style === null) return;
 						setHoverTip({ id: item.id, text: item.text, style });
 					}, FILE_TIP_DELAY_MS);
@@ -478,13 +478,13 @@
 					}, react.createElement(Icon, { name: "trash-outline", size: 14 })));
 				// v0.27.11：待办完整文字悬停框（portal 到 body，贴在面板外侧）。
 				const hoverTipNode = hoverTip === null ? null : react_dom.createPortal(react.createElement("div", {
-					className: "hud-info-tip",
+					className: "hud-info-tip hud-session-tip",
 					role: "tooltip",
 					"data-hud-tip": "todo",
 					style: hoverTip.style,
 					onMouseEnter: cancelTodoHoverClose,
 					onMouseLeave: scheduleTodoHoverClose,
-				}, hudHoverCardContent({ title: hoverTip.text })), document.body);
+				}, hudHoverCardContent({ title: hoverTip.text, icon: "todo" })), document.body);
 				return react.createElement("div", { className: "hud-section" },
 					react.createElement(ModuleHead, {
 						icon: "todo",

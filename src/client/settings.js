@@ -127,9 +127,21 @@
 				return layout;
 			}
 			/**
+			 * v0.28.0：悬停框中带文件夹图标的路径行（会话、产物、变更等模块共用）。
+			 * 文件夹图标固定 16px 并与首行路径文字对齐；长路径在文字列内折行，不跑到图标下方。
+			 * @param {string} path 要展示的路径文本。
+			 * @returns 使用 .hud-hovercard-path-row 的路径行节点。
+			 */
+			function hudHoverCardPath(path) {
+				return react.createElement("div", { className: "hud-hovercard-path-row" },
+					react.createElement("span", { className: "hud-hovercard-leading-icon", "aria-hidden": "true" }, folderIcon()),
+					react.createElement("span", { className: "hud-hovercard-path" }, path));
+			}
+			/**
 			 * v0.25.1：计划、产物、变更文件与文件夹共用的悬停信息卡内容。
 			 * 标题、绝对路径、时间、状态分块渲染为独立行（行数由传入信息决定）。
-			 * @param {{title:string,path?:string,timeText?:string,statuses?:Array<{label:string,kind:string}>}} info
+			 * v0.28.0：path 左侧统一带官方文件夹图标；传入 icon 时为标题加上模块图标（如待办）。
+			 * @param {{title:string,path?:string,timeText?:string,statuses?:Array<{label:string,kind:string}>,icon?:string}} info
 			 * @returns 使用名称悬停框同一套 .hud-hovercard 排版的内容节点。
 			 */
 			function hudHoverCardContent(info) {
@@ -137,9 +149,15 @@
 				const path = typeof info?.path === "string" ? info.path : "";
 				const timeText = typeof info?.timeText === "string" ? info.timeText : "";
 				const statuses = Array.isArray(info?.statuses) ? info.statuses : [];
+				const iconName = typeof info?.icon === "string" && info.icon !== "" ? info.icon : null;
 				return react.createElement("div", { className: "hud-hovercard" },
-					react.createElement("div", { className: "hud-hovercard-title" }, title),
-					path === "" ? null : react.createElement("div", { className: "hud-hovercard-path" }, path),
+					iconName === null
+						? react.createElement("div", { className: "hud-hovercard-title" }, title)
+						: react.createElement("div", { className: "hud-hovercard-title hud-hovercard-title-row" },
+							react.createElement("span", { className: "hud-hovercard-leading-icon", "aria-hidden": "true" },
+								react.createElement(Icon, { name: iconName, size: 16 })),
+							react.createElement("span", { className: "hud-hovercard-title-text" }, title)),
+					path === "" ? null : hudHoverCardPath(path),
 					timeText === "" ? null : react.createElement("div", { className: "hud-hovercard-time" }, timeText),
 					statuses.length === 0 ? null : react.createElement("div", { className: "hud-hovercard-status" },
 						statuses.map((status) => react.createElement("span", {
@@ -759,12 +777,15 @@
 				] },
 				{ key: "git", title: "guideGitTitle", summary: "guideGitSummary", groups: [
 					// v0.21.1：未跟踪文件状态字母 U、右键加入 .gitignore、无暂存也能打开 commit 弹窗。
-					{ key: "module", title: "guideGroupModule", items: ["guideGitShowBranch", "guideGitBranch", "guideGitBranchDelete", "guideGitInit", "guideGitShowFiles", "guideGitLocalChanges", "guideGitLocalChangesPlugin", "guideGitHoverChat", "guideGitIgnore", "guideGitDiff", "guideGitRevert"] },
-					{ key: "graph", title: "guideGitGroupGraph", items: ["guideGitGraph", "guideGitGraphMenu", "guideGitGraphMore", "guideGitGraphLocate"] },
+					{ key: "module", title: "guideGroupModule", items: ["guideGitShowBranch", "guideGitBranch", "guideGitBranchDelete", "guideGitWorktreeMerge", "guideGitInit", "guideGitShowFiles", "guideGitLocalChanges", "guideGitLocalChangesPlugin", "guideGitHoverChat", "guideGitIgnore", "guideGitDiff", "guideGitRevert"] },
+					{ key: "graph", title: "guideGitGroupGraph", items: ["guideGitGraph", "guideGitGraphMenu", "guideGitMergeBranch", "guideGitGraphMore", "guideGitGraphLocate"] },
 					{ key: "commit", title: "guideGitGroupCommit", items: ["guideGitCommit", "guideGitCommitEmpty", "guideGitPrompt"] },
 				] },
 				{ key: "tasks", title: "guideTasksTitle", summary: "guideTasksSummary", groups: [
 					{ key: "module", title: "guideGroupModule", items: ["guideTasksSource", "guideTasksProgress", "guideTasksShowList", "guideTasksShowCount", "guideTasksDone", "guideTasksLive", "guideTasksOnly"] },
+				] },
+				{ key: "sidechat", title: "guideSidechatTitle", summary: "guideSidechatSummary", groups: [
+					{ key: "module", title: "guideGroupModule", items: ["guideSidechatShowList", "guideSidechatShowState", "guideSidechatHover", "guideSidechatOpen", "guideSidechatOnly"] },
 				] },
 				{ key: "subagents", title: "guideSubagentsTitle", summary: "guideSubagentsSummary", groups: [
 					{ key: "module", title: "guideGroupModule", items: ["guideSubagentsShowList", "guideSubagentsShowState", "guideSubagentsHover", "guideSubagentsOpen", "guideSubagentsAddToInput", "guideSubagentsOnly"] },
@@ -823,8 +844,11 @@
 			 *      → changelogGroupFix（问题修复）→ changelogGroupOther（其他调整）；
 			 *   ② 每条要点写清「改了什么、影响谁」，不过度精简也不冗长：
 			 *      中文每句 ≤40 字、英文每句 ≤30 词，单条最多 2 句，仍以句号收尾；
-			 *   ③ 仍禁用分号与括号、禁用英文 should/may/might/could/would 与中文「建议」，不写实现细节。
-			 * 以上三条由 test/changelog-ste.test.mjs 分别校验。
+			 *   ③ 仍禁用分号与括号、禁用英文 should/may/might/could/would 与中文「建议」，不写实现细节；
+			 *   ④ 当前版本的内容必须基于「本版本整体功能」与「上一个版本整体功能」的对比来写，只展示
+			 *      本版本相对上一个版本新增、调整、移除或修复的最终功能；同一功能在本版本内的多次改动
+			 *      合并为最终状态描述，已撤销或被覆盖的中间状态不保留。
+			 * 前三条由 test/changelog-ste.test.mjs 分别校验，第④条在文案评审时把关。
 			 */
 			// v0.21.10：产物模块扩展名白名单调整；首条为当前版本。
 			// v0.22.1：Git 性能修复与轮询静默。

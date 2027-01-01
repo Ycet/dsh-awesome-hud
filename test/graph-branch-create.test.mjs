@@ -44,15 +44,14 @@ test("graph menu state always initializes the branch-create field (regression: u
   assert.match(client, /if \(menu === null \|\| branchCreate === null \|\| branchCreateBusy \|\| onCreateBranch === null\) return;/);
 });
 
-test("git graph right-click menu gains a create-branch entry in the merge group", async () => {
+test("git graph right-click menu keeps the create-branch entry without the removed merge item", async () => {
   const client = await readFile(join(root, "lib/client.js"), "utf8");
 
-  const mergeAt = client.indexOf("renderMergeItem(),");
+  assert.equal(client.indexOf("renderMergeItem(),"), -1, "合并至当前分支入口已移除");
   const createAt = client.indexOf("renderBranchCreateItem(),");
   const resetAt = client.indexOf('renderResetItem("soft", "gitResetSoft")');
-  assert.ok(mergeAt >= 0, "merge menu item is missing");
-  assert.ok(createAt > mergeAt, "create-branch entry must sit below the merge entry");
-  assert.ok(resetAt > createAt, "create-branch entry must stay in the merge group, above the reset group");
+  assert.ok(createAt >= 0, "create-branch menu item is missing");
+  assert.ok(resetAt > createAt, "create-branch entry must stay above the reset group");
 
   assert.match(client, /react\.createElement\(Icon, \{ name: "git-branch", size: 13 \}\)/);
   assert.match(client, /t\("gitBranchCreateHere"\)/);
@@ -69,7 +68,7 @@ test("create-branch entry swaps in place into an input with close/check icon but
   assert.match(client, /"data-kind": "confirm"/);
   // 空输入置灰；取消按钮恢复为原菜单项
   assert.match(client, /disabled: text\.trim\(\) === "" \|\| branchCreateBusy,/);
-  assert.match(client, /branchCreate: null \}\);[\s\S]{0,80}menuItemRefs\.current\[4\]\?\.focus\(\);/);
+  assert.match(client, /branchCreate: null \}\);[\s\S]{0,80}menuItemRefs\.current\[3\]\?\.focus\(\);/);
 });
 
 test("create-branch entry stays disabled while a Git operation is in progress", async () => {

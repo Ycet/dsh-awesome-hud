@@ -322,7 +322,7 @@ test("panelVisibleModules 在新建会话页只放行有数据源的模块", () 
   vm.runInContext(scopeHelpers + moduleConstants, moduleContext);
 
   const all = moduleContext.panelVisibleModules(null, false);
-  assert.deepEqual(Array.from(Object.keys(all)).sort(), ["balance", "context", "git", "mcp", "note", "outputs", "plans", "plugins", "subagents", "tasks", "todo"]);
+  assert.deepEqual(Array.from(Object.keys(all)).sort(), ["balance", "context", "git", "mcp", "note", "outputs", "plans", "plugins", "sidechat", "subagents", "tasks", "todo"]);
   assert.equal(Array.from(Object.values(all)).every(Boolean), true);
 
   // 新建会话页：子代理/任务/计划清单无数据源，恒不展示

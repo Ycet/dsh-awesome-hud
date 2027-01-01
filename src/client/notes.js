@@ -1065,6 +1065,32 @@ const COMPOSER_IMAGE_LIMIT = 20;
 				});
 			}
 
+			/**
+			 * v0.28.0：便笺悬停预览内容（只读）。
+			 * 标题、图片缩略图与正文依次排列；缩略图不绑定点击放大，正文用静态文本保留换行。
+			 * @param {{title:string,text?:string,images?:Array<{id?:string,url?:string}>}} tip 悬停信息。
+			 * @returns 使用 .hud-hovercard 排版的内容节点。
+			 */
+			function noteHoverCardContent(tip) {
+				const title = typeof tip?.title === "string" ? tip.title : "";
+				const text = typeof tip?.text === "string" ? tip.text : "";
+				const images = Array.isArray(tip?.images) ? tip.images : [];
+				return react.createElement("div", { className: "hud-hovercard hud-note-hovercard" },
+					react.createElement("div", { className: "hud-hovercard-title hud-hovercard-title-row" },
+						react.createElement("span", { className: "hud-hovercard-leading-icon", "aria-hidden": "true" },
+							react.createElement(Icon, { name: "note", size: 16 })),
+						react.createElement("span", { className: "hud-hovercard-title-text" }, title)),
+					images.length === 0 ? null : react.createElement("div", { className: "hud-note-tip-images" },
+						images.map((image, index) => react.createElement("span", {
+							key: image?.id ?? `image-${index}`,
+							className: "hud-note-tip-image",
+						}, react.createElement("img", {
+							src: typeof image?.url === "string" ? image.url : "",
+							alt: "",
+							draggable: false,
+						})))),
+					text === "" ? null : react.createElement("div", { className: "hud-note-tip-text" }, text));
+			}
 			// 列表和浮窗共用图片写入队列，避免切换便笺时读到尚未提交的旧图片。
 			const noteImageWriteQueues = new Map();
 
@@ -1560,6 +1586,7 @@ const COMPOSER_IMAGE_LIMIT = 20;
 				const releaseImages = (list) => { for (const image of Array.isArray(list) ? list : []) releaseNoteImage(image); };
 				// —— 视图切换 ——
 				const openNoteEditor = (noteId, persisted = true) => {
+					closeNoteHoverNow();
 					if ((inPane || persisted) && openNoteFloat(props, noteId)) {
 						if (!inPane) { setView(null); setDeleteConfirmId(null); }
 						return true;
@@ -1673,6 +1700,7 @@ const COMPOSER_IMAGE_LIMIT = 20;
 				}, [scope.key, targetSessionId, props.fold, props.onFoldChange, inPane]);
 				// —— 删除（单条 / 全部）——
 				const deleteNote = (noteId) => {
+					if (hoverTipRef.current?.noteId === noteId) closeNoteHoverNow();
 					const latest = readNoteDocument(scope.key) ?? docRef.current;
 					const next = { ...latest, notes: latest.notes.filter(note => note.id !== noteId) };
 					const key = imageKeyFor(noteId);
@@ -1752,6 +1780,7 @@ const COMPOSER_IMAGE_LIMIT = 20;
 					else toast(t("noteQuoteFailed"));
 				};
 				const deleteAllNotes = () => {
+					closeNoteHoverNow();
 					const current = readNoteDocument(scope.key) ?? docRef.current;
 					const keys = current.notes.map(note => note.imageKey ?? note.id);
 					if (!persistDoc({ ...current, notes: [] }, true).persisted) return;
@@ -1780,6 +1809,139 @@ const COMPOSER_IMAGE_LIMIT = 20;
 				};
 				// 浮窗与侧栏共用整个编辑区。拦住文件事件，避免 DSH 文档级监听器同时给聊天添加附件。
 				const [imageDropActive, setImageDropActive] = react.useState(false);
+				// v0.28.0：便笺条悬停预览状态、延迟计时器与图片加载序号。
+				const [hoverTip, setHoverTip] = react.useState(null);
+				const hoverTipRef = react.useRef(null);
+				const hoverTimerRef = react.useRef(null);
+				const hoverCloseTimerRef = react.useRef(null);
+				const hoverImagesRef = react.useRef([]);
+				const hoverSeqRef = react.useRef(0);
+				const noteTipNodeRef = react.useRef(null);
+				const cancelNoteHoverClose = () => {
+					if (typeof cancelHoverTipClose === "function") {
+						cancelHoverTipClose(hoverCloseTimerRef, globalThis);
+						return;
+					}
+					if (hoverCloseTimerRef.current !== null) {
+						globalThis.clearTimeout?.(hoverCloseTimerRef.current);
+						hoverCloseTimerRef.current = null;
+					}
+				};
+				const armNoteHoverClose = (close) => {
+					if (typeof armHoverTipClose === "function") {
+						armHoverTipClose(hoverCloseTimerRef, globalThis, close);
+						return;
+					}
+					cancelNoteHoverClose();
+					hoverCloseTimerRef.current = globalThis.setTimeout(close, 200);
+				};
+				const clearNoteHoverImages = () => {
+					releaseImages(hoverImagesRef.current);
+					hoverImagesRef.current = [];
+				};
+				const closeNoteHoverNow = () => {
+					if (hoverTimerRef.current !== null) {
+						globalThis.clearTimeout?.(hoverTimerRef.current);
+						hoverTimerRef.current = null;
+					}
+					cancelNoteHoverClose();
+					hoverSeqRef.current += 1;
+					hoverTipRef.current = null;
+					clearNoteHoverImages();
+					setHoverTip(null);
+				};
+				/** 离开便笺条或悬停框：已展示的延迟收起，未展示的立即取消。 */
+				const scheduleNoteHoverClose = () => {
+					if (hoverTipRef.current === null) {
+						closeNoteHoverNow();
+						return;
+					}
+					armNoteHoverClose(() => {
+						hoverSeqRef.current += 1;
+						hoverTipRef.current = null;
+						clearNoteHoverImages();
+						setHoverTip(null);
+					});
+				};
+				/** 为悬停中的便笺读取图片；序号变化或已切换到其它便笺时丢弃结果并释放 URL。 */
+				const loadNoteHoverImages = async (noteId, seq) => {
+					try {
+						await (noteImageWriteQueues.get(scope.key) ?? Promise.resolve()).catch(() => undefined);
+						const map = await readImageMap();
+						if (seq !== hoverSeqRef.current) return;
+						const loaded = hydrateNoteImages(map[imageKeyFor(noteId)]);
+						if (seq !== hoverSeqRef.current || hoverTipRef.current?.noteId !== noteId) {
+							releaseImages(loaded);
+							return;
+						}
+						releaseImages(hoverImagesRef.current);
+						hoverImagesRef.current = loaded;
+						setHoverTip((prev) => (prev !== null && prev.noteId === noteId ? { ...prev, images: loaded } : prev));
+					} catch {
+						// 图片读取失败不影响标题与正文预览。
+					}
+				};
+				/** 鼠标进入便笺条：0.2 秒后按面板外侧定位展示只读预览，拖动中不显示。 */
+				const scheduleNoteHover = (event, note) => {
+					const anchorEl = event?.currentTarget ?? null;
+					cancelNoteHoverClose();
+					if (barDragRef.current !== null) return;
+					if (hoverTipRef.current !== null && hoverTipRef.current.noteId === note.id) return;
+					if (hoverTipRef.current !== null) closeNoteHoverNow();
+					if (hoverTimerRef.current !== null) {
+						globalThis.clearTimeout?.(hoverTimerRef.current);
+						hoverTimerRef.current = null;
+					}
+					hoverSeqRef.current += 1;
+					const seq = hoverSeqRef.current;
+					hoverTimerRef.current = globalThis.setTimeout(() => {
+						hoverTimerRef.current = null;
+						if (anchorEl?.isConnected === false) return;
+						if (barDragRef.current !== null || seq !== hoverSeqRef.current) return;
+						const current = docRef.current.notes.find((item) => item.id === note.id);
+						if (current === undefined) return;
+						const style = hudOutsideTipStyle(anchorEl, 244);
+						if (style === null) return;
+						const title = String(current.title ?? "").trim() === "" ? t("noteUntitled") : current.title;
+						const tip = {
+							noteId: current.id,
+							title,
+							text: typeof current.text === "string" ? current.text : "",
+							images: [],
+							style: { ...style, maxHeight: Math.min(style.maxHeight, 320) },
+						};
+						hoverTipRef.current = tip;
+						hoverSeqRef.current += 1;
+						setHoverTip(tip);
+						void loadNoteHoverImages(current.id, hoverSeqRef.current);
+					}, FILE_TIP_DELAY_MS);
+				};
+				// v0.28.0：悬停框打开时监听外部滚动/布局变化；卡片内部正文滚动不触发收起。
+				react.useEffect(() => {
+					if (hoverTip === null) return undefined;
+					const onScroll = (event) => {
+						const tipNode = noteTipNodeRef.current;
+						if (tipNode !== null && tipNode !== undefined && typeof tipNode.contains === "function" && event?.target !== undefined && tipNode.contains(event.target)) return;
+						closeNoteHoverNow();
+					};
+					const hide = () => closeNoteHoverNow();
+					globalThis.addEventListener?.("scroll", onScroll, true);
+					globalThis.addEventListener?.("resize", hide);
+					const stopPanelPrefs = typeof subscribePanelPrefs === "function" ? subscribePanelPrefs(hide) : null;
+					const stopHud = typeof subscribeHud === "function" ? subscribeHud(hide) : null;
+					const stopSidebar = typeof subscribeSidebar === "function" ? subscribeSidebar(hide) : null;
+					return () => {
+						globalThis.removeEventListener?.("scroll", onScroll, true);
+						globalThis.removeEventListener?.("resize", hide);
+						stopPanelPrefs?.();
+						stopHud?.();
+						stopSidebar?.();
+					};
+				}, [hoverTip !== null]);
+				// 展开编辑、折叠模块、切换到侧栏编辑器或删除当前便笺时收起预览。
+				react.useEffect(() => {
+					if (props.fold || inPane || activeNote !== null) closeNoteHoverNow();
+				}, [props.fold, inPane, activeNote?.id]);
 				const onPaneFileDrag = (event) => {
 					const transfer = event.dataTransfer;
 					if (!transfer) return;
@@ -1975,6 +2137,7 @@ const COMPOSER_IMAGE_LIMIT = 20;
 				// —— 便笺条竖直拖动排序（复用待办的落点/让位引擎）——
 				const startBarDrag = (event, noteId) => {
 					if (event === null || event === undefined) return;
+					closeNoteHoverNow();
 					event.stopPropagation?.();
 					event.dataTransfer?.setData?.("text/plain", noteId);
 					if (event.dataTransfer !== null && event.dataTransfer !== undefined) event.dataTransfer.effectAllowed = "move";
@@ -2208,6 +2371,18 @@ const COMPOSER_IMAGE_LIMIT = 20;
 							imageDragCleanupRef.current();
 							imageDragCleanupRef.current = null;
 						}
+						if (hoverTimerRef.current !== null) {
+							globalThis.clearTimeout?.(hoverTimerRef.current);
+							hoverTimerRef.current = null;
+						}
+						if (hoverCloseTimerRef.current !== null) {
+							globalThis.clearTimeout?.(hoverCloseTimerRef.current);
+							hoverCloseTimerRef.current = null;
+						}
+						hoverSeqRef.current += 1;
+						hoverTipRef.current = null;
+						releaseImages(hoverImagesRef.current);
+						hoverImagesRef.current = [];
 						if (typeof window !== "undefined") window.clearTimeout(barSettleTimerRef.current);
 						if (imageSettleTimerRef.current !== null) globalThis.clearTimeout?.(imageSettleTimerRef.current);
 					};
@@ -2305,6 +2480,8 @@ const COMPOSER_IMAGE_LIMIT = 20;
 						// 确认态下让操作区保持可见，不因移开鼠标而藏起取消/确认按钮。
 						"data-confirming": note.id === deleteConfirmId || undefined,
 						style: offset === 0 ? undefined : { transform: `translateY(${offset}px)` },
+						onMouseEnter: (event) => scheduleNoteHover(event, note),
+						onMouseLeave: scheduleNoteHoverClose,
 						// v0.21.0：整条便笺可点。拖动条、操作按钮与拖动过程中不触发。
 						onClick: (event) => {
 							if (barDrag !== null || barSettling) return;
@@ -2824,6 +3001,16 @@ const COMPOSER_IMAGE_LIMIT = 20;
 					},
 					onClose: () => setPreview(null),
 				});
+				// v0.28.0：便笺条悬停预览卡片（portal 到 body，贴 HUD 面板外侧）。
+				const hoverTipNode = hoverTip === null || activeNote !== null || inPane ? null : react_dom.createPortal(react.createElement("div", {
+					className: "hud-info-tip hud-session-tip hud-note-tip",
+					role: "tooltip",
+					"data-hud-tip": "note",
+					ref: noteTipNodeRef,
+					style: hoverTip.style,
+					onMouseEnter: cancelNoteHoverClose,
+					onMouseLeave: scheduleNoteHoverClose,
+				}, noteHoverCardContent(hoverTip)), document.body);
 				if (inPane) {
 					return activeNote === null ? null : react.createElement(react.Fragment, null,
 						renderPaneEditor(activeNote), confirmNode, previewNode);
@@ -2847,5 +3034,5 @@ const COMPOSER_IMAGE_LIMIT = 20;
 						onToggle: () => props.onFoldChange(!props.fold),
 					}),
 					props.fold ? null : react.createElement("div", { className: "hud-module-body" },
-						activeNote === null ? renderList() : renderEditor(activeNote), confirmNode, previewNode));
+						activeNote === null ? renderList() : renderEditor(activeNote), confirmNode, previewNode, hoverTipNode));
 			}

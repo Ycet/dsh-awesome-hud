@@ -96,7 +96,7 @@ test("Git graph、commit 和 revert 弹窗挂到面板外的 body 层", async ()
     render();
     assert.equal(portals.length, 0);
   }
-  assert.match(extractFunction("GitModule"), /createPortal\(\s*react\.createElement\(react\.Fragment, null, modal, confirmModal, commitModal\), document\.body\)/);
+  assert.match(extractFunction("GitModule"), /createPortal\(\s*react\.createElement\(react\.Fragment, null, modal, confirmModal, commitModal, mergeBranchModal\), document\.body\)/);
 });
 
 test("Git 查看变更文件使用官方浮窗或侧栏，保留暂存和变更分组及列表或文件树", async () => {
@@ -244,17 +244,27 @@ test("动作区：三等分铺满模块宽度，按钮内容居中且可收缩",
   assert.match(ruleBody(".hud-git-btn"), /align-self:flex-start/);
 });
 
-test("分支按钮：固定 88px，不再用 max-width 自动宽度", () => {
-  const branch = ruleBody(".hud-branch-switch");
-  assert.match(branch, /width:88px/);
-  assert.match(branch, /max-width:88px/);
-  assert.match(branch, /flex:0 0 88px/);
-  assert.match(branch, /box-sizing:border-box/);
-  assert.doesNotMatch(branch, /max-width:150px/, "旧的 150px 自动宽度必须移除");
-  // 分支名超长时省略号截断
-  assert.match(source, /\.hud-branch-switch span\{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
-  // 标题栏右侧的分支按钮仍带 .hud-branch-switch（宽度规则才会生效）
-  assert.match(source, /className: "hud-btn-small hud-git-btn hud-branch-switch",/);
+test("折叠标题与分支行：优先保留目录类型，分支名省略，旧分支按钮移除", () => {
+  const branch = ruleBody(".hud-git-head-branch,.hud-git-branch-row-name");
+  assert.match(branch, /flex:1 1 0/);
+  assert.match(branch, /min-width:0/);
+  assert.match(branch, /overflow:hidden/);
+  assert.match(branch, /text-overflow:ellipsis/);
+  assert.match(branch, /white-space:nowrap/);
+  const kind = ruleBody(".hud-git-head-kind,.hud-git-branch-row-kind");
+  assert.match(kind, /flex:0 0 auto/);
+  assert.match(kind, /white-space:nowrap/);
+  assert.doesNotMatch(kind, /text-overflow:ellipsis/, "目录类型优先级高于分支名，不做省略截断");
+  assert.match(source, /className: "hud-git-branch-row",/);
+  assert.match(source, /className: "hud-git-branch-row-name"/);
+  assert.match(source, /className: "hud-git-branch-row-kind"/);
+  const branchRow = ruleBody(".hud-git-branch-row");
+  assert.match(branchRow, /margin:2px 0/);
+  assert.match(branchRow, /gap:8px/);
+  assert.match(branchRow, /min-height:28px/);
+  assert.match(branchRow, /padding:0 6px/);
+  assert.match(source, /react\.createElement\(Icon, \{ name: "git-branch", size: 16 \}\),/);
+  assert.doesNotMatch(source, /className: "hud-btn-small hud-git-btn hud-branch-switch",/);
 });
 
 test("按钮文案不会换行：短标签在三分之一宽度内单行显示", () => {

@@ -354,51 +354,6 @@ test('创建分支：从当前 HEAD、从指定提交、重名与非法名', { t
   } finally { await cleanupRepo(root); }
 });
 
-test('合并提交：快进、已包含提示与冲突自动回滚', { timeout: 30000 }, async () => {
-  const root = await createRepo('hud-reg-merge-');
-  try {
-    const { call } = createHarness(root);
-    const base = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
-
-    // 快进合并：feature 直接基于 base 前进
-    await gitIn(root, ['checkout', '-q', '-b', 'feature']);
-    await writeFile(join(root, 'feature.txt'), 'f\n');
-    await gitIn(root, ['add', '-A']);
-    await gitIn(root, ['commit', '-q', '-m', 'feat: feature']);
-    const featureCommit = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
-    await gitIn(root, ['checkout', '-q', 'main']);
-    const merged = await call('git/merge-commit', { commit: featureCommit });
-    assert.equal(merged.status, 200, JSON.stringify(merged));
-    assert.equal(merged.upToDate, false);
-    assert.equal(await exists(join(root, 'feature.txt')), true);
-    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), featureCommit);
-
-    // 已包含：upToDate 提示且不产生新提交
-    const again = await call('git/merge-commit', { commit: featureCommit });
-    assert.equal(again.status, 200);
-    assert.equal(again.upToDate, true);
-
-    // 冲突：两分支改同一文件 → 自动回滚并列出冲突文件
-    await gitIn(root, ['checkout', '-q', '-b', 'conflict-side', base]);
-    await writeFile(join(root, 'tracked.txt'), 'side\n');
-    await gitIn(root, ['add', '-A']);
-    await gitIn(root, ['commit', '-q', '-m', 'feat: side']);
-    const sideCommit = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
-    await gitIn(root, ['checkout', '-q', 'main']);
-    await writeFile(join(root, 'tracked.txt'), 'main-side\n');
-    await gitIn(root, ['add', '-A']);
-    await gitIn(root, ['commit', '-q', '-m', 'feat: main side']);
-    const headBefore = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
-
-    const conflict = await call('git/merge-commit', { commit: sideCommit });
-    assert.equal(conflict.status, 400, JSON.stringify(conflict));
-    assert.equal(conflict.code, 'merge-conflict');
-    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), headBefore, '冲突后 HEAD 必须保持不变');
-    assert.equal(await readFile(join(root, 'tracked.txt'), 'utf8'), 'main-side\n');
-    assert.equal((await gitIn(root, ['status', '--porcelain'])).trim(), '', '冲突后工作区必须完全干净');
-  } finally { await cleanupRepo(root); }
-});
-
 test('提交图：分页、当前分支与提交内容', { timeout: 60000 }, async () => {
   const root = await createRepo('hud-reg-graph-');
   try {
@@ -568,7 +523,7 @@ test('非 ASCII 与含空格、引号的文件名全流程可用', { timeout: 30
   } finally { await cleanupRepo(root); }
 });
 
-test('冲突文件清单随错误回传（切换分支 / 合并的提示需要它列出文件）', { timeout: 30000 }, async () => {
+test('冲突文件清单随错误回传（切换分支的提示需要它列出文件）', { timeout: 30000 }, async () => {
   const root = await createRepo('hud-reg-conflict-files-');
   try {
     const { call } = createHarness(root);
@@ -582,24 +537,6 @@ test('冲突文件清单随错误回传（切换分支 / 合并的提示需要�
     assert.equal(conflict.code, 'local-changes-conflict');
     assert.deepEqual(Array.from(conflict.files), ['docs/a.md'], '前端需要文件清单才能显示「以下文件的本地变更会阻止切换」');
 
-    const devCommit = (await gitIn(root, ['rev-parse', 'dev'])).trim();
-
-    // 本地修改会被合并覆盖（同一条结构化错误路径）
-    const mergeLocal = await call('git/merge-commit', { commit: devCommit });
-    assert.equal(mergeLocal.code, 'local-changes-conflict', JSON.stringify(mergeLocal));
-    assert.deepEqual(Array.from(mergeLocal.files), ['docs/a.md']);
-
-    // 真正的合并冲突（两分支改了同一文件）同样回传清单，且自动回滚
-    await gitIn(root, ['checkout', '--', 'docs/a.md']);
-    await writeFile(join(root, 'docs/a.md'), 'main-side\n');
-    await gitIn(root, ['add', '-A']);
-    await gitIn(root, ['commit', '-q', '-m', 'feat: main side']);
-    const headBefore = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
-    const merge = await call('git/merge-commit', { commit: devCommit });
-    assert.equal(merge.code, 'merge-conflict');
-    assert.deepEqual(Array.from(merge.files), ['docs/a.md'], '前端需要文件清单才能显示冲突文件');
-    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), headBefore, '冲突后必须已回滚');
-    assert.equal((await gitIn(root, ['status', '--porcelain'])).trim(), '');
   } finally { await cleanupRepo(root); }
 });
 

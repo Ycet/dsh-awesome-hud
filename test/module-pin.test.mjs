@@ -281,8 +281,8 @@ test("样式：固定区限高、内部滚动、标题同样吸附", () => {
   assert.match(clientSource, /\.hud-panel-pin::-webkit-scrollbar\{width:0;height:0;display:none\}/);
   assert.doesNotMatch(clientSource, /\.hud-panel-pin\{flex:0 1 auto/);
   // 标题吸附：滚动区与固定区共用同一套 sticky 规则
-  assert.match(clientSource, /\.hud-panel-body>\.hud-section>\.hud-module-head,\.hud-panel-pin>\.hud-section>\.hud-module-head\{position:sticky;top:0;z-index:1\}/);
-  assert.match(clientSource, /\.hud-panel-pin>\.hud-section>\.hud-module-head\[data-stuck=true\]\{background:var\(--hud-surface-bg\)\}/);
+  assert.match(clientSource, /\.hud-panel-body>\.hud-section>\.hud-module-head,\.hud-panel-pin>\.hud-section>\.hud-module-head\{position:sticky;top:0;z-index:3;background:var\(--hud-surface-bg\)\}/);
+  assert.doesNotMatch(clientSource, /\.hud-panel-pin>\.hud-section>\.hud-module-head\[data-stuck=true\]\{background:var\(--hud-surface-bg\)\}/, "吸顶标题始终铺设不透明底色");
   assert.match(clientSource, /\.hud-panel-pin>\.hud-section:not\(:first-child\)>\.hud-module-head\[data-stuck=true\]::before\{/);
   // 吸附检测同时观察两个滚动容器
   assert.match(clientSource, /const containers = \[bodyRef\.current, pinRef\.current\]\.filter/);

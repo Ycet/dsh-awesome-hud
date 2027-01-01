@@ -288,9 +288,10 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
   // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
   assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
-  // v0.27.11：加入新版本后，原最旧的 v0.25.3 移出 20 条窗口。
-  assert.equal(entries.some((entry) => entry.version === 'v0.25.3'), false, '超出 20 条的旧版本不再保留');
-  assert.equal(entries.at(-1).version, 'v0.25.4', 'v0.25.3 已移出 20 条窗口');
+  // v0.28.0：保持 20 条窗口，最旧保留到 v0.25.5。
+  assert.equal(entries.some((entry) => entry.version === 'v0.25.5'), true, 'v0.25.5 仍在 20 条窗口内');
+  assert.equal(entries.at(-1).version, 'v0.25.5', '20 条窗口的最旧版本为 v0.25.5');
+  assert.equal(entries.some((entry) => entry.version === 'v0.25.4'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
   // v0.21.3 与 v0.21.2 已在上限淘汰中移除（20 条窗口只保留最新版本）。
@@ -298,30 +299,32 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.2'), false, '超出 20 条的旧版本不再保留');
   assert.deepEqual(groupTitles('v0.27.8'), ['changelogGroupExperience', 'changelogGroupFix']);
   assert.deepEqual(groupTitles('v0.27.9'), ['changelogGroupUi', 'changelogGroupFix']);
-  assert.deepEqual(Array.from(entries[2].groups[0].items), ['changelog0279SessionIcon', 'changelog0279TeamIcon', 'changelog0279Preset']);
-  // v0.27.11：当前版本的固定分组与要点。
-  assert.equal(entries[0].version, 'v0.27.11');
+  const v0279 = entries.find((entry) => entry.version === 'v0.27.9');
+  assert.deepEqual(Array.from(v0279.groups[0].items), ['changelog0279SessionIcon', 'changelog0279TeamIcon', 'changelog0279Preset']);
+  // v0.28.0：当前版本的分组与要点顺序；合并功能并入 0.28.0。
+  assert.equal(entries[0].version, 'v0.28.0');
+  assert.deepEqual(groupTitles('v0.28.0'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupUi', 'changelogGroupChange', 'changelogGroupFix']);
+  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog0280MergeBranch', 'changelog0280WorktreeMerge', 'changelog0280CommitMenu', 'changelog0280SidechatModule', 'changelog0280SidechatHover', 'changelog0280NoteHover']);
+  assert.deepEqual(Array.from(entries[0].groups[1].items), ['changelog0280GitHeader', 'changelog0280Worktree', 'changelog0280MergeSafety', 'changelog0280GraphFastOpen']);
+  assert.deepEqual(Array.from(entries[0].groups[2].items), ['changelog0280GroupCount', 'changelog0280GraphUi', 'changelog0280CommitLabels', 'changelog0280GraphCheckoutStyle', 'changelog0280HoverLayout', 'changelog0280DialogTopbar', 'changelog0280GitBranchCard', 'changelog0280BranchGroupLabel']);
+  assert.deepEqual(Array.from(entries[0].groups[3].items), ['changelog0280RemoveMergeCommit']);
+  assert.deepEqual(Array.from(entries[0].groups[4].items), ['changelog0280Detached', 'changelog0280StickyOverlap']);
+  // v0.27.11：上一版本的分组与要点顺序。
+  assert.equal(entries[1].version, 'v0.27.11');
   assert.deepEqual(groupTitles('v0.27.11'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupUi', 'changelogGroupFix']);
-  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog02711Prompts']);
-  assert.deepEqual(Array.from(entries[0].groups[1].items), ['changelog02711OutputsRemove', 'changelog02711Todo', 'changelog02711WorktreeHover']);
-  assert.deepEqual(Array.from(entries[0].groups[2].items), ['changelog02711BranchGroups', 'changelog02711WorktreeTitle']);
-  assert.deepEqual(Array.from(entries[0].groups[3].items), ['changelog02711WorktreeGit']);
-  // v0.27.10：上一版本的分组与要点顺序。
-  assert.equal(entries[1].version, 'v0.27.10');
+  assert.deepEqual(Array.from(entries[1].groups[0].items), ['changelog02711Prompts']);
+  assert.deepEqual(Array.from(entries[1].groups[1].items), ['changelog02711OutputsRemove', 'changelog02711Todo', 'changelog02711WorktreeHover']);
+  assert.deepEqual(Array.from(entries[1].groups[2].items), ['changelog02711BranchGroups', 'changelog02711WorktreeTitle']);
+  assert.deepEqual(Array.from(entries[1].groups[3].items), ['changelog02711WorktreeGit']);
+  // v0.27.10：更早一个版本的分组与要点顺序。
+  assert.equal(entries[2].version, 'v0.27.10');
   assert.deepEqual(groupTitles('v0.27.10'), ['changelogGroupFeature', 'changelogGroupUi']);
-  assert.deepEqual(Array.from(entries[1].groups[0].items), ['changelog02710ReadHandoff', 'changelog02710Draft']);
-  assert.deepEqual(Array.from(entries[1].groups[1].items), ['changelog02710Blank', 'changelog02710Menu']);
-  // v0.25.4：验证插件功能、更新机制以及 HUD、Git、产物修复的分组。
-  assert.deepEqual(groupTitles('v0.25.4'), ['changelogGroupFeature', 'changelogGroupChange', 'changelogGroupFix'], 'v0.25.4 的分类顺序');
-  const v0254 = entries.find((entry) => entry.version === 'v0.25.4');
-  const itemsOf0254 = (groupTitle) => Array.from(v0254.groups.find((group) => group.title === groupTitle)?.items ?? []);
-  assert.deepEqual(itemsOf0254('changelogGroupFeature'), ['changelog0254PluginAbnormal', 'changelog0254PluginPrerelease', 'changelog0254NoteComposerToggle']);
-  assert.deepEqual(itemsOf0254('changelogGroupChange'), ['changelog0254PluginStartupCheck']);
-  assert.deepEqual(itemsOf0254('changelogGroupFix'), [
-    'changelog0254HudReopen', 'changelog0254HudStartup', 'changelog0254GitHoverStatus', 'changelog0254GitLineCounts',
-    'changelog0254PtcOutputs', 'changelog0254PatchOutputs', 'changelog0254PresentDeliveries',
-  ]);
-  // v0.27.7：交接文档命名归入体验优化，不再单列功能变更分组。
+  assert.deepEqual(Array.from(entries[2].groups[0].items), ['changelog02710ReadHandoff', 'changelog02710Draft']);
+  assert.deepEqual(Array.from(entries[2].groups[1].items), ['changelog02710Blank', 'changelog02710Menu']);
+  // v0.25.5：20 条窗口的最旧版本，验证修复分组。
+  assert.deepEqual(groupTitles('v0.25.5'), ['changelogGroupFix']);
+  const v0255 = entries.find((entry) => entry.version === 'v0.25.5');
+  assert.deepEqual(Array.from(v0255.groups[0].items), ['changelog0255GitWriteLatency']);
   assert.deepEqual(groupTitles('v0.27.7'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupFix']);
   const v0277 = entries.find((entry) => entry.version === 'v0.27.7');
   const itemsOf0277 = (groupTitle) => Array.from(v0277.groups.find((group) => group.title === groupTitle)?.items ?? []);

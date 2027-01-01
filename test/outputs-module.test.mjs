@@ -208,12 +208,12 @@ test("客户端接线：默认位于 git 之上、新建会话页不展示、说
   assert.match(source, /setOutputs\(null\);/, "新建会话页/切会话时清空快照");
   // v0.21.2：折叠状态按会话保存，默认集里产物是展开（false）。
   assert.match(source, /const FOLD_MODULE_KEYS = Object\.freeze\(\["context", "usage", "git", "outputs"/);
-  assert.match(source, /return \{ context: false, tasks: false, subagents: false, plans: false, outputs: false/, "默认集包含产物且为展开");
+  assert.match(source, /return \{ context: false, tasks: false, subagents: false, sidechat: false, plans: false, outputs: false/, "默认集包含产物且为展开");
   assert.match(source, /icon: "outputs"/);
   // 说明页第 12 节
   assert.match(source, /\{ key: "outputs", title: "guideOutputsTitle"/);
   const sections = vm.runInNewContext(`${extractConst("GUIDE_SECTIONS")}\nGUIDE_SECTIONS;`);
-  assert.equal(sections.length, 13, "说明页新增一节");
+  assert.equal(sections.length, 14, "说明页新增一节");
   // v0.21.2：单小节「模块说明」，不再分展示 / 功能。
   assert.deepEqual(plain(sections.find((section) => section.key === "outputs").groups.map((group) => group.key)), ["module"]);
   // 中英文案成对
@@ -295,6 +295,7 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
         : t("workspaceMenuRevealFolder"),
     // v0.22.3：产物行悬浮操作栏使用图标组件。
     Icon: (props) => ({ type: "Icon", props, children: [] }),
+    folderIcon: () => ({ type: "folder-icon", props: {}, children: [] }),
     // v0.24.3：「···」更多按钮的图标（沙箱里给一个可断言的占位组件）。
     moreIcon: (size) => ({ type: "MoreIcon", props: { size }, children: [] }),
     // v0.24.3：菜单锚点常量（「···」按钮兜底用）。
@@ -317,7 +318,7 @@ function loadOutputsModule(dict, controls = {}, extra = {}) {
     + `${extractFunction("loadJsonStorage")}\n${extractFunction("persistSessionField")}\n${extractFunction("isStorageRecord")}\n${extractFunction("outputScopeRecord")}\n${extractFunction("writeOutputScopeRecord")}\n${extractFunction("commitStorage")}\n`
     + `${extractFunction("optimisticOutputEntry")}\n`
     + `${extractConst("IME_INPUT_PROPS")}\n${extractFunction("isImeComposing")}\n`
-    + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("splitRelativePath")}\n${extractFunction("outputExtensionOf")}\n${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
+    + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardPath")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n${extractFunction("listMoreButton")}\n${extractFunction("splitRelativePath")}\n${extractFunction("outputExtensionOf")}\n${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
     + `async ${extractFunction("addPathToChat")}\n`
     + `${extractFunction("OutputsModule")}\n`
     + `this.OutputsModule = OutputsModule; this.outputExtensionOf = outputExtensionOf; this.outputFileMention = outputFileMention; this.previewListRows = previewListRows; this.hudOutsideTipPlacement = hudOutsideTipPlacement; this.FILE_TIP_DELAY_MS = FILE_TIP_DELAY_MS; this.OUTPUTS_PREVIEW_COUNT = OUTPUTS_PREVIEW_COUNT;`,

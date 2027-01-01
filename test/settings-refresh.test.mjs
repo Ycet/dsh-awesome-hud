@@ -314,7 +314,7 @@ test('新建会话页：设置弹窗读真实模块开关（不是本页过滤�
   const blank = hudClient({});
   const blankSession = moduleOf(openPanel(blank), 'SessionModule');
   assert.deepEqual(JSON.parse(JSON.stringify(blankSession.props.modules)), defaultModules(), '新建会话页也必须拿到真实模块开关，不能是过滤后的 false');
-  assert.deepEqual([...blankSession.props.lockedModules].sort(), ['outputs', 'plans', 'subagents', 'tasks']);
+  assert.deepEqual([...blankSession.props.lockedModules].sort(), ['outputs', 'plans', 'sidechat', 'subagents', 'tasks']);
 
   // 会话页：没有只读项（会话页没有悬浮入口，直接用该会话的展开记忆打开面板）
   const chat = hudClient({

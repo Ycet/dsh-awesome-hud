@@ -171,11 +171,18 @@ test("折叠与下拉箭头统一为官方 chevron（模块头 / 文件树 / 交
   assert.ok(nodes(caret).some((node) => typeof node.type === "function" && node.type.name === "FoldChevron"), "目录箭头渲染官方 chevron");
 });
 
-test("git graph：关闭按钮左侧新增「定位到 Head」，点击递增定位序号", () => {
-  // 按钮顺序：定位在关闭左侧。
-  const locateAt = clientSource.indexOf('className: "hud-modal-close hud-graph-locate"');
-  const closeAt = clientSource.indexOf("ref: closeBtnRef", locateAt);
-  assert.ok(locateAt > 0 && closeAt > locateAt, "定位按钮必须渲染在关闭按钮之前");
+test("git graph：顶部栏下方提供「定位到 Head」，点击递增定位序号", () => {
+  // 结构和顺序：标题栏 → 工具栏（定位与合并按钮均靠左，样式相同）→ 列表正文。
+  const headerAt = clientSource.indexOf('className: "hud-modal-head hud-git-graph-head"');
+  const toolbarAt = clientSource.indexOf('className: "hud-git-graph-toolbar"', headerAt);
+  const locateAt = clientSource.indexOf('className: "hud-btn-small hud-graph-locate"', toolbarAt);
+  const mergeAt = clientSource.indexOf('className: "hud-btn-small hud-git-merge-current-btn"', toolbarAt);
+  const bodyAt = clientSource.indexOf('className: "hud-modal-body"', toolbarAt);
+  const closeAt = clientSource.indexOf("ref: closeBtnRef", headerAt);
+  assert.ok(headerAt > 0 && toolbarAt > headerAt, "工具栏位于顶部栏下方");
+  assert.ok(closeAt > headerAt && closeAt < toolbarAt, "关闭按钮位于顶部栏内");
+  assert.ok(locateAt > toolbarAt && locateAt < bodyAt, "定位按钮位于顶部栏下方的操作行");
+  assert.ok(mergeAt > locateAt && mergeAt < bodyAt, "合并按钮在定位按钮右侧的同一行");
   expectMatch(/title: t\("gitGraphLocateHead"\)/, "定位按钮带标题");
   expectMatch(/onClick: \(\) => setHeadLocateNonce\(\(prev\) => prev \+ 1\)/, "点击递增定位序号");
   // 传给 GitGraphView 并驱动滚动。
@@ -185,7 +192,10 @@ test("git graph：关闭按钮左侧新增「定位到 Head」，点击递增定
   expectMatch(/ref\.kind === "branch" && ref\.text === currentBranch/, "回退当前分支引用");
   expectMatch(/scrollIntoView\(\{ block: "center", behavior: "smooth" \}\)/, "滚动到 HEAD");
   expectMatch(/locateHandledRef\.current === nonce/, "同一次点击只定位一次");
-  expectMatch(/if \(hasMore && loadingMore !== true && loadError === "" && onLoadMore !== null\) onLoadMore\(\);/, "HEAD 不在当前页时继续加载（加载失败不重试）");
+  const locateEffectAt = clientSource.indexOf('if (headCommit === undefined) {');
+  const locateEffect = clientSource.slice(locateEffectAt, locateEffectAt + 620);
+  assert.match(locateEffect, /if \(hasMore && loadError === "" && onLoadMore !== null\) \{\s*if \(loadingMore !== true\) onLoadMore\(\);\s*return undefined;\s*\}/, "HEAD 不在当前页时继续加载，加载中保持等待且不提前记为已处理");
+  assert.doesNotMatch(locateEffect, /else locateHandledRef\.current = nonce;/, "加载过程中不能提前结束本次定位");
   expectMatch(/setFlashHash\(headCommit\.hash\)/, "定位后短暂高亮该行");
   expectMatch(/"data-locate": flashHash === commit\.hash \? "true" : undefined/, "行上标记高亮态");
   // 修复：每次打开 graph 都回到最新提交，只有点击按钮才定位（清掉上一次的定位序号）。

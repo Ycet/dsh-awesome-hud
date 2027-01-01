@@ -32,10 +32,12 @@ test("模块动作区：commit 按钮不再按暂存数量置灰，仍绑定 ope
   assert.match(actions, /disabled: revertableCount === 0 \|\| writing !== null,/, "revert 仍按可撤销数量置灰（并受写操作忙碌态约束）");
 });
 
-test("commit 弹窗：无暂存变更时两个按钮置灰，并显示空态提示行", () => {
+test("commit 弹窗：无暂存变更时三个按钮置灰，并显示空态提示行", () => {
   const modal = slice('className: "hud-modal-body hud-commit-modal-body"', "return react.createElement(react.Fragment, null,", "commit 弹窗");
   // AI generate
   assert.match(modal, /disabled: commitChecking \|\| aiBusy \|\| stagedCount === 0,/);
+  // amend
+  assert.match(modal, /disabled: commitChecking \|\| aiBusy \|\| writing !== null \|\| stagedCount === 0 \|\| !hasHead,/);
   // commit
   assert.match(modal, /disabled: commitChecking \|\| commitMessage\.trim\(\) === "" \|\| aiBusy \|\| writing !== null \|\| stagedCount === 0,/);
   // 空态提示替换统计行
@@ -98,6 +100,11 @@ test("动作函数自带兜底：无暂存变更时不提交、不调用模型",
   // 兜底必须发生在真正调用 host 之前
   assert.ok(doAi.indexOf("stagedCount === 0") < doAi.indexOf('call("git/commit-ai"'), "无暂存时不得发起生成");
   assert.ok(doCommit.indexOf("stagedCount === 0") < doCommit.indexOf('runWrite("git/commit"'), "无暂存时不得提交");
+  const doAmend = slice("const doAmendCommit = async () => {", "const doAiGenerate", "doAmendCommit");
+  assert.match(doAmend, /if \(stagedCount === 0\) \{ toast\(t\("gitCommitEmptyStaged"\)\); return; \}/);
+  assert.match(doAmend, /if \(!hasHead\) \{ toast\(t\("gitAmendNoHead"\), "warn"\); return; \}/);
+  assert.ok(doAmend.indexOf("stagedCount === 0") < doAmend.indexOf('runWrite("git/amend-commit"'), "无暂存时不得修订");
+  assert.ok(doAmend.indexOf("!hasHead") < doAmend.indexOf('runWrite("git/amend-commit"'), "无上次提交时不得修订");
 });
 
 test("中英文案：空态提示键成对存在且措辞明确", () => {

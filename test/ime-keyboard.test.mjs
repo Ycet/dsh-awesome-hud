@@ -21,7 +21,7 @@ function callbackAt(offset) {
 function fixture() {
   const actions = [];
   const names = ['confirmEdit', 'cancelEdit', 'stopEdit', 'addTodo', 'commitEdit', 'createBranch',
-    'cancelBranchAdd', 'cancelBranchCreate', 'closeMenu', 'closeBranchMenu', 'closeGraph',
+    'cancelBranchAdd', 'cancelBranchCreate', 'closeMenu', 'closeBranchMenu', 'closeGraph', 'closeMergeBranchConfirm', 'closeGraphMergePicker',
     'cancelConfirm', 'closeCommit', 'cancelAiConfirmation', 'setClearOpen', 'setOpenId', 'openMenu', 'setDeleteConfirmId', 'setDeleteConfirmPath', 'submitManualAdd', 'closeAddRow',
     // v0.21.0：官方样式下拉菜单的开合 / 设置弹窗重置菜单。
     'setOpen', 'setResetMenu', 'handleBack'];

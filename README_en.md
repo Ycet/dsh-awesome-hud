@@ -34,7 +34,7 @@ Click to jump to a section.
 - [🔧 Tech Stack](#-tech-stack)
 - [🧪 Development and tests](#-development-and-tests)
 - [🔗 Related plugins](#-related-plugins)
-- [⬆️ Upgrade Notes (v0.11.x → v0.27.11)](#️-upgrade-notes-v011x--v02711)
+- [⬆️ Upgrade Notes (v0.11.x → v0.28.0)](#️-upgrade-notes-v011x--v0280)
 - [📄 License](#-license)
 
 ---
@@ -55,11 +55,12 @@ The screenshots below use demo data.
 | Context | Fill ratio and a seven-category bar (hover anywhere in the Context module to see the segments by default), session stats and token usage; hover cards hide as soon as the pointer leaves their trigger; a folded module always keeps its bar and adds stats and usage lines to the bar tooltip; one-click compaction (with billion-context installed it explains that manual compaction is taken over), or a subagent that writes a handoff document; custom prompts for handoff and read handoff. |
 | Usage | DeepSeek balance, OpenCode Go quota and Codex quota; one of them can show in the title while folded. |
 | Outputs | Documents, sheets, slides, images, videos and txt files this session and its subagents wrote, delivered files and AI-generated images (5 files shown initially by default, adjustable); click to preview, right click to add to chat, open in a floating panel or the default application, reveal or copy a path, or remove the output file. |
-| Git | Branch and the current changed file count (green when the changes area is empty, yellow while unstaged files remain; worktree sessions use the branch and changes of that worktree and show git (worktree) in the title), a branch menu grouped by main directory and worktree directories, staged and unstaged groups, diff, branch delete, add to chat, reveal and copy from a right click, commit with AI message, git graph. |
+| Git | The current branch and changed file count (green when the changes area is empty, yellow while unstaged files remain); a repository session shows the branch and directory type when folded and Git, the count and a branch row when expanded; hover for the two-line branch info and full path; a branch menu grouped by main directory and worktree directories with branches in other worktrees dimmed and no delete button; a merge entry at the bottom of worktree branch menus and Merge current branch into below the Git graph header without switching branches; staged and unstaged groups, diff, branch delete, add to chat, reveal and copy from a right click, commit with AI message, git graph. |
 | Tasks | The session task list and states, refreshed as the tasks change. With the official Timeline plugin enabled, it shows the active task tree with indentation, paused and blocked labels, an official weighted progress bar and percentage under the tree title, and folds unfinished items above 10; without timeline tasks it falls back to the todo list. |
+| Side conversations | Side conversations in the current session, placed above Subagent tasks by default and shown once the current session has its first side conversation. Status and time follow the official session panel, hovering shows the official details card, and a click opens the conversation in the right sidebar. |
 | Subagent tasks | Subagents of the current session with their states; open one in the right sidebar. |
 | Plan list | Plans from plan mode with three states; click a row to read the full plan. |
-| Notes | Notes shared by workspace (the title shows only the current count and turns yellow at the limit), with numbered images and orange 图n references, drag ordering, copying, quoting into the input, image preview zoom, and import or send to the chat input; a note shortcut sits left of the composer model selector; while editing, `@` references files and sessions and `/` picks a skill. |
+| Notes | Notes shared by workspace (the title shows only the current count and turns yellow at the limit), with numbered images and orange 图n references, drag ordering, copying, quoting into the input, image preview zoom, hover previews on note bars, and import or send to the chat input; a note shortcut sits left of the composer model selector; while editing, `@` references files and sessions and `/` picks a skill. |
 | To-do | To-do list shared by workspace: check, edit, drag and clear completed items; text shows at most two lines and hovering shows the full text. |
 | MCP | Connected MCP servers and installed official connectors with global on and off switches, icons, failed tags and a gear (the official connector detail page for connectors, the connector settings page for custom servers). |
 | Plugins | The installed third-party plugins and their switches; click a name to open the plugin page. HUD checks registry plugins at DSH startup and labels plugins with issues. |
@@ -121,12 +122,13 @@ Lists the documents, sheets, slides, images, videos and txt files this session a
 
 ### Git module
 
-The title shows the current branch and the current changed file count. The count pill is green when the changes area is empty and yellow while any file remains unstaged, including a file that also has staged changes; it is hidden without changes, and write operations still replace it with the working hint. Files come in a staged group and an unstaged group with counts, in list or file-tree view: the state letter, the file name, the grey relative directory and the `+added / -removed` counts in a fixed right column, so a long name or directory is shortened and the counts never overflow the panel.
+Repository sessions show the original icon, branch name and directory type (Project directory / Worktree · from dev) in the folded Git title, with the change count ribbon at the right of the header. When expanded, the title returns to Git with the change count, and the same branch row appears below the three action buttons. Click the branch row to open the branch menu; hover the folded title or branch row for 0.2 seconds to show a directory card outside the HUD panel. Its first two lines show the branch icon and name, followed by the directory type or worktree base; the path line has a folder icon, and the text is selectable for copying. The count pill is green when the changes area is empty and yellow while any file remains unstaged, including a file that also has staged changes; it is hidden without changes, and write operations still replace it with the working hint. Files come in a staged group and an unstaged group without count badges; their group headers keep only the Unstage all / Stage all actions. List and file-tree views show the state letter, file name, grey relative directory and the +added / -removed counts in a fixed right column, so a long name or directory is shortened and the counts never overflow the panel.
 
 - **Local Changes** Open the native changes view from below the Git action buttons.
 - **Changed file placement** defaults to **Inline**, which displays files inside the Git module. Select **Floating panel** or **Sidebar**, then click **View changed files** below **Local Changes** to open the staged and unstaged groups in that native DSH view. All three placements follow the **Changed files view** setting for list or file-tree layout. If the native view is unavailable, files appear inline.
 - **Changed files area (inline, floating panel and sidebar)**: All three places share the new review style. A staging rail, two-color legend and line totals sit at the top of floating panels and the sidebar and below the Git action buttons inline; each group carries labeled Unstage all / Stage all buttons with icons, a thin divider separates the two groups, and rows use roomier spacing with aligned diff columns. Floating panels and the sidebar also show the current branch, total changed files and a refresh button; a clean repository explains the empty state, and a failed read can be retried inside the panel. List and tree views, row hover actions, context menus and diff opening are unchanged.
-- **Branch button**: switch to an existing branch or create a new one; a hover on another branch shows a delete button that asks for a second confirm (the current branch has none, and Git refuses an unmerged branch);
+- **Branch row menu**: After expanding, click the branch row to open the menu and switch to or create a branch. The groups include the main directory, worktrees and not checked out. Branches in other worktrees are dimmed, cannot be clicked and show no delete button on hover. An available non-current branch shows a delete button on hover with a second confirm; the current branch has none, and Git refuses an unmerged branch;
+- **Merge without switching branches**: Click **Merge current branch into…** below the top bar of git graph, then pick a local target branch and confirm. Unavailable targets such as the current branch, a target directory with uncommitted changes, or a target with a Git operation in progress are dimmed with a reason. The merge runs in the target branch worktree when it is checked out, or in a temporary worktree that is cleaned up afterward when it is not. For a worktree session, the branch row menu also has **Merge into main directory branch** at the bottom, with a confirmation dialog showing the source branch, target branch and main directory path. Both paths merge only committed changes; conflicts list the files and roll back automatically, without switching branches, pushing or deleting branches.
 - **Init repository**: outside a repository the button reads this; a click makes the repository and writes a `.gitignore`;
 - **Hover actions**: the leftmost `@` quotes the file or folder into the chat input; staged files can then leave the index, and unstaged files can be reverted or staged (a folder row applies this to its whole subtree);
 - **Hover info**: a 0.2-second hover on a file row shows its name, absolute path, edit time and staged or unstaged state in four lines; a folder row shows its name, absolute path and staged or unstaged state in three lines. In inline mode, the card sits outside the HUD panel and closes after a short delay. Move the pointer onto the card to select text. In the floating panel or sidebar, the card opens to the left or right of the pointer and closes as soon as the pointer leaves it.
@@ -135,16 +137,16 @@ The title shows the current branch and the current changed file count. The count
 - **Add to chat**: a right click on a file writes it into the chat input as an `@` reference, in both the staged and the unstaged group; a deleted file, a file outside the workspace, or a page without a chat input greys it out;
 - **Reveal and copy**: show in Finder or File Explorer, and copy the name / relative path / absolute path, exactly like the Outputs module;
 - **No clipped menu**: the menu estimates its place from the item count, then clamps to the viewport from its measured size, so a long wrapped label no longer runs past the bottom edge, and it still scrolls when it is taller than the viewport;
-- **Second confirm**: the merge and the three reset prompts both read Cancel on the left and the action on the right, and the branch delete icon is red;
+- **Second confirm**: the three reset prompts read Cancel on the left and the action on the right, and the branch delete icon is red;
 - **Revert**: reverts every unstaged change (untracked files are deleted too) and asks for confirmation first.
 
 #### Graph page
 
-The “git graph” button opens the commit list, loaded page by page (80 commits per page; scrolling the list to the bottom reveals a “Load more” button that loads the next page). The current branch is a blue chip and other branches are grey. A right click on a commit copies the short or full hash or the subject, creates a branch from it, merges it into the current branch, or runs a soft, mixed or hard reset, and every prompt that needs a second confirm puts Cancel on the left and the action on the right. The “Locate HEAD” button left of the close button scrolls to the HEAD of the current branch and briefly highlights that commit; when the HEAD is not on the loaded page, more pages load automatically. Hovering a commit row for 500ms shows the full commit info just above or below that row; it flips upward when the lower space is tight and stays within the viewport margin.
+The “git graph” button opens the commit list, loaded page by page (80 commits per page; scrolling the list to the bottom reveals a “Load more” button that loads the next page). The current branch is a blue chip and other branches are grey. A left-aligned row below the header holds **Locate HEAD** and **Merge current branch into…**: Locate HEAD scrolls to the current branch HEAD and briefly highlights that commit, loading more pages when it is not on the current page; the merge button picks a target branch and merges without switching branches. A right click on a commit copies the short or full hash or the subject, creates a branch from it, or runs a soft, mixed or hard reset, and every prompt that needs a second confirm puts Cancel on the left and the action on the right. Hovering a commit row for 500ms shows the full commit info, branch labels and local time just above or below that row; a checked-out branch label also appends a blue hint in parentheses, such as (Project directory) or (Worktree · from xxx), while an unchecked-out branch shows only its name. It flips upward when the lower space is tight and stays within the viewport margin.
 
 #### Commit page
 
-“commit” commits the staged files; “AI generate” writes a commit message from the prompt plus the staged changes. The default prompt holds the date and version rules and can be edited and saved from the top of the dialog. With nothing staged the button still opens the dialog, where commit and AI generate stay disabled.
+“commit” commits the staged files; “generate” writes a commit message from the prompt plus the staged changes. The default prompt holds the date and version rules and can be edited and saved from the top of the dialog. “commit” is now a split button like Compact in the Context module, and “Amend last commit” in its dropdown menu adds staged changes to the previous commit without creating a new commit or changing its message. In the Chinese UI the actions read AI生成 and 提交. With nothing staged the module button still opens the dialog, where commit, generate and amend stay disabled, and amend is also disabled when the branch has no commit yet.
 
 [![Git module, changed files and Git Graph with context menus, and the Git Commit dialog](docs/demo-git.png)](docs/demo-git.png)
 
@@ -153,6 +155,10 @@ The “git graph” button opens the commit list, loaded page by page (80 commit
 The list uses native DSH icons for pending, in-progress, and completed tasks, and refreshes as the tasks change. With the official Timeline plugin enabled, the module reads and shows the active task tree for the current session: under the tree title, a progress bar and percentage show the weighted completion in the official Timeline style; child tasks indent by level, paused and blocked tasks get their own labels, the bottom line lists their counts too, and unfinished tasks fold above 10. When Timeline has no visible tasks, such as when the plugin is off or the tree is empty, the existing todo list is used. The two sources are never mixed.
 
 Completed tasks stay at the bottom and can be expanded. The bottom line gives the done, running and pending counts. The module stays hidden without tasks. It also hides when the turn ends normally and every task in the current list is complete. The module stays visible while tasks are pending or in progress, or when a turn is interrupted.
+
+### Side conversations module
+
+The Side conversations module sits above the Subagents module by default. Its switch is on by default, but the module stays hidden until the current session has its first side conversation. The list reuses the official session panel's `sidechat` activity snapshot: active side conversations come first and settled ones follow, newest first within each group; running rows show live elapsed time and done rows show relative time. The title row starts with the official side conversation icon. Resting on a row for 200 ms shows the official session panel details card, and clicking a row opens that side conversation in the right sidebar through the official action while the main session stays open. The first three rows show by default and the rest expand on click; the folded state is remembered per session. The module hides when the official side conversation plugin is disabled or unavailable.
 
 ### Subagents module
 
@@ -171,6 +177,7 @@ A spinner marks plans pending approval, a green circled check marks executed pla
 Notes are shared per workspace (all sessions in one workspace directory use one set), and each note saves its own title and text: no text limit and up to 20 images. The title shows only the current note count, hidden when the list is empty, with no maximum shown; the count pill turns from grey to yellow when the count reaches or exceeds the limit.
 
 - **List**: the note list shows every note; a click opens the editor and a hover shows `@`, copy and delete buttons; a copy sits below its original and adds a title suffix;
+- **Hover preview**: rest the pointer on a note bar for 0.2 seconds to show a read-only card beside the HUD panel, with the title, image thumbnails and text in order. Thumbnails are a quarter of the previous size in one horizontal row that scrolls sideways. The card has a height limit and scrolls when the text is long; thumbnails never zoom on click and the text is not editable;
 - **Quote to input**: a hover on a note bar and a click on `@` append the note as a quote block to the current chat input (the chip reads “Note: title”), with an “Image N: file name” list ending the text and the note images added to the input, so the model can tie “image one / two” in the text to the real images; existing content stays, repeats are allowed and a note with only images uses its title;
 - **Completion**: while editing a note, type `@` at a line start or after a space to reference a workspace file, a folder or a session, or type `/` to pick a skill; the menu follows the caret, supports the arrow keys and Enter, and a folder drills down with Tab; after drilling down, picking a file inserts the full file path, while the inserted text stays plain;
 - **Order**: drag the handle at the left of a note bar to change the order; reordering note images requires a clear horizontal drag of more than 8px, and an image moves only when its center crosses the midpoint of a slot, so a slight slip does not switch places;
@@ -232,7 +239,7 @@ Panel behaviour:
 
 ```bash
 # 1. Install (no git required; pnpm must be on PATH for `dsh plugin`)
-dsh plugin --profile web add dsh-awesome-hud@0.27.11
+dsh plugin --profile web add dsh-awesome-hud@0.28.0
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -244,7 +251,7 @@ dsh plugin --profile web add dsh-awesome-hud@0.27.11
 
 ```bash
 # 1. Install (pinned to a release tag; requires git access to GitHub)
-dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.27.11"
+dsh plugin --profile web add "github:Ycet/dsh-awesome-hud#v0.28.0"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -262,7 +269,7 @@ dsh plugin --profile web add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
 
 ```bash
 # 1. Install (use the Release asset URL directly, or pass a downloaded .tgz path)
-dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.27.11/dsh-awesome-hud-0.27.11.tgz"
+dsh plugin --profile web add "https://github.com/Ycet/dsh-awesome-hud/releases/download/v0.28.0/dsh-awesome-hud-0.28.0.tgz"
 
 # 2. Restart the DSH Web service and refresh the page
 ```
@@ -275,7 +282,7 @@ Quit DeepSeek Harness completely, then use the CLI that ships with the desktop a
 
 ```bash
 # From npm (recommended)
-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.27.11
+"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add dsh-awesome-hud@0.28.0
 
 # From local source (development)
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" plugin --profile desktop add "dsh-awesome-hud@link:<absolute-path-to-plugin>"
@@ -331,9 +338,9 @@ npm run changelog:date -- --check
 npm run changelog:date
 ```
 
-`scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`.
+`scripts/changelog-date.mjs` guards the date of the newest changelog entry. Once a version is published to npm its date is frozen for good; while it is still unpublished the date follows uncommitted changes in `lib/client.js`, `lib/index.js` or `package.json` (file write date), or the last commit date of those files on a clean tree, and a mismatch is aligned automatically. When npm cannot be reached the check skips without writing anything, and it also skips while `package.json` has a version without a changelog entry. The `pretest` hook runs it before `npm test`. The copy rules of the changelog, which cover the five categories and their order, sentence length and count, punctuation, forbidden words and implementation detail, are checked by `test/changelog-ste.test.mjs`. The current version entries must compare the overall functionality of this version with the previous version; repeated changes to one feature within the version merge into its final description.
 
-Current baseline: **1504 tests / 1497 passed / 0 failed / 7 skipped**.
+Current baseline: **1556 tests / 1549 passed / 0 failed / 7 skipped**.
 
 ```
 dsh-awesome-hud/
@@ -357,10 +364,12 @@ dsh-awesome-hud/
 
 ---
 
-## ⬆️ Upgrade Notes (v0.11.x → v0.27.11)
+## ⬆️ Upgrade Notes (v0.11.x → v0.28.0)
 
 <details>
 <summary>Open the per-version notes</summary>
+
+**v0.28.0** A repository session's folded Git title shows the branch and directory type, while the expanded title restores git and the change count and places the branch row below the three action buttons. Click the branch row for the grouped branch menu; branches in other worktrees are dimmed and have no delete button, and worktree branch menus add **Merge into main directory branch** at the bottom. The folded title and expanded branch row show a hover card outside the panel, and the todo hover card uses the same style. The staged and changes group headers no longer show count badges. Git graph adds a **Merge current branch into…** button above the commit list; pick a target branch and merge without switching your current branch. Targets with uncommitted changes or a Git operation in progress are dimmed. Only committed changes are merged, conflicts roll back automatically with a file list, and a target that is not checked out uses a temporary worktree that is cleaned up afterward. The Git graph header matches HUD settings with a distinct background and divider, and the Locate and Merge buttons sit in a row below it. Commit hover cards show the project directory or worktree base in blue parentheses inside checked-out branch labels, and the branch group Other branches is renamed Not checked out. The commit dialog shows AI生成 and 提交 in the Chinese UI; commit is a split button whose dropdown menu offers Amend last commit, which adds staged changes to the last commit while keeping its message. The Git commit, MCP and Plugins dialog top bars now match the Git graph background, divider and close button. The Git graph commit context menu no longer offers Merge into current branch. The Notes module adds a read-only hover preview, the Git directory hover card uses the official two-line branch layout, the expanded Git title reads Git, and the Side conversations module uses the official icon. This update also fixes sticky titles overlapping scrolled content during fast scrolling and missing module dividers in sidebar style, speeds up opening Git graph, and makes note hover thumbnails a quarter size in a horizontal scrolling row.
 
 **v0.27.11** The output file context menu adds **Remove output file** at the bottom without a confirmation step. HUD settings add **Handoff prompt** and **Read handoff prompt** entries in the Context card, each with a secondary page to customize, save or restore defaults. To-do text shows at most two lines, and hovering reveals the full text. For a session in a worktree, the session hover card shows the worktree branch and base, and the Git module uses the branch and changes of that worktree. The branch menu groups branches by main directory and worktree directories, and worktree sessions show git (worktree) in the Git title.
 

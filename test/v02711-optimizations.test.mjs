@@ -423,6 +423,8 @@ test("待办悬停：悬浮待办项 0.2 秒后在悬停框中展示完整文字
   const tip = one(tree, "hud-info-tip");
   assert.equal(tip.props.role, "tooltip");
   assert.equal(tip.props["data-hud-tip"], "todo");
+  assert.equal(tip.props.className, "hud-info-tip hud-session-tip", "待办悬停框与 Git/会话悬停框共用紧凑卡片样式");
+  assert.equal(tip.props.style.maxWidth, 244, "待办悬停框收起为会话同款宽度");
   assert.equal(textOf(tip), todos[0].text, "悬停框展示完整待办文字");
   // 移出后延迟收起。
   item.props.onMouseLeave();
@@ -477,4 +479,3 @@ test("宿主 Git 快照：工作树目录读取工作树自己的分支，主仓
   const mainSnapshot = await collectGitSnapshot(subprocess, main);
   assert.equal(mainSnapshot.branch, "dev", "主仓库分支保持不变");
 });
-

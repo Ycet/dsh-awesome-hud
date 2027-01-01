@@ -80,6 +80,7 @@ function loadOutputsModule(dict, extra = {}) {
         : t("workspaceMenuRevealFolder"),
     // v0.22.3：产物行悬浮操作栏使用图标组件。
     Icon: (props) => ({ type: "Icon", props, children: [] }),
+    folderIcon: () => ({ type: "folder-icon", props: {}, children: [] }),
     // v0.24.3：「···」更多按钮的图标（沙箱里给一个可断言的占位组件）。
     moreIcon: (size) => ({ type: "MoreIcon", props: { size }, children: [] }),
     // v0.24.3：菜单锚点常量（「···」按钮兜底用）。
@@ -102,7 +103,7 @@ function loadOutputsModule(dict, extra = {}) {
     + `${extractFunction("loadJsonStorage")}\n${extractFunction("isStorageRecord")}\n`
     + `${extractFunction("commitStorage")}\n${extractFunction("outputScopeRecord")}\n`
     + `${extractFunction("writeOutputScopeRecord")}\n`
-    + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n`
+    + `${extractFunction("hudOutsideTipPlacement")}\n${extractFunction("hudOutsideTipStyle")}\n${extractFunction("cancelHoverTipClose")}\n${extractFunction("armHoverTipClose")}\n${extractFunction("hudHoverCardPath")}\n${extractFunction("hudHoverCardContent")}\n${extractFunction("formatHoverDateTime")}\n${extractFunction("previewListRows")}\n`
     + `${extractFunction("listMoreButton")}\n${extractFunction("splitRelativePath")}\n${extractFunction("outputExtensionOf")}\n`
     + `${extractFunction("outputFileMention")}\n${extractFunction("chatAddToastKey")}\n`
     + `async ${extractFunction("addPathToChat")}\n${extractFunction("OutputsModule")}\n`

@@ -1,4 +1,11 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.28.0", date: "2027-01-01", groups: [
+					{ title: "changelogGroupFeature", items: ["changelog0280MergeBranch", "changelog0280WorktreeMerge", "changelog0280CommitMenu", "changelog0280SidechatModule", "changelog0280SidechatHover", "changelog0280NoteHover"] },
+					{ title: "changelogGroupExperience", items: ["changelog0280GitHeader", "changelog0280Worktree", "changelog0280MergeSafety", "changelog0280GraphFastOpen"] },
+					{ title: "changelogGroupUi", items: ["changelog0280GroupCount", "changelog0280GraphUi", "changelog0280CommitLabels", "changelog0280GraphCheckoutStyle", "changelog0280HoverLayout", "changelog0280DialogTopbar", "changelog0280GitBranchCard", "changelog0280BranchGroupLabel"] },
+					{ title: "changelogGroupChange", items: ["changelog0280RemoveMergeCommit"] },
+					{ title: "changelogGroupFix", items: ["changelog0280Detached", "changelog0280StickyOverlap"] },
+				] },
 				{ version: "v0.27.11", date: "2026-12-31", groups: [
 					{ title: "changelogGroupFeature", items: ["changelog02711Prompts"] },
 					{ title: "changelogGroupExperience", items: ["changelog02711OutputsRemove", "changelog02711Todo", "changelog02711WorktreeHover"] },
@@ -82,11 +89,6 @@
 				] },
 				{ version: "v0.25.5", date: "2026-12-17", groups: [
 					{ title: "changelogGroupFix", items: ["changelog0255GitWriteLatency"] },
-				] },
-				{ version: "v0.25.4", date: "2026-12-17", groups: [
-					{ title: "changelogGroupFeature", items: ["changelog0254PluginAbnormal", "changelog0254PluginPrerelease", "changelog0254NoteComposerToggle"] },
-					{ title: "changelogGroupChange", items: ["changelog0254PluginStartupCheck"] },
-					{ title: "changelogGroupFix", items: ["changelog0254HudReopen", "changelog0254HudStartup", "changelog0254GitHoverStatus", "changelog0254GitLineCounts", "changelog0254PtcOutputs", "changelog0254PatchOutputs", "changelog0254PresentDeliveries"] },
 				] },
 			];
 

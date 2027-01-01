@@ -262,6 +262,7 @@ button.hud-folder-body{cursor:pointer}
 .hud-git-tip{position:fixed;z-index:2147483006;max-width:460px;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;background:var(--hud-surface-bg);box-shadow:0 8px 26px rgba(0,0,0,.2);padding:7px 10px;pointer-events:auto;-webkit-user-select:text;user-select:text;cursor:text;animation:hud-tip-in .12s var(--ds-ease-in-out,ease);display:flex;flex-direction:column;gap:2px}
 .hud-git-tip-subject{font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}
 .hud-git-tip-meta{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);font-family:var(--ds-font-family-code,ui-monospace,'SF Mono','JetBrains Mono','Fira Code',Consolas,'Liberation Mono',Menlo,Courier,'PingFang SC','Microsoft YaHei');word-break:break-all}
+.hud-git-tip-ref-checkout{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--hud-ui-blue)}
 .hud-git-tip-refs{display:flex;flex-wrap:wrap;gap:4px;min-width:0;max-width:100%;padding:1px 0 2px}
 .hud-git-tip-ref{flex:0 1 auto;min-width:0;max-width:100%}
 .hud-git-tip-ref-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -315,6 +316,16 @@ body[data-ds-dark-theme]{--hud-surface-bg:var(--dsw-static-neutral-bluish-900);-
 .hud-git-actions{display:flex;align-items:stretch;gap:6px;flex-wrap:nowrap;width:100%;box-sizing:border-box;padding-bottom:2px}
 .hud-git-actions .hud-btn-small{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap;gap:4px;padding:4px 8px;overflow:hidden}
 .hud-git-actions .hud-git-btn{align-self:stretch}
+.hud-module-title.hud-git-head-title{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
+.hud-git-head-branch,.hud-git-branch-row-name{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.hud-git-head-kind,.hud-git-branch-row-kind{flex:0 0 auto;white-space:nowrap;font-size:12px;line-height:18px;font-weight:400;color:var(--dsw-alias-label-tertiary)}
+.hud-git-branch-row{display:flex;align-items:center;gap:8px;width:100%;min-width:0;box-sizing:border-box;min-height:28px;padding:0 6px;margin:2px 0;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13,inherit);text-align:left;cursor:pointer}
+.hud-git-branch-row:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
+.hud-git-branch-row:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px}
+.hud-git-branch-row:disabled{opacity:.55;cursor:not-allowed}
+.hud-git-branch-row>.hud-icon{flex:none;color:var(--dsw-alias-label-secondary)}
+.hud-git-branch-row-name{font-size:13px;line-height:19px}
+.hud-git-branch-row-kind{line-height:19px}
 .hud-icon[data-size] svg{width:13px!important;height:13px!important}
 .hud-icon[data-size='14'] svg{width:14px!important;height:14px!important}
 .hud-git-group{flex:none;display:flex;align-items:baseline;gap:7px;padding:8px 0 2px;font-size:12px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-secondary)}
@@ -325,8 +336,9 @@ body[data-ds-dark-theme]{--hud-surface-bg:var(--dsw-static-neutral-bluish-900);-
 .hud-git-file-btn{display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:2px 4px;box-sizing:border-box;border:0;border-radius:6px;background:0 0;cursor:pointer;text-align:left;font-size:13px;line-height:24px;color:var(--dsw-alias-label-primary)}
 .hud-git-file-btn:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
 .hud-git-file-btn:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:-2px}
-.hud-info-tip{position:fixed;z-index:2147483006;max-width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 16px);box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1,var(--hud-surface-bg));box-shadow:var(--dsw-elevation-panel,0 8px 26px rgba(0,0,0,.2));padding:10px 12px;pointer-events:auto;-webkit-user-select:text;user-select:text;cursor:text;color:var(--dsw-alias-label-primary);animation:hud-tip-in .12s var(--ds-ease-in-out,ease)}
-.hud-info-tip .hud-hovercard{gap:6px}
+.hud-info-tip{position:fixed;z-index:2147483006;max-width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 16px);box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;border:0;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-1,var(--hud-surface-bg));box-shadow:var(--dsw-elevation-panel,0 8px 26px rgba(0,0,0,.2));padding:12px 16px;pointer-events:auto;-webkit-user-select:text;user-select:text;cursor:text;color:var(--dsw-alias-label-primary);animation:hud-tip-in .12s var(--ds-ease-in-out,ease)}
+.hud-info-tip .hud-hovercard{gap:8px}
+.hud-info-tip.hud-session-tip{width:244px;max-width:min(244px,calc(100vw - 24px))}
 .hud-hovercard .hud-chip{margin-left:0}
 .hud-status-slot{display:flex;flex:none;margin-left:auto;min-width:0}
 .hud-status-slot .hud-chip{margin-left:0}
@@ -415,6 +427,26 @@ body[data-ds-dark-theme]{--hud-surface-bg:var(--dsw-static-neutral-bluish-900);-
 .hud-git-menu-divider{flex:none;height:1px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent);margin:3px 4px}
 .hud-git-menu-item:disabled{opacity:.55;cursor:not-allowed}
 .hud-git-menu-item:disabled:hover{background:0 0}
+.hud-git-graph-toolbar{flex:none;display:flex;justify-content:flex-start;align-items:center;gap:8px;min-width:0;padding:10px 16px 0;box-sizing:border-box}
+.hud-git-merge-current-btn{max-width:100%;min-width:0}
+.hud-git-merge-current-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hud-git-merge-picker{width:260px}
+.hud-git-merge-picker-title{flex:none;padding:3px 8px 5px;font-size:12px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.hud-git-merge-targets{display:flex;flex-direction:column;gap:2px;min-height:0;max-height:min(300px,45vh);overflow-y:auto;overscroll-behavior:contain;padding:0 1px}
+.hud-git-merge-target .hud-branch-name{flex:1 1 auto;min-width:0}
+.hud-git-menu .hud-git-merge-target>span.hud-git-merge-target-meta{flex:none;min-width:0;max-width:40%;font-size:11px;line-height:16px;font-weight:400;color:var(--dsw-alias-label-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.hud-git-merge-target:disabled .hud-git-merge-target-meta{color:var(--dsw-alias-label-tertiary)}
+.hud-git-merge-back{flex:none}
+.hud-git-merge-modal{width:min(420px,calc(100vw - 40px))}
+.hud-git-merge-route{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;font-size:13px;line-height:20px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.hud-git-merge-branch{min-width:0;overflow-wrap:anywhere}
+.hud-git-merge-arrow{flex:none;color:var(--dsw-alias-label-secondary)}
+.hud-git-merge-path{display:flex;flex-direction:column;gap:2px;min-width:0;box-sizing:border-box;padding:6px 8px;border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 3%,transparent)}
+.hud-git-merge-path-label{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary)}
+.hud-git-merge-path-value{font-family:var(--ds-font-family-code,ui-monospace,'SF Mono','JetBrains Mono','Fira Code',Consolas,'Liberation Mono',Menlo,Courier,'PingFang SC','Microsoft YaHei');font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;word-break:break-all}
+.hud-branch-menu .hud-branch-merge-main{flex:none}
+.hud-branch-item[data-disabled=true] .hud-git-menu-item{opacity:.5;cursor:default;color:var(--dsw-alias-label-tertiary);font-weight:400}
+.hud-branch-item[data-disabled=true] .hud-git-menu-item:hover{background:0 0}
 .hud-btn[data-open=false]{color:var(--dsw-alias-label-tertiary)}
 .hud-btn[data-open=false]:hover{color:var(--dsw-alias-label-secondary)}
 .hud-module-head .hud-branch-switch{margin-left:-4px}
