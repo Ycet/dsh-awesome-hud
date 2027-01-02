@@ -73,6 +73,8 @@ test("宿主 settings 接口：GET 返回 plans，POST 合并、持久化并回�
     sanitizePinnedPatch: settings.sanitizePinnedPatch,
     pinnedOf: settings.pinnedOf,
     normalizePinned: settings.normalizePinned,
+    sanitizeCommitAiPatch: settings.sanitizeCommitAiPatch,
+    normalizeCommitAiSettings: settings.normalizeCommitAiSettings,
     outputSettingsOf: settings.outputSettingsOf,
     sanitizeOutputPatch: settings.sanitizeOutputPatch,
     normalizeOutputSettings: settings.normalizeOutputSettings,
@@ -86,7 +88,7 @@ test("宿主 settings 接口：GET 返回 plans，POST 合并、持久化并回�
     mcpSettingsOf: settings.mcpSettingsOf,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryCommitAi = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   const initial = await context.handler(true, null);
   assert.deepEqual(JSON.parse(JSON.stringify(initial.plans)), { destination: "float" });
   const saved = await context.handler(false, { plans: { destination: "sidebar" } });

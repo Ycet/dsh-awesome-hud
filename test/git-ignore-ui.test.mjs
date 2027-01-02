@@ -117,7 +117,7 @@ test("文件夹菜单也有产物同款动作：添加至聊天、定位与复�
   const build = loadMenuItems();
   const dir = build({ kind: "dir", path: "docs", files: [{ path: "docs/a.md" }], group: "changes" });
   assert.deepEqual(dir.items, [
-    { label: "gitAddToStage", icon: "plus" },
+    { label: "gitAddFolderToStage", icon: "plus" },
     { label: "gitRevertOption", icon: "revert" },
     { label: "gitAddToGitignore", icon: "ignore" },
     ...dirExtras,

@@ -347,7 +347,8 @@ test("便笺悬停交互：移入卡片保持、延迟收起，框内滚动不�
 test("便笺悬停预览文案与文档接线", () => {
   const { zh, en } = hudClient().dictionaries[0];
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
-  assert.ok(Array.from(entries[0].groups[0].items).includes("changelog0280NoteHover"));
+  const release = Array.from(entries).find((item) => item.version === "v0.28.0");
+  assert.ok(Array.from(release.groups[0].items).includes("changelog0280NoteHover"));
   assert.equal(typeof zh.changelog0280NoteHover, "string");
   assert.equal(typeof en.changelog0280NoteHover, "string");
   assert.match(zh.guideNoteList, /悬停 0\.2 秒可看只读预览/);

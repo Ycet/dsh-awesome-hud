@@ -61,6 +61,7 @@ test("Git 模块接线：gitView、悬浮操作、文件夹批量、右键图标
   // v0.22.0：悬浮操作里「+」排在 revert 之前（与右键菜单顺序一致），文件夹行同理。
   assert.match(source, /renderRowAction\("stage", "plus", t\("gitAddToStage"\), \(\) => doStage\(file\)\),\n\s*renderRowAction\("revert", "revert"/);
   assert.match(source, /renderRowAction\("stage-folder", "plus"[\s\S]{0,160}renderRowAction\("revert-folder", "revert"/);
+  assert.match(source, /renderRowAction\("stage-folder", "plus", t\("gitAddFolderToStage"\)/);
   // 暂存用蓝色语义（info），撤销仍用红色。
   assert.match(source, /data-tone": icon === "revert" \? "danger" : \(icon === "plus" \|\| icon === "minus" \|\| icon === "at" \? "info" : undefined\)/);
   assert.match(source, /renderRowAction\("stage", "plus", t\("gitAddToStage"\)/);
@@ -71,7 +72,7 @@ test("Git 模块接线：gitView、悬浮操作、文件夹批量、右键图标
   assert.match(source, /runWrite\("git\/revert-file", \{\s+paths: current\.files\.map\(\(file\) => file\.path\),\s+revertRevisions: current\.files\.map\(\(file\) => file\.revertRevision\)/);
   // 右键菜单图标：暂存区 minus、变更区 plus、撤销保持 revert；v0.21.1 追加忽略项并复用批量接口。
   assert.match(source, /menuItem\("unstage", "minus", t\("gitRemoveFromStage"\)/);
-  assert.match(source, /menuItem\("stage", "plus", t\("gitAddToStage"\)/);
+  assert.match(source, /menuItem\("stage", "plus", isDirMenu \? t\("gitAddFolderToStage"\) : t\("gitAddToStage"\)/);
   assert.match(source, /menuItem\("revert", "revert", t\("gitRevertOption"\)/);
   assert.match(source, /menuItem\("ignore", "ignore", t\("gitAddToGitignore"\)/);
   assert.match(source, /doUnstagePaths\(dirFiles\.map\(\(file\) => file\.path\)\)/);

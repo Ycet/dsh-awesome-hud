@@ -1,4 +1,11 @@
 			const CHANGELOG_ENTRIES = [
+				{ version: "v0.29.0", date: "2027-01-02", groups: [
+					{ title: "changelogGroupFeature", items: ["changelog0281CommitAiModel", "changelog0290CommitAiDraft", "changelog0290BranchRename", "changelog0281BranchMore", "changelog0290GraphCherryPick", "changelog0290GraphRevert", "changelog0290GraphBranchButton", "changelog0290MergeConflict", "changelog0290HandoffGuidance"] },
+					{ title: "changelogGroupExperience", items: ["changelog0281BranchMenu", "changelog0281GraphHover", "changelog0281CommitAiCancel", "changelog0290HandoffListSort"] },
+					{ title: "changelogGroupUi", items: ["changelog0290ModelLabel", "changelog0290PromptCustomBadge"] },
+					{ title: "changelogGroupChange", items: ["changelog0290CommitPromptMove", "changelog0281CommitPromptConventional", "changelog0281CommitMergeMenu", "changelog0290BranchSwitch"] },
+					{ title: "changelogGroupFix", items: ["changelog0281LocaleSwitch", "changelog0281GitLabels", "changelog0290InputOutsideClose", "changelog0290PluginBadge", "changelog0290ToastTopLayer"] },
+				] },
 				{ version: "v0.28.0", date: "2027-01-01", groups: [
 					{ title: "changelogGroupFeature", items: ["changelog0280MergeBranch", "changelog0280WorktreeMerge", "changelog0280CommitMenu", "changelog0280SidechatModule", "changelog0280SidechatHover", "changelog0280NoteHover"] },
 					{ title: "changelogGroupExperience", items: ["changelog0280GitHeader", "changelog0280Worktree", "changelog0280MergeSafety", "changelog0280GraphFastOpen"] },
@@ -86,9 +93,6 @@
 					{ title: "changelogGroupFeature", items: ["changelog0256PluginUpdate", "changelog0256NoteClear"] },
 					{ title: "changelogGroupExperience", items: ["changelog0256NoteHeight", "changelog0256TasksComplete"] },
 					{ title: "changelogGroupFix", items: ["changelog0256ContextBar", "changelog0256NoteComposition", "changelog0256NoteImageScroll"] },
-				] },
-				{ version: "v0.25.5", date: "2026-12-17", groups: [
-					{ title: "changelogGroupFix", items: ["changelog0255GitWriteLatency"] },
 				] },
 			];
 

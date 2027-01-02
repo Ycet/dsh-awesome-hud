@@ -208,6 +208,54 @@
 				return interpolate(translate("gitMergeFailed"), { detail: error?.message ?? String(error) });
 			}
 			/**
+			 * v0.29.0：合并 / cherry pick 冲突弹窗填入当前会话输入框的恢复提示词。
+			 * 冲突已由宿主自动回滚，提示词要求模型重新执行操作、按原有意图解决冲突并完成提交。
+			 * 只拼接分支名、路径和冲突文件列表，不读取文件正文。
+			 */
+			function mergeConflictPromptText(conflict, translate) {
+				const files = Array.isArray(conflict?.files) && conflict.files.length > 0
+					? conflict.files.join("、")
+					: translate("gitMergeNoConflictFiles");
+				if (conflict?.kind === "cherry-pick") {
+					return interpolate(translate("gitConflictPromptCherryPick"), {
+						commit: typeof conflict.commit === "string" ? conflict.commit : "",
+						files,
+					});
+				}
+				if (conflict?.kind === "commit") {
+					return interpolate(translate("gitConflictPromptCommit"), {
+						commit: typeof conflict.commit === "string" ? conflict.commit : "",
+						files,
+					});
+				}
+				const location = [];
+				if (typeof conflict?.targetPath === "string" && conflict.targetPath !== "") {
+					location.push(interpolate(translate("gitConflictPromptLocation"), { path: conflict.targetPath }));
+				}
+				if (conflict?.targetTemporary === true) location.push(translate("gitConflictPromptTemporary"));
+				return interpolate(translate("gitConflictPromptBranch"), {
+					source: typeof conflict?.sourceBranch === "string" ? conflict.sourceBranch : "",
+					target: typeof conflict?.targetBranch === "string" ? conflict.targetBranch : "",
+					files,
+					location: location.join(""),
+				});
+			}
+			/** v0.29.0：Git graph cherry pick / revert 失败时的结构化错误转中英文案。 */
+			function gitCommitActionErrorText(error, translate, action) {
+				const code = error?.code;
+				const rawFiles = Array.isArray(error?.files) ? error.files.join("、") : "";
+				const files = rawFiles === "" ? translate("gitMergeNoConflictFiles") : rawFiles;
+				if (code === "cherry-pick-conflict") return interpolate(translate("gitCherryPickConflict"), { files });
+				if (code === "revert-conflict") return interpolate(translate("gitRevertCommitConflict"), { files });
+				if (code === "local-changes-conflict") return interpolate(translate("gitOperationLocalChanges"), { files });
+				if (code === "operation-in-progress") return translate("gitOperationInProgress");
+				if (code === "detached-head") return translate("gitCurrentBranchRequired");
+				if (code === "merge-commit") return translate("gitMergeCommitUnsupported");
+				if (code === "commit-missing") return translate("gitCommitMissing");
+				if (code === "cherry-pick-abort-failed" || code === "revert-abort-failed") return translate("gitOperationAbortFailed");
+				return interpolate(translate(action === "cherry-pick" ? "gitCherryPickFailed" : "gitRevertCommitFailed"), { detail: error?.message ?? String(error) });
+			}
+			/**
 			 * v0.28.0：Git 目录信息悬停卡片内容。
 			 * 与官方一致的两行式分支信息：分支图标 + 分支名，下方显示项目目录或工作树基点说明。
 			 * 路径行继续使用共享的文件夹图标路径行。
@@ -468,9 +516,15 @@
 				const loadingMore = props.loadingMore === true;
 				const loadError = props.loadError ?? "";
 				const onLoadMore = typeof props.onLoadMore === "function" ? props.onLoadMore : null;
+				const onMergeCommit = typeof props.onMergeCommit === "function" ? props.onMergeCommit : null;
+				const mergeBusy = props.mergeBusy === true;
 				const onResetCommit = typeof props.onResetCommit === "function" ? props.onResetCommit : null;
 				const onResetStatus = typeof props.onResetStatus === "function" ? props.onResetStatus : null;
 				const resetBusy = props.resetBusy === true;
+				const onCherryPick = typeof props.onCherryPick === "function" ? props.onCherryPick : null;
+				const cherryPickBusy = props.cherryPickBusy === true;
+				const onRevertCommit = typeof props.onRevertCommit === "function" ? props.onRevertCommit : null;
+				const revertBusy = props.revertBusy === true;
 				const onCreateBranch = typeof props.onCreateBranch === "function" ? props.onCreateBranch : null;
 				const branchCreateBusy = props.branchCreateBusy === true;
 				const currentBranch = typeof props.currentBranch === "string" ? props.currentBranch : null;
@@ -520,7 +574,16 @@
 				react.useEffect(() => {
 					if (menu === null) return undefined;
 					const onDown = (event) => {
-						if (menuRef.current !== null && menuRef.current.contains(event.target)) return;
+						const target = event.target;
+						// v0.29.0：输入行展开时，点击输入行外的菜单区域先取消输入行并保持菜单打开。
+						if (branchCreateOpenRef.current === true) {
+							const inInput = target?.closest?.(".hud-git-menu-branch-create") !== null && target?.closest?.(".hud-git-menu-branch-create") !== undefined;
+							if (!inInput && menuRef.current !== null && menuRef.current.contains(target)) {
+								cancelBranchCreate();
+								return;
+							}
+						}
+						if (menuRef.current !== null && menuRef.current.contains(target)) return;
 						closeMenu(false);
 					};
 					const onKey = (event) => {
@@ -642,7 +705,7 @@
 				}, [props.locateHeadNonce, commits, hasMore, loadingMore, loadError, currentBranch]);
 
 				/**
-				 * 悬停 500ms 后显示完整提交信息提示；离开后延迟收起，点击/滚动立即取消。
+				 * v0.28.1：悬停 200ms 后显示完整提交信息提示；离开后延迟收起，点击/滚动立即取消。
 				 * v0.27.3：git graph 页面保持原来的上下定位，提示框贴在对应提交行上方或下方。
 				 */
 				const hoverTip = (event, commit) => {
@@ -657,7 +720,7 @@
 						if (placed === null) return;
 						const { placement, ...style } = placed;
 						setTip({ style, placement, commit });
-					}, 500);
+					}, FILE_TIP_DELAY_MS);
 				};
 				/** 提交抽屉里的变更文件行：悬停 0.2s 后把完整路径贴在对应行上方或下方（与 git graph 提交悬停框同一套上下定位）。 */
 				const hoverFileTip = (event, file) => {
@@ -680,7 +743,7 @@
 					clearTip();
 					const margin = 8;
 					const menuW = 238;
-					const menuH = 9 * 31 + 48; // 3 项复制 + 合并 + 创建分支 + 3 项 reset + 2 条分隔线
+					const menuH = 11 * 31 + 70; // 3 项复制 + 合并 + cherry pick + 创建分支（含切换选项）+ git revert + 3 项 reset + 2 条分隔线
 					const x = Math.max(margin, Math.min(event.clientX, globalThis.innerWidth - menuW - margin));
 					const y = Math.max(margin, Math.min(event.clientY, globalThis.innerHeight - menuH - margin));
 					menuItemRefs.current = [];
@@ -785,7 +848,7 @@
 				};
 				const cancelMenuConfirmation = () => setMenu((prev) => prev === null ? prev : { ...prev, confirmMode: null });
 				const renderMenuConfirmation = (kind, onConfirm, disabled, title) => react.createElement("div", {
-					className: "hud-git-menu-reset-confirm",
+					className: kind === "merge" ? "hud-git-menu-merge-confirm" : "hud-git-menu-reset-confirm",
 					key: kind,
 				},
 					// v0.22.1：二次确认改为「取消在左、确认在右」，与系统对话框按钮顺序一致。
@@ -798,10 +861,50 @@
 						"aria-label": title ? `${t("gitResetConfirm")} — ${title}` : undefined,
 						onClick: onConfirm,
 					}, t("gitResetConfirm")));
+				const executeMerge = () => {
+					if (menu === null || menu.confirmMode !== "merge" || mergeBusy || resetBusy || branchCreateBusy || cherryPickBusy || revertBusy || onMergeCommit === null) return;
+					const target = menu.commit;
+					closeMenu(false);
+					if (target !== null && target !== undefined && typeof target.hash === "string" && target.hash !== "") onMergeCommit(target);
+				};
+				const mergeLabel = currentBranch === null
+					? t("gitMergeToCurrent")
+					: interpolate(t("gitMergeInto"), { branch: currentBranch });
+				const renderMergeItem = () => {
+					if (menu === null) return null;
+					if (menu.confirmMode === "merge") return renderMenuConfirmation("merge", executeMerge, mergeBusy || resetBusy);
+					const disabled = mergeBusy || resetBusy || branchCreateBusy || cherryPickBusy || revertBusy || menu.confirmMode !== null || branchCreate !== null || onMergeCommit === null;
+					return react.createElement("button", {
+						type: "button", role: "menuitem", className: "hud-git-menu-item",
+						ref: (el) => { menuItemRefs.current[3] = el; }, disabled,
+						onClick: () => setMenu((prev) => prev === null ? prev : { ...prev, confirmMode: "merge" }),
+					}, react.createElement(Icon, { name: "git-merge", size: 13 }), react.createElement("span", null, mergeLabel));
+				};
+				/**
+				 * v0.29.0：cherry pick / git revert 菜单项。
+				 * 操作进行中、预检未完成或游离 HEAD 时置灰；git revert 遇到合并提交时也置灰并说明原因。
+				 */
+				const renderCommitActionItem = (key, labelKey, iconName, handler) => {
+					if (menu === null) return null;
+					const preflightBlocked = menu.reset?.code === "operation-in-progress" || menu.reset?.code === "detached-head" || (onResetStatus !== null && menu.reset?.allowed === null);
+					const mergeBlocked = key === "revert" && Array.isArray(menu.commit?.parents) && menu.commit.parents.length > 1;
+					const disabled = mergeBusy || resetBusy || branchCreateBusy || cherryPickBusy || revertBusy || menu.confirmMode !== null || branchCreate !== null || handler === null || preflightBlocked || mergeBlocked;
+					const blockedTitle = menu.reset?.code === "operation-in-progress" ? t("gitOperationInProgress") : menu.reset?.code === "detached-head" ? t("gitCurrentBranchRequired") : mergeBlocked ? t("gitMergeCommitUnsupported") : undefined;
+					return react.createElement("button", {
+						type: "button", role: "menuitem", className: "hud-git-menu-item", key, disabled,
+						title: blockedTitle,
+						onClick: () => {
+							if (disabled) return;
+							const target = menu.commit;
+							closeMenu(false);
+							if (target !== null && target !== undefined && typeof target.hash === "string" && target.hash !== "") handler(target);
+						},
+					}, react.createElement(Icon, { name: iconName, size: 13 }), react.createElement("span", null, t(labelKey)));
+				};
 				/** 「从此处创建分支」：收起态为普通菜单项，展开态在原位替换为 输入框 + 取消/确认图标按钮。 */
 				const cancelBranchCreate = () => {
 					setMenu((prev) => prev === null ? prev : { ...prev, branchCreate: null });
-					menuItemRefs.current[3]?.focus();
+					menuItemRefs.current[5]?.focus();
 				};
 				branchCreateOpenRef.current = branchCreate !== null;
 				const createBranchHere = async () => {
@@ -809,7 +912,7 @@
 					const name = branchCreate.text.trim();
 					if (name === "") return;
 					// 失败时不关闭菜单：输入行保持展开且文本保留，便于改名后重试
-					const succeeded = await onCreateBranch(menu.commit, name);
+					const succeeded = await onCreateBranch(menu.commit, name, branchCreate.switchToNew === true);
 					if (succeeded === true) closeMenu(false);
 				};
 				const renderBranchCreateItem = () => {
@@ -819,52 +922,62 @@
 					if (branchCreate !== null) {
 						const text = branchCreate.text;
 						return react.createElement("div", { className: "hud-git-menu-branch-create", key: "branch-create" },
-							react.createElement("input", {
-								...IME_INPUT_PROPS,
-								type: "text",
-								className: "hud-branch-add-input",
-								value: text,
-								autoFocus: true,
-								disabled: branchCreateBusy,
-								placeholder: t("gitBranchAddPlaceholder"),
-								"aria-label": t("gitBranchCreateHere"),
-								onChange: (event) => setMenu((prev) => prev === null || prev.branchCreate === null || prev.branchCreate === undefined ? prev : { ...prev, branchCreate: { text: event.target.value } }),
-								onKeyDown: (event) => {
-									if (isImeComposing(event)) return;
-									// Enter 不触发创建（按需求仅由「确认」按钮提交）；Escape 交给菜单级处理器取消输入行
-									if (event.key === "Enter") event.preventDefault();
-								},
-							}),
-							react.createElement("button", {
-								type: "button", className: "hud-ic-btn", disabled: branchCreateBusy,
-								title: t("gitCancel"), "aria-label": t("gitCancel"), onClick: cancelBranchCreate,
-							}, react.createElement(Icon, { name: "close", size: 14 })),
-							react.createElement("button", {
-								type: "button", className: "hud-ic-btn", "data-kind": "confirm",
-								title: t("gitBranchAddConfirm"), "aria-label": t("gitBranchAddConfirm"),
-								disabled: text.trim() === "" || branchCreateBusy,
-								onClick: createBranchHere,
-							}, react.createElement(Icon, { name: "check", size: 14 })));
+							react.createElement("div", { className: "hud-git-menu-branch-create-row" },
+								react.createElement("input", {
+									...IME_INPUT_PROPS,
+									type: "text",
+									className: "hud-branch-add-input",
+									value: text,
+									autoFocus: true,
+									disabled: branchCreateBusy,
+									placeholder: t("gitBranchAddPlaceholder"),
+									"aria-label": t("gitBranchCreateHere"),
+									onChange: (event) => setMenu((prev) => prev === null || prev.branchCreate === null || prev.branchCreate === undefined ? prev : { ...prev, branchCreate: { ...prev.branchCreate, text: event.target.value } }),
+									onKeyDown: (event) => {
+										if (isImeComposing(event)) return;
+										// Enter 不触发创建（按需求仅由「确认」按钮提交）；Escape 交给菜单级处理器取消输入行
+										if (event.key === "Enter") event.preventDefault();
+									},
+								}),
+								react.createElement("button", {
+									type: "button", className: "hud-ic-btn", disabled: branchCreateBusy,
+									title: t("gitCancel"), "aria-label": t("gitCancel"), onClick: cancelBranchCreate,
+								}, react.createElement(Icon, { name: "close", size: 14 })),
+								react.createElement("button", {
+									type: "button", className: "hud-ic-btn", "data-kind": "confirm",
+									title: t("gitBranchAddConfirm"), "aria-label": t("gitBranchAddConfirm"),
+									disabled: text.trim() === "" || branchCreateBusy,
+									onClick: createBranchHere,
+								}, react.createElement(Icon, { name: "check", size: 14 }))),
+							react.createElement("label", { className: "hud-branch-switch-option hud-git-menu-branch-switch" },
+								react.createElement("input", {
+									type: "checkbox",
+									className: "hud-branch-switch-checkbox",
+									checked: branchCreate.switchToNew === true,
+									disabled: branchCreateBusy,
+									onChange: (event) => setMenu((prev) => prev === null || prev.branchCreate === null || prev.branchCreate === undefined ? prev : { ...prev, branchCreate: { ...prev.branchCreate, switchToNew: event.target.checked === true } }),
+								}),
+								react.createElement("span", { className: "hud-branch-switch-label" }, t("gitBranchSwitchToNew"))));
 					}
-					const disabled = resetBusy || branchCreateBusy || menu.confirmMode !== null || onCreateBranch === null || blocked;
+					const disabled = mergeBusy || resetBusy || branchCreateBusy || cherryPickBusy || revertBusy || menu.confirmMode !== null || onCreateBranch === null || blocked;
 					return react.createElement("button", {
 						type: "button", role: "menuitem", className: "hud-git-menu-item",
-						ref: (el) => { menuItemRefs.current[3] = el; }, disabled,
+						ref: (el) => { menuItemRefs.current[5] = el; }, disabled,
 						title: blocked ? t("gitBranchCreateBlocked") : undefined,
-						onClick: () => setMenu((prev) => prev === null ? prev : { ...prev, branchCreate: { text: "" } }),
+						onClick: () => setMenu((prev) => prev === null ? prev : { ...prev, branchCreate: { text: "", switchToNew: false } }),
 					}, react.createElement(Icon, { name: "git-branch", size: 13 }), react.createElement("span", null, t("gitBranchCreateHere")));
 				};
 				const executeReset = async (mode) => {
-					if (menu === null || menu.reset?.allowed !== true || menu.confirmMode !== mode || resetBusy || onResetCommit === null) return;
+					if (menu === null || menu.reset?.allowed !== true || menu.confirmMode !== mode || resetBusy || mergeBusy || branchCreateBusy || cherryPickBusy || revertBusy || onResetCommit === null) return;
 					const result = await onResetCommit(menu.commit, mode, menu.reset.revision);
 					if (result === true || result === "stale") closeMenu(false);
 				};
 				const renderResetItem = (mode, labelKey) => {
 					if (menu === null) return null;
 					if (menu.confirmMode === mode) {
-						return renderMenuConfirmation(mode, () => executeReset(mode), resetBusy, mode === "hard" ? t("gitResetHardWarning") : undefined);
+						return renderMenuConfirmation(mode, () => executeReset(mode), resetBusy || mergeBusy || branchCreateBusy || cherryPickBusy || revertBusy, mode === "hard" ? t("gitResetHardWarning") : undefined);
 					}
-					const disabled = resetBusy || menu.reset?.allowed !== true || menu.confirmMode !== null || branchCreate !== null || onResetCommit === null;
+					const disabled = resetBusy || mergeBusy || branchCreateBusy || cherryPickBusy || revertBusy || menu.reset?.allowed !== true || menu.confirmMode !== null || branchCreate !== null || onResetCommit === null;
 					const title = menu.reset?.allowed === true ? undefined : resetAvailabilityText(menu.reset);
 					return react.createElement("button", {
 						type: "button", role: "menuitem", className: "hud-git-menu-item", key: mode, disabled, title,
@@ -886,8 +999,11 @@
 						ref: (el) => { menuItemRefs.current[2] = el; }, onClick: () => runCopy("subject"),
 					}, react.createElement(Icon, { name: "copy" }), react.createElement("span", null, t("copyMessage"))),
 					react.createElement("div", { className: "hud-git-menu-divider" }),
+					renderMergeItem(),
+					renderCommitActionItem("cherry-pick", "gitCherryPick", "cherry-pick", onCherryPick),
 					renderBranchCreateItem(),
 					react.createElement("div", { className: "hud-git-menu-divider" }),
+					renderCommitActionItem("revert", "gitRevertCommit", "revert", onRevertCommit),
 					renderResetItem("soft", "gitResetSoft"),
 					renderResetItem("mixed", "gitResetMixed"),
 					renderResetItem("hard", "gitResetHard"));
@@ -1756,6 +1872,10 @@
 							activityTrailingIcon("IconRightUpOutlineRegular", "\u2197"))));
 			}
 
+			// v0.28.1：分支菜单改成贴在 HUD 面板外侧的浮层，宽度与悬停卡片一致，高度受限后可滚动。
+			const BRANCH_MENU_WIDTH = 260;
+			const BRANCH_MENU_MAX_HEIGHT = 320;
+
 			function GitModule(props) {
 				// 所有 Git 请求与面板轮询共用相同的目标，包括没有代理会话的新主目录。
 				const gitTarget = { sessionId: props.sessionId, cwd: props.cwd,
@@ -1787,7 +1907,10 @@
 					graphPrefetchRef.current = { key: "", at: 0, promise: null };
 					graphLoadSeqRef.current += 1;
 					setGraphOpen(false);
+					setBranchMenu(null);
 					setGraphState({ commits: null, currentBranch: undefined, error: "", hasMore: false, loadingMore: false, loadError: "" });
+					setMergeConflict(null);
+					mergeConflictFillingRef.current = false;
 				}, [graphScopeKey]);
 				/** 页面级合并目标选择器：与提交右键菜单分离，按钮固定在 graph 顶栏下方。 */
 				const [graphMergePicker, setGraphMergePicker] = react.useState(null);
@@ -1796,9 +1919,16 @@
 				const graphMergeBtnRef = react.useRef(null);
 				// v0.22.3：「定位到 Head」按钮的点击序号，递增后由 GitGraphView 滚动到当前 HEAD。
 				const [headLocateNonce, setHeadLocateNonce] = react.useState(0);
+				const [mergeBusy, setMergeBusy] = react.useState(false);
 				const [mergeBranchConfirm, setMergeBranchConfirm] = react.useState(null);
 				const [mergeBranchBusy, setMergeBranchBusy] = react.useState(false);
+				/** v0.29.0：合并冲突弹窗数据（null=关闭）与解决提示词填入中的忙碌态。 */
+				const [mergeConflict, setMergeConflict] = react.useState(null);
+				const [mergeConflictBusy, setMergeConflictBusy] = react.useState(false);
+				const mergeConflictFillingRef = react.useRef(false);
 				const [resetBusy, setResetBusy] = react.useState(false);
+				const [cherryPickBusy, setCherryPickBusy] = react.useState(false);
+				const [revertBusy, setRevertBusy] = react.useState(false);
 				const [branchCreateBusy, setBranchCreateBusy] = react.useState(false);
 				const openBtnRef = react.useRef(null);
 				const closeBtnRef = react.useRef(null);
@@ -1814,15 +1944,24 @@
 				const [branchBusy, setBranchBusy] = react.useState(null);
 				const branchBtnRef = react.useRef(null);
 				const branchMenuRef = react.useRef(null);
+				/** v0.29.0：本次打开分支菜单的触发按钮；支持从 Git 图谱工具栏打开并相对该按钮定位。 */
+				const branchMenuAnchorRef = react.useRef(null);
 				const branchAddInputRef = react.useRef(null);
 				/** 添加分支：输入框展开 / 输入文本 / 提交中 */
 				const [branchAddOpen, setBranchAddOpen] = react.useState(false);
 				const [branchAddText, setBranchAddText] = react.useState("");
 				const [branchAddBusy, setBranchAddBusy] = react.useState(false);
+				/** v0.29.0：创建分支时可勾选创建后切换；默认不切换，保持当前分支。 */
+				const [branchAddSwitch, setBranchAddSwitch] = react.useState(false);
+				/** v0.29.0：分支行内重命名（原分支名 + 当前输入文本）与提交中状态。 */
+				const [branchRename, setBranchRename] = react.useState(null);
+				const [branchRenameBusy, setBranchRenameBusy] = react.useState(false);
 				/** v0.22.0：分支删除的行内二次确认（记录待删分支名）。 */
 				const [branchDeleteConfirm, setBranchDeleteConfirm] = react.useState(null);
 				/** v0.28.0：仓库态标题/分支行的目录信息悬停卡片；与变更文件悬停框共用交互规则。 */
 				const [checkoutTip, setCheckoutTip] = react.useState(null);
+				/** v0.28.1：分支行右侧「...」菜单（查看分支、定位目录、复制路径）。 */
+				const [branchMoreMenu, setBranchMoreMenu] = react.useState(null);
 				const checkoutTipTimer = react.useRef(null);
 				const checkoutTipCloseTimer = react.useRef(null);
 				const checkoutKind = isRepo ? gitCheckoutKindOf(props, branchWorktrees, t) : null;
@@ -1851,6 +1990,7 @@
 				/** 悬停 200ms 后显示双行卡片；卡片移入由自身事件取消延迟收起。 */
 				const showCheckoutTip = (event) => {
 					if (!isRepo || checkoutKind === null) return;
+					if (branchMenu !== null || branchMoreMenu !== null) return;
 					cancelCheckoutTipClose();
 					if (checkoutTip !== null) return;
 					const anchorEl = event?.currentTarget ?? null;
@@ -1878,6 +2018,13 @@
 				};
 
 				const closeMergeBranchConfirm = () => { if (mergeBranchBusy) return; setMergeBranchConfirm(null); };
+				/** v0.29.0：合并冲突弹窗关闭与打开；填入提示词期间禁止关闭。 */
+				const closeMergeConflict = () => { if (mergeConflictFillingRef.current) return; setMergeConflict(null); };
+				const openMergeConflict = (conflict) => {
+					if (mergeConflictFillingRef.current) return;
+					setMergeBranchConfirm(null);
+					setMergeConflict(conflict);
+				};
 				const requestMergeBranch = (target, options, toMain) => {
 					if (target === null || target === undefined || target.available !== true) return;
 					if (options?.sourceAvailable === false) return;
@@ -1911,20 +2058,50 @@
 							} catch { /* 列表刷新失败不阻断成功提示 */ }
 						}
 					} catch (error) {
-						const warnCodes = ["merge-conflict", "local-changes-conflict", "target-dirty", "main-dirty", "target-operation", "main-operation", "operation-in-progress", "detached-head"];
-						toast(gitMergeErrorText(error, t), warnCodes.includes(error?.code) ? "warn" : "error");
+						if (error?.code === "merge-conflict") {
+							// v0.29.0：冲突已自动回滚，改用弹窗列出文件并提供恢复提示词入口。
+							openMergeConflict({
+								kind: "branch",
+								files: Array.isArray(error.files) ? error.files : [],
+								sourceBranch: current.sourceBranch,
+								targetBranch: current.targetBranch,
+								targetPath: current.targetPath,
+								targetMain: current.targetMain,
+								targetTemporary: current.targetTemporary,
+							});
+						} else {
+							const warnCodes = ["local-changes-conflict", "target-dirty", "main-dirty", "target-operation", "main-operation", "operation-in-progress", "detached-head"];
+							toast(gitMergeErrorText(error, t), warnCodes.includes(error?.code) ? "warn" : "error");
+						}
 					} finally {
 						setMergeBranchBusy(false);
 					}
 				};
-				const openBranchMenu = (event) => {
-					event.stopPropagation(); // 避免触发模块折叠
+				const openBranchMenu = (event, anchorOverride) => {
+					event?.stopPropagation?.(); // 避免触发模块折叠
 					clearCheckoutTipNow();
-					// 打开即 hidden（ready=false）：位置由修正 effect 在列表加载完成后一次性算定再显示，杜绝闪现
-					const rect = event.currentTarget.getBoundingClientRect();
-					setBranchMenu({ top: rect.bottom + 4, left: rect.left, ready: false });
+					const anchorEl = anchorOverride ?? event?.currentTarget ?? branchBtnRef.current ?? null;
+					branchMenuAnchorRef.current = anchorEl;
+					// v0.28.1：与会话等悬停框一致，优先贴在 HUD 面板外侧；没有外侧空间时回退到旧的下方浮层。
+					const outside = hudOutsideTipStyle(anchorEl, BRANCH_MENU_WIDTH);
+					if (outside !== null) {
+						setBranchMenu({ ...outside, outside: true, ready: true });
+					} else {
+						const rect = typeof anchorEl?.getBoundingClientRect === "function" ? anchorEl.getBoundingClientRect() : null;
+						const top = Number.isFinite(rect?.bottom) ? rect.bottom + 4 : 8;
+						const left = Number.isFinite(rect?.left) ? rect.left : 8;
+						// 打开即 hidden（ready=false）：位置由修正 effect 在列表加载完成后一次性算定再显示，杜绝闪现
+						setBranchMenu({ top, left, outside: false, ready: false });
+					}
+					setBranchMoreMenu(null);
 					setBranchList(null);
 					setBranchError("");
+					setBranchAddOpen(false);
+					setBranchAddText("");
+					setBranchAddBusy(false);
+					setBranchAddSwitch(false);
+					setBranchRename(null);
+					setBranchRenameBusy(false);
 					const mergeRequest = ++branchMergeReq.current;
 					setBranchMergeOptions(null);
 					call("git/merge-options", gitTarget)
@@ -1942,17 +2119,64 @@
 					if (branchMenu !== null) { closeBranchMenu(); return; }
 					openBranchMenu(event);
 				};
-				const closeBranchMenu = () => { branchMergeReq.current += 1; setBranchMenu(null); setBranchList(null); setBranchError(""); setBranchDeleteConfirm(null); setBranchMergeOptions(null); };
-				const resetBranchAdd = () => { setBranchAddOpen(false); setBranchAddText(""); setBranchAddBusy(false); };
+				const closeBranchMenu = () => { branchMenuAnchorRef.current = null; branchMergeReq.current += 1; setBranchMenu(null); setBranchList(null); setBranchError(""); setBranchDeleteConfirm(null); setBranchMergeOptions(null); setBranchAddOpen(false); setBranchAddText(""); setBranchAddBusy(false); setBranchAddSwitch(false); setBranchRename(null); setBranchRenameBusy(false); };
+				/** v0.28.1：展开分支行右侧「...」菜单，含查看分支与官方目录操作。 */
+				const openBranchMoreMenu = (event) => {
+					event?.preventDefault?.();
+					event?.stopPropagation?.();
+					clearCheckoutTipNow();
+					closeBranchMenu();
+					const anchor = menuAnchorFrom(event);
+					setBranchMoreMenu({ x: anchor.x, y: anchor.y });
+				};
+				/** v0.28.1：在文件管理器中定位当前仓库目录（与会话面板目录菜单同一能力）。 */
+				const revealCheckoutRoot = async () => {
+					if (checkoutPath === "") return;
+					const failure = (error) => toast(interpolate(t("outputsRevealFailed"), { detail: error?.message ?? String(error) }), "error");
+					try {
+						const result = await officialRequestPathAction(ctx, checkoutPath, { action: "reveal" });
+						if (result === undefined || result?.ok !== false) return;
+					} catch { /* 官方失败时继续走下面的宿主路由 */ }
+					if (props.git?.prefix === undefined || props.git.prefix === "") {
+						try {
+							await call("workspace/reveal-dir", { ...gitTarget, path: "." });
+							return;
+						} catch (error) {
+							if (!/unknown method/i.test(String(error?.message ?? error))) { failure(error); return; }
+						}
+					}
+					try { await call("workspace/reveal", { path: checkoutPath }); return; } catch (error) { failure(error); }
+				};
+				const resetBranchAdd = () => { setBranchAddOpen(false); setBranchAddText(""); setBranchAddBusy(false); setBranchAddSwitch(false); };
 				const cancelBranchAdd = (event) => { event?.stopPropagation?.(); resetBranchAdd(); };
+				const startBranchAdd = (event) => {
+					event?.stopPropagation?.();
+					if (branchBusy !== null) return;
+					setBranchRename(null);
+					setBranchDeleteConfirm(null);
+					setBranchAddOpen(true);
+				};
+				const cancelBranchRename = (event) => {
+					event?.stopPropagation?.();
+					if (branchRenameBusy) return;
+					setBranchRename(null);
+				};
+				const startBranchRename = (name) => {
+					if (branchBusy !== null || branchRenameBusy) return;
+					resetBranchAdd();
+					setBranchDeleteConfirm(null);
+					setBranchRename({ name, text: name });
+				};
 				const createBranch = async () => {
 					const name = branchAddText.trim();
 					if (name === "" || branchAddBusy) return;
+					const shouldSwitch = branchAddSwitch === true;
 					setBranchAddBusy(true);
 					try {
-						const snapshot = await call("git/create-branch", { ...gitTarget, deferSnapshot: true, branch: name });
+						const snapshot = await call("git/create-branch", { ...gitTarget, deferSnapshot: true, branch: name, switch: shouldSwitch });
 						emitGitResult(snapshot);
-						toast(interpolate(t("gitBranchCreated"), { branch: name }), "success");
+						toast(interpolate(t(shouldSwitch ? "gitBranchCreated" : "gitBranchCreatedKept"), { branch: name }), "success");
+						if (graphOpen) await refreshGraphHome();
 						closeBranchMenu();
 						resetBranchAdd();
 					} catch (error) {
@@ -1973,6 +2197,7 @@
 						const snapshot = await call("git/checkout", { ...gitTarget, deferSnapshot: true, branch: name });
 						emitGitResult(snapshot);
 						toast(interpolate(t("gitBranchSwitched"), { branch: name }), "success");
+						if (graphOpen) await refreshGraphHome();
 					} catch (error) {
 						if (error?.code === "local-changes-conflict") {
 							const files = Array.isArray(error.files) ? error.files.join("、") : "";
@@ -1998,9 +2223,39 @@
 						toast(interpolate(t("gitBranchDeleted"), { branch: name }), "success");
 						setBranchDeleteConfirm(null);
 						setBranchList((prev) => (Array.isArray(prev) ? prev.filter((item) => item !== name) : prev));
+						if (graphOpen) await refreshGraphHome();
 					} catch (error) {
 						toast(interpolate(t("gitBranchDeleteFailed"), { detail: error?.message ?? String(error) }), "error");
 					} finally {
+						setBranchBusy(null);
+					}
+				};
+				/** v0.29.0：分支行内重命名。成功后保留菜单并刷新分组与当前分支标记，失败保留输入便于重试。 */
+				const renameBranch = async () => {
+					if (branchRename === null || branchRenameBusy || branchBusy !== null) return;
+					const from = branchRename.name;
+					const to = branchRename.text.trim();
+					if (to === from) { setBranchRename(null); return; }
+					if (to === "") return;
+					setBranchBusy(from);
+					setBranchRenameBusy(true);
+					try {
+						const snapshot = await call("git/rename-branch", { ...gitTarget, deferSnapshot: true, branch: from, nextBranch: to });
+						emitGitResult(snapshot);
+						toast(interpolate(t("gitBranchRenamed"), { from, to }), "success");
+						setBranchRename(null);
+						setBranchList((prev) => (Array.isArray(prev) ? prev.map((item) => (item === from ? to : item)).sort() : prev));
+						// 工作树分组与当前分支标记以宿主为准；刷新失败时保留本地更名结果。
+						try {
+							const body = await call("git/branches", gitTarget);
+							if (Array.isArray(body?.branches)) setBranchList(body.branches);
+							if (Array.isArray(body?.worktrees)) setBranchWorktrees(body.worktrees);
+						} catch { /* 下次打开菜单会重新读取 */ }
+						if (graphOpen) await refreshGraphHome();
+					} catch (error) {
+						toast(interpolate(t("gitBranchRenameFailed"), { detail: error?.message ?? String(error) }), "error");
+					} finally {
+						setBranchRenameBusy(false);
 						setBranchBusy(null);
 					}
 				};
@@ -2067,9 +2322,16 @@
 				react.useEffect(() => {
 					if (!props.fold && isRepo) return undefined;
 					setBranchMenu(null);
+					setBranchMoreMenu(null);
 					setBranchList(null);
 					setBranchError("");
 					setBranchDeleteConfirm(null);
+					setBranchAddOpen(false);
+					setBranchAddText("");
+					setBranchAddBusy(false);
+					setBranchAddSwitch(false);
+					setBranchRename(null);
+					setBranchRenameBusy(false);
 					branchMergeReq.current += 1;
 					setBranchMergeOptions(null);
 					return undefined;
@@ -2082,21 +2344,32 @@
 				// 菜单打开期间：点击外部 / Escape 关闭
 				react.useEffect(() => {
 					if (branchMenu === null) return undefined;
-					const onDown = (event) => {
-						const target = event.target;
-						if (target instanceof Element && target.closest(".hud-branch-menu,.hud-branch-switch,.hud-git-branch-row") !== null) return;
+				const onDown = (event) => {
+					const target = event.target;
+					if (target instanceof Element && target.closest(".hud-branch-menu,.hud-branch-switch,.hud-git-branch-row,.hud-git-branch-more,.hud-graph-branch-btn") !== null) {
+						// v0.29.0：输入框展开时，点击输入框与取消/确认按钮以外的菜单区域退出编辑态。
+						if (branchAddOpen === true && target.closest(".hud-branch-add") === null) resetBranchAdd();
+						if (branchRename !== null && target.closest(".hud-branch-rename") === null) cancelBranchRename();
+						return;
+					}
+					closeBranchMenu();
+				};
+					const onKey = (event) => {
+						if (isImeComposing(event)) return;
+						if (event.key !== "Escape") return;
+						if (branchRename !== null) { cancelBranchRename(); return; }
 						closeBranchMenu();
 					};
-					const onKey = (event) => { if (isImeComposing(event)) return; if (event.key === "Escape") closeBranchMenu(); };
 					document.addEventListener("mousedown", onDown);
 					document.addEventListener("keydown", onKey);
 					return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
-				}, [branchMenu]);
+				}, [branchMenu, branchAddOpen, branchRename, branchRenameBusy]);
 				// 菜单位置按视口边界修正：优先按钮下方；底部溢出翻转到按钮上方；水平方向钳制在视口内
 				react.useEffect(() => {
 					if (branchMenu === null) return undefined;
+					if (branchMenu.outside === true) return undefined;
 					const menu = branchMenuRef.current;
-					const btn = branchBtnRef.current;
+					const btn = branchMenuAnchorRef.current ?? branchBtnRef.current;
 					const viewportW = window.innerWidth;
 					const viewportH = window.innerHeight;
 					if (menu === null || btn === null || viewportW <= 0) return undefined;
@@ -2107,6 +2380,7 @@
 					const left = Math.min(Math.max(8, b.left), Math.max(8, viewportW - m.width - 8));
 					const ready = branchList !== null || branchError !== "";
 					setBranchMenu((prev) => {
+						if (prev !== null && prev.outside === true) return prev;
 						if (prev !== null && prev.top === top && prev.left === left && prev.ready === ready) return prev;
 						return prev === null ? prev : { ...prev, top, left, ready };
 					});
@@ -2124,6 +2398,9 @@
 				const graphErrorText = (error) => error?.status === 401 || error?.status === 403 || error?.code === "forbidden"
 					? t("gitErrorForbidden") : error?.message ?? String(error);
 				const graphCurrentBranch = graphState.currentBranch === undefined ? (props.git?.branch ?? null) : graphState.currentBranch;
+				const graphBranchLabel = typeof graphCurrentBranch === "string" && graphCurrentBranch !== ""
+					? graphCurrentBranch
+					: checkoutHeadText;
 				const closeGraphMergePicker = (refocus) => {
 					graphMergePickerReq.current += 1;
 					setGraphMergePicker(null);
@@ -2131,7 +2408,7 @@
 				};
 				/** 打开页面级目标选择器；它不依赖任何提交，只合并当前分支。 */
 				const openGraphMergePicker = (event) => {
-					if (graphCurrentBranch === null || graphState.commits === null || (Array.isArray(graphState.commits) && graphState.commits.length === 0) || resetBusy || branchCreateBusy) return;
+					if (graphCurrentBranch === null || graphState.commits === null || (Array.isArray(graphState.commits) && graphState.commits.length === 0) || mergeBusy || resetBusy || branchCreateBusy) return;
 					const rect = event?.currentTarget?.getBoundingClientRect?.();
 					const margin = 8;
 					const menuW = 260;
@@ -2250,6 +2527,7 @@
 					graphPrefetchRef.current = { key: graphScopeKey, at: now, promise };
 				};
 				const openGraph = async () => {
+					closeBranchMenu();
 					closeGraphMergePicker(false);
 					setGraphOpen(true);
 					// v0.22.3 修复：每次打开都回到最新提交（顶部）。定位序号必须归零，
@@ -2295,21 +2573,149 @@
 						setGraphState((prev) => ({ ...prev, loadingMore: false, loadError: graphErrorText(error) }));
 					}
 				};
-				const closeGraph = () => { closeGraphMergePicker(false); setGraphOpen(false); };
+				const closeGraph = () => { closeBranchMenu(); closeGraphMergePicker(false); setGraphOpen(false); };
 				// v0.21.1：git graph 弹窗同样改用安全遮罩关闭（拖选提交信息不会误关）。
 				const graphOverlayDismiss = useOverlayDismiss(closeGraph);
 				const mergeBranchDismiss = useOverlayDismiss(closeMergeBranchConfirm, mergeBranchConfirm !== null);
-				/** 基于所选提交创建分支并切换：成功后刷新 git 快照与 graph 首页；失败返回 false，由右键菜单保持输入行展开。 */
-				const doCreateBranchHere = async (commit, name) => {
+				const mergeConflictDismiss = useOverlayDismiss(closeMergeConflict, mergeConflict !== null);
+				/** v0.29.0：把解决冲突提示词以草稿形式填入当前会话输入框，不自动发送。 */
+				const resolveMergeConflict = async () => {
+					if (mergeConflict === null || mergeConflictFillingRef.current) return;
+					const conflict = mergeConflict;
+					const targetSession = typeof props.sendSessionId === "string" && props.sendSessionId !== "" ? props.sendSessionId : props.sessionId;
+					const prompt = mergeConflictPromptText(conflict, t);
+					mergeConflictFillingRef.current = true;
+					setMergeConflictBusy(true);
+					try {
+						const inserted = await appendToComposer(targetSession, prompt);
+						if (!inserted) {
+							toast(t("gitConflictPromptFailed"), "error");
+							return;
+						}
+						// 解决提示词填入后收起所有 Git 弹窗，直接露出当前或新建会话的输入框。
+						setMergeConflict(null);
+						setMergeBranchConfirm(null);
+						setBranchMoreMenu(null);
+						setMenu(null);
+						setConfirm(null);
+						setCommitMenu(null);
+						setCommitOpen(false);
+						closeGraph();
+						toast(t("gitConflictPromptSent"), "success");
+					} finally {
+						mergeConflictFillingRef.current = false;
+						setMergeConflictBusy(false);
+					}
+				};
+				/** 合并指定提交到当前分支：成功后刷新 git 快照与 graph 首页；冲突打开恢复弹窗，本地修改等 host 结构化错误转友好 toast。 */
+				const doMergeCommit = async (commit) => {
+					if (mergeBusy) return;
+					const hash = commit?.hash ?? "";
+					if (hash === "") return;
+					setMergeBusy(true);
+					try {
+						const body = await call("git/merge-commit", { ...gitTarget, deferSnapshot: true, commit: hash });
+						emitGitResult(body);
+						if (body.upToDate === true) {
+							toast(interpolate(t("gitMergeUpToDate"), { commit: hash.slice(0, 7) }), "warn");
+						} else {
+							toast(interpolate(t("gitMergeDone"), { commit: hash.slice(0, 7) }), "success");
+						}
+						// 合并改变了历史：重置 graph 到首页（追加页基于旧 offset 已失效）
+						try {
+							const page = await fetchGraphPage(0);
+							setGraphState({ commits: page.commits, currentBranch: graphBranchOf(page), error: "", hasMore: page.hasMore === true, loadingMore: false, loadError: "" });
+						} catch { /* 列表刷新失败不阻断成功提示 */ }
+					} catch (error) {
+						if (error?.code === "local-changes-conflict") {
+							const files = Array.isArray(error.files) ? error.files.join("、") : "";
+							toast(interpolate(t("gitMergeLocalChanges"), { files }), "warn");
+						} else if (error?.code === "merge-conflict") {
+							openMergeConflict({
+								kind: "commit",
+								files: Array.isArray(error.files) ? error.files : [],
+								commit: hash,
+								branch: typeof props.git?.branch === "string" ? props.git.branch : "",
+							});
+						} else {
+							toast(interpolate(t("gitMergeFailed"), { detail: error?.message ?? String(error) }), "error");
+						}
+					} finally {
+						setMergeBusy(false);
+					}
+				};
+				/** v0.29.0：Cherry pick / revert 后回到图谱首页，失败不阻断已完成的操作提示。 */
+				const refreshGraphHome = async () => {
+					try {
+						const page = await fetchGraphPage(0);
+						setGraphState({ commits: page.commits, currentBranch: graphBranchOf(page), error: "", hasMore: page.hasMore === true, loadingMore: false, loadError: "" });
+					} catch { /* 图刷新失败不阻断已完成的提示 */ }
+				};
+				const graphCommitActionWarnCodes = ["revert-conflict", "local-changes-conflict", "operation-in-progress", "detached-head", "merge-commit", "commit-missing"];
+				/** v0.29.0：将所选提交 cherry pick 到当前分支；冲突、空改动与本地修改由 host 结构化回传。 */
+				const doCherryPickCommit = async (commit) => {
+					if (cherryPickBusy || mergeBusy || resetBusy || branchCreateBusy || revertBusy) return;
+					const hash = commit?.hash ?? "";
+					if (hash === "") return;
+					setCherryPickBusy(true);
+					try {
+						const body = await call("git/cherry-pick", { ...gitTarget, deferSnapshot: true, commit: hash });
+						emitGitResult(body);
+						if (body.empty === true) toast(interpolate(t("gitCherryPickEmpty"), { commit: hash.slice(0, 7) }), "warn");
+						else toast(interpolate(t("gitCherryPickDone"), { commit: hash.slice(0, 7) }), "success");
+						await refreshGraphHome();
+					} catch (error) {
+						if (error?.code === "cherry-pick-conflict") {
+							// v0.29.0：冲突已自动回滚，打开与合并冲突一致的恢复弹窗。
+							openMergeConflict({
+								kind: "cherry-pick",
+								files: Array.isArray(error.files) ? error.files : [],
+								commit: hash,
+								branch: typeof props.git?.branch === "string" ? props.git.branch : "",
+							});
+						} else {
+							toast(gitCommitActionErrorText(error, t, "cherry-pick"), graphCommitActionWarnCodes.includes(error?.code) ? "warn" : "error");
+						}
+					} finally {
+						setCherryPickBusy(false);
+					}
+				};
+				/** v0.29.0：对所选提交执行 git revert；成功后刷新 git 快照与图谱首页。 */
+				const doRevertCommit = async (commit) => {
+					if (revertBusy || mergeBusy || resetBusy || branchCreateBusy || cherryPickBusy) return;
+					const hash = commit?.hash ?? "";
+					if (hash === "") return;
+					setRevertBusy(true);
+					try {
+						const body = await call("git/revert", { ...gitTarget, deferSnapshot: true, commit: hash });
+						emitGitResult(body);
+						if (body.empty === true) toast(interpolate(t("gitRevertCommitEmpty"), { commit: hash.slice(0, 7) }), "warn");
+						else toast(interpolate(t("gitRevertCommitDone"), { commit: hash.slice(0, 7) }), "success");
+						await refreshGraphHome();
+					} catch (error) {
+						if (error?.code === "commit-missing") {
+							toast(gitCommitActionErrorText(error, t, "revert"), "warn");
+							// 所选提交已不存在：提示后刷新图谱，移除过期提交行。
+							await refreshGraphHome();
+						} else {
+							toast(gitCommitActionErrorText(error, t, "revert"), graphCommitActionWarnCodes.includes(error?.code) ? "warn" : "error");
+						}
+					} finally {
+						setRevertBusy(false);
+					}
+				};
+				/** 基于所选提交创建分支：默认不切换，勾选后切换；成功后刷新 git 快照与 graph 首页，失败返回 false 保持输入行展开。 */
+				const doCreateBranchHere = async (commit, name, shouldSwitch = false) => {
 					if (branchCreateBusy) return false;
 					const hash = commit?.hash ?? "";
 					if (hash === "" || name === "") return false;
+					const switchToNew = shouldSwitch === true;
 					setBranchCreateBusy(true);
 					try {
-						const body = await call("git/create-branch", { ...gitTarget, deferSnapshot: true, branch: name, commit: hash });
+						const body = await call("git/create-branch", { ...gitTarget, deferSnapshot: true, branch: name, commit: hash, switch: switchToNew });
 						emitGitResult(body);
-						toast(interpolate(t("gitBranchCreatedHere"), { branch: name, commit: hash.slice(0, 7) }), "success");
-						// 已切到新分支：旧分页偏移失效，图回到首页以显示新的当前分支标签
+						toast(interpolate(t(switchToNew ? "gitBranchCreatedHere" : "gitBranchCreatedHereKept"), { branch: name, commit: hash.slice(0, 7) }), "success");
+						// 刷新图首页以显示新分支标签；未切换时当前分支保持不变
 						try {
 							const page = await fetchGraphPage(0);
 							setGraphState({ commits: page.commits, currentBranch: graphBranchOf(page), error: "", hasMore: page.hasMore === true, loadingMore: false, loadError: "" });
@@ -2372,7 +2778,7 @@
 				const graphMergeLabel = graphCurrentBranch === null
 					? t("gitMergeCurrentIntoEmpty")
 					: interpolate(t("gitMergeCurrentInto"), { branch: graphCurrentBranch });
-				const graphMergeDisabled = graphCurrentBranch === null || !graphCommitsReady || resetBusy || branchCreateBusy;
+				const graphMergeDisabled = graphCurrentBranch === null || !graphCommitsReady || mergeBusy || resetBusy || branchCreateBusy || cherryPickBusy || revertBusy;
 				let modal = null;
 				if (graphOpen) {
 					modal = react.createElement("div", {
@@ -2394,7 +2800,7 @@
 									className: "hud-modal-close",
 									onClick: closeGraph,
 								}, t("closeModal"))),
-							// 标题栏下方一行：左侧「定位到 Head」，右侧「将当前分支合并到…」。
+							// 标题栏下方一行：依次为「定位到 Head」、「分支」和「将当前分支合并到…」。
 							react.createElement("div", { className: "hud-git-graph-toolbar" },
 								react.createElement("button", {
 									type: "button",
@@ -2404,6 +2810,16 @@
 									disabled: !graphCommitsReady,
 									onClick: () => setHeadLocateNonce((prev) => prev + 1),
 								}, t("gitGraphLocateHead")),
+								react.createElement("button", {
+									type: "button",
+									className: "hud-btn-small hud-graph-branch-btn",
+									title: t("gitBranchSwitch"),
+									"aria-haspopup": "menu",
+									"aria-expanded": branchMenu !== null,
+									disabled: writing !== null,
+									onClick: toggleBranchMenu,
+								}, react.createElement(Icon, { name: "git-branch", size: 13 }),
+									react.createElement("span", { className: "hud-graph-branch-label" }, graphBranchLabel)),
 								react.createElement("button", {
 									type: "button", ref: graphMergeBtnRef, className: "hud-btn-small hud-git-merge-current-btn",
 									title: graphCurrentBranch === null ? t("gitMergeDetached") : graphMergeLabel,
@@ -2429,10 +2845,16 @@
 										loadingMore: graphState.loadingMore,
 										loadError: graphState.loadError,
 										onLoadMore: () => loadMore(),
+										onMergeCommit: (commit) => doMergeCommit(commit),
+										mergeBusy,
+										onCherryPick: (commit) => doCherryPickCommit(commit),
+										cherryPickBusy,
+										onRevertCommit: (commit) => doRevertCommit(commit),
+										revertBusy,
 										onResetStatus: (commit) => call("git/reset-status", { ...gitTarget, commit: commit.hash }),
 										onResetCommit: doResetCommit,
 										resetBusy,
-										onCreateBranch: (commit, name) => doCreateBranchHere(commit, name),
+										onCreateBranch: (commit, name, shouldSwitch) => doCreateBranchHere(commit, name, shouldSwitch),
 										branchCreateBusy,
 										locateHeadNonce: headLocateNonce,
 										mergePickerOpen: graphMergePicker !== null,
@@ -3043,21 +3465,17 @@
 					const request = new AbortController();
 					aiRequestRef.current = request;
 					setAiBusy(true);
-					// 宿主的 60 秒限时仅覆盖模型。额外留出读取 Git 与响应传输的时间。
-					const timer = globalThis.setTimeout(() => request.abort(), 75000);
 					try {
-						// 桌面转发层可能不响应 abort，主动结束等待，避免按钮一直置灰。
+						// v0.28.1：生成等待时间不设上限，用户可随时取消；桌面转发层不响应 abort 时也立即结束等待。
 						const canceled = new Promise((_, reject) => {
-							request.signal.addEventListener("abort", () => reject(new Error(t("gitAiTimeout"))), { once: true });
-						});
+							request.signal.addEventListener("abort", () => reject(Object.assign(new Error(t("gitAiCanceled")), { code: "commit-ai-canceled" })), { once: true });
+						});   
 						const body = await Promise.race([call("git/commit-ai", gitTarget, request.signal), canceled]);
 						if (aiRequestRef.current === request) setCommitMessage((body.message ?? "").trim());
 					} catch (error) {
 						if (aiRequestRef.current !== request) return;
-						const timeout = request.signal.aborted || error?.code === "commit-ai-timeout";
-						toast(timeout ? t("gitAiTimeout") : interpolate(t("gitAiFailed"), { detail: error?.message ?? String(error) }), "error");
+						toast(interpolate(t("gitAiFailed"), { detail: error?.message ?? String(error) }), "error");
 					} finally {
-						globalThis.clearTimeout(timer);
 						if (aiRequestRef.current === request) {
 							aiRequestRef.current = null;
 							setAiBusy(false);
@@ -3154,7 +3572,7 @@
 					group === "staged"
 						? renderRowAction("unstage-folder", "minus", t("gitRemoveFromStage"), () => doUnstagePaths(files.map((file) => file.path)))
 						: [
-							renderRowAction("stage-folder", "plus", t("gitAddToStage"), () => doStagePaths(files.map((file) => file.path))),
+							renderRowAction("stage-folder", "plus", t("gitAddFolderToStage"), () => doStagePaths(files.map((file) => file.path))),
 							renderRowAction("revert-folder", "revert", t("gitRevertOption"), () => openRevertPathsConfirm(files)),
 						],
 					// v0.24.3：最右侧的「···」打开该文件夹的右键菜单。
@@ -3345,7 +3763,7 @@
 							...extraActions,
 						]
 						: [
-							menuItem("stage", "plus", t("gitAddToStage"), () => {
+							menuItem("stage", "plus", isDirMenu ? t("gitAddFolderToStage") : t("gitAddToStage"), () => {
 								if (isDirMenu) doStagePaths(dirFiles.map((file) => file.path));
 								else doStage(menu.file);
 							}),
@@ -3458,7 +3876,6 @@
 							react.createElement("div", { className: "hud-modal-body hud-commit-modal-body" },
 								react.createElement("div", { className: "hud-confirm-body" },
 									// v0.20.0：AI 生成提示词区域（默认折叠），位于暂存数量与提交信息输入框上方。
-									react.createElement(CommitPromptSection, null),
 									react.createElement("div", { className: "hud-commit-note" },
 										// v0.21.1：无暂存变更时给出明确空态，避免用户把置灰按钮当成故障
 										commitChecking ? t("gitLoading") : stagedCount === 0
@@ -3483,19 +3900,29 @@
 										},
 									}),
 									react.createElement("div", { className: "hud-commit-actions" },
-										react.createElement("button", {
-											ref: aiButtonRef,
-											type: "button",
-											className: aiConfirming ? "hud-btn-ai hud-btn-ai-confirm" : "hud-btn-ai",
-											// v0.21.1：没有暂存变更时弹窗仍可打开（用于查看/修改提示词），
-											// 但 AI generate 与 commit 置灰不可点。
-											disabled: commitChecking || aiBusy || stagedCount === 0,
-											title: commitChecking ? t("gitLoading") : stagedCount === 0 ? t("gitCommitEmptyStaged") : aiConfirming ? t("gitAiConfirm") : t("gitAiGenerate"),
-											"aria-label": aiConfirming ? t("gitAiConfirm") : t("gitAiGenerate"),
-											onClick: onAiGenerateClick,
-										},
-											react.createElement(Icon, { name: "ai-generate-sparkle", color: "inherit" }),
-											aiBusy ? t("gitAiGenerating") : aiConfirming ? t("gitAiConfirm") : t("gitAiGenerate")),
+										// v0.28.1：生成中按钮切换为可点击的取消生成，等待时间不设上限。
+										aiBusy
+											? react.createElement("button", {
+												ref: aiButtonRef,
+												type: "button",
+												className: "hud-btn-small hud-commit-ai-cancel",
+												title: t("gitAiCancel"),
+												"aria-label": t("gitAiCancel"),
+												onClick: cancelAiRequest,
+											}, react.createElement(Icon, { name: "close", size: 13 }), t("gitAiCancel"))
+											: react.createElement("button", {
+												ref: aiButtonRef,
+												type: "button",
+												className: aiConfirming ? "hud-btn-ai hud-btn-ai-confirm" : "hud-btn-ai",
+												// v0.21.1：没有暂存变更时弹窗仍可打开（用于查看/修改提示词），
+												// 但 AI generate 与 commit 置灰不可点。
+												disabled: commitChecking || aiBusy || stagedCount === 0,
+												title: commitChecking ? t("gitLoading") : stagedCount === 0 ? t("gitCommitEmptyStaged") : aiConfirming ? t("gitAiConfirm") : t("gitAiGenerate"),
+												"aria-label": aiConfirming ? t("gitAiConfirm") : t("gitAiGenerate"),
+												onClick: onAiGenerateClick,
+											},
+												react.createElement(Icon, { name: "ai-generate-sparkle", color: "inherit" }),
+												aiConfirming ? t("gitAiConfirm") : t("gitAiGenerate")),
 										react.createElement("div", { className: "hud-split hud-commit-split", ref: commitSplitRef },
 											react.createElement("button", {
 												type: "button",
@@ -3704,23 +4131,105 @@
 								react.createElement("div", { className: "hud-confirm-actions" },
 									react.createElement("button", { type: "button", className: "hud-btn-small", onClick: closeMergeBranchConfirm, disabled: mergeBranchBusy }, t("gitCancel")),
 									react.createElement("button", { type: "button", className: "hud-btn-small hud-git-merge-submit", onClick: () => { void confirmMergeBranch(); }, disabled: mergeBranchBusy }, mergeBranchBusy ? t("gitBusy") : t("gitMergeConfirm")))))));
-				
-				const repoBranchRow = isRepo ? react.createElement("button", {
-					type: "button",
-					ref: branchBtnRef,
-					className: "hud-git-branch-row",
-					title: t("gitBranchSwitch"),
-					"aria-haspopup": "menu",
-					"aria-expanded": branchMenu !== null,
-					disabled: writing !== null,
-					onClick: toggleBranchMenu,
-					onMouseEnter: showCheckoutTip,
-					onMouseLeave: scheduleCheckoutTipClose,
+				const conflictFiles = mergeConflict === null || !Array.isArray(mergeConflict.files) ? [] : mergeConflict.files;
+				const conflictIsCherryPick = mergeConflict?.kind === "cherry-pick";
+				const conflictIsCommitBased = mergeConflict !== null && (mergeConflict.kind === "commit" || mergeConflict.kind === "cherry-pick");
+				const conflictTitle = t(conflictIsCherryPick ? "gitCherryPickConflictTitle" : "gitConflictTitle");
+				const conflictNotice = t(conflictIsCherryPick ? "gitCherryPickConflictNotice" : "gitConflictNotice");
+				const conflictAbandonLabel = t(conflictIsCherryPick ? "gitCherryPickAbandon" : "gitConflictAbandon");
+				const mergeConflictModal = mergeConflict === null ? null : react.createElement("div", {
+					className: "hud-modal",
+					role: "dialog",
+					"aria-modal": "true",
+					"aria-label": conflictTitle,
+					...mergeConflictDismiss,
 				},
-					// v0.28.0：与下方官方入口行保持一致，使用 16px 图标列与 8px 间距。
-					react.createElement(Icon, { name: "git-branch", size: 16 }),
-					react.createElement("span", { className: "hud-git-branch-row-name" }, checkoutHeadText),
-					react.createElement("span", { className: "hud-git-branch-row-kind" }, checkoutKind?.label ?? "")) : null;
+					react.createElement("div", { className: "hud-modal-card hud-modal-card-sm hud-git-merge-modal hud-git-conflict-modal", "data-hud-dialog": "merge-conflict", onClick: (event) => event.stopPropagation() },
+						react.createElement("div", { className: "hud-modal-head" },
+							react.createElement(Icon, { name: conflictIsCherryPick ? "cherry-pick" : "git-merge", size: 13 }),
+							react.createElement("span", { className: "hud-modal-title" }, conflictTitle),
+							react.createElement("button", { type: "button", className: "hud-modal-close", onClick: closeMergeConflict, disabled: mergeConflictBusy }, t("closeModal"))),
+						react.createElement("div", { className: "hud-modal-body" },
+							react.createElement("div", { className: "hud-confirm-body" },
+								react.createElement("div", { className: "hud-git-merge-route" },
+									react.createElement("span", { className: "hud-git-merge-branch" }, conflictIsCommitBased ? String(mergeConflict.commit ?? "").slice(0, 7) : mergeConflict.sourceBranch),
+									react.createElement("span", { className: "hud-git-merge-arrow", "aria-hidden": "true" }, "→"),
+									react.createElement("span", { className: "hud-git-merge-branch" }, conflictIsCommitBased ? (mergeConflict.branch || t("gitMergeReasonCurrent")) : mergeConflict.targetBranch)),
+								mergeConflict.kind !== "branch" || mergeConflict.targetPath === "" ? null : react.createElement("div", { className: "hud-git-merge-path" },
+									react.createElement("span", { className: "hud-git-merge-path-label" }, mergeConflict.targetMain ? t("gitMergePathMain") : t("gitMergePathTarget")),
+									react.createElement("span", { className: "hud-git-merge-path-value" }, mergeConflict.targetPath)),
+								mergeConflict.kind === "branch" && mergeConflict.targetTemporary ? react.createElement("div", { className: "hud-confirm-note" }, t("gitMergeTemporaryNote")) : null,
+								react.createElement("div", { className: "hud-confirm-note" }, conflictNotice),
+								react.createElement("div", { className: "hud-git-group" },
+									react.createElement("span", null, t("gitConflictFiles")),
+									react.createElement("span", { className: "hud-git-group-count" }, String(conflictFiles.length))),
+								react.createElement("div", { className: "hud-confirm-list" }, conflictFiles.length === 0
+									? react.createElement("span", null, t("gitMergeNoConflictFiles"))
+									: conflictFiles.map((file) => react.createElement("span", { key: file, className: "hud-git-conflict-file" }, file))),
+								react.createElement("div", { className: "hud-confirm-actions" },
+									react.createElement("button", { type: "button", className: "hud-btn-small", "data-kind": "cancel", onClick: closeMergeConflict, disabled: mergeConflictBusy }, conflictAbandonLabel),
+									react.createElement("button", { type: "button", className: "hud-btn-small hud-git-merge-submit", onClick: () => { void resolveMergeConflict(); }, disabled: mergeConflictBusy }, mergeConflictBusy ? t("gitConflictInserting") : t("gitConflictResolve")))))));
+
+				// v0.28.1：展开态分支行外包一层热区，悬停时右侧出现「...」按钮；按钮与行按钮互不嵌套。
+				const repoBranchRow = isRepo ? react.createElement("div", {
+					className: "hud-git-branch-row-wrap",
+					onContextMenu: (event) => { event.preventDefault(); event.stopPropagation(); openBranchMoreMenu(event); },
+				},
+					react.createElement("button", {
+						type: "button",
+						ref: branchBtnRef,
+						className: "hud-git-branch-row",
+						title: t("gitBranchSwitch"),
+						"aria-haspopup": "menu",
+						"aria-expanded": branchMenu !== null,
+						disabled: writing !== null,
+						onClick: toggleBranchMenu,
+						onMouseEnter: showCheckoutTip,
+						onMouseLeave: scheduleCheckoutTipClose,
+					},
+						// v0.28.0：与下方官方入口行保持一致，使用 16px 图标列与 8px 间距。
+						react.createElement(Icon, { name: "git-branch", size: 16 }),
+						react.createElement("span", { className: "hud-git-branch-row-name" }, checkoutHeadText),
+						react.createElement("span", { className: "hud-git-branch-row-kind" }, checkoutKind?.label ?? "")),
+					react.createElement("button", {
+						type: "button",
+						className: "hud-git-branch-more hud-more-btn",
+						"aria-label": t("gitBranchMore"),
+						"aria-haspopup": "menu",
+						"aria-expanded": branchMoreMenu !== null,
+						title: t("gitBranchMore"),
+						disabled: writing !== null,
+						onClick: openBranchMoreMenu,
+					}, react.createElement(Icon, { name: "more" }))) : null;
+				// v0.28.1：分支行右侧菜单；查看分支置顶，其后是官方目录菜单同款定位与复制路径。
+				const branchMoreMenuNode = branchMoreMenu === null ? null : react.createElement(HudMenu, {
+					items: [
+						{ key: "view-branches", label: t("gitBranchView"), icon: { asset: "git-branch" },
+							run: () => { openBranchMenu(null, branchBtnRef.current); } },
+						{ key: "reveal-root", label: revealFolderLabel(t, props.fileManager), icon: { asset: "folder" }, separatorBefore: true,
+							disabled: checkoutPath === "", run: () => { void revealCheckoutRoot(); } },
+						{ key: "copy-root", label: t("workspaceMenuCopyPath"), icon: { asset: "copy" },
+							disabled: checkoutPath === "", run: () => { void copyWithToast(checkoutPath, t("copiedWorkspacePath")); } },
+					],
+					x: branchMoreMenu.x, y: branchMoreMenu.y, label: t("gitBranchMore"),
+					onClose: () => setBranchMoreMenu(null),
+				});
+				// v0.28.1：分支菜单贴面板外侧展示；外部空间不足时回退到旧的下方浮层。
+				const branchMenuViewportHeight = Number.isFinite(globalThis.innerHeight) ? globalThis.innerHeight : 800;
+				const branchMenuViewportWidth = Number.isFinite(globalThis.innerWidth) ? globalThis.innerWidth : 1280;
+				const branchMenuHeightCap = Math.max(120, Math.min(BRANCH_MENU_MAX_HEIGHT, Math.floor(branchMenuViewportHeight * 0.5)));
+				const branchMenuStyle = branchMenu === null ? null : branchMenu.outside === true ? {
+					position: "fixed", zIndex: 2147483005,
+					left: branchMenu.left, right: branchMenu.right, top: branchMenu.top, bottom: branchMenu.bottom,
+					width: Math.min(BRANCH_MENU_WIDTH, branchMenu.maxWidth), minWidth: 0, maxWidth: branchMenu.maxWidth,
+					maxHeight: Math.min(branchMenu.maxHeight, branchMenuHeightCap), boxSizing: "border-box",
+					visibility: branchMenu.ready ? "visible" : "hidden",
+				} : {
+					position: "fixed", zIndex: 2147483005, left: branchMenu.left, top: branchMenu.top,
+					width: Math.min(BRANCH_MENU_WIDTH, Math.max(160, branchMenuViewportWidth - 16)), minWidth: 0,
+					maxHeight: branchMenuHeightCap, boxSizing: "border-box",
+					visibility: branchMenu.ready ? "visible" : "hidden",
+				};
 				return react.createElement(react.Fragment, null,
 					filesOnly ? renderGitFilesPanel()
 					: react.createElement("div", { className: "hud-section" },
@@ -3784,17 +4293,17 @@
 									className: "hud-btn-small hud-git-btn",
 									// v0.21.1：无变更文件时也允许打开 commit 弹窗（弹窗内再按暂存状态置灰
 									// AI generate / commit），用户仍可查看并修改 AI 生成提示词。
-									title: t("gitCommitTitle"),
-									onClick: openCommit,
-								}, react.createElement(Icon, { name: "commit" }), "commit"),
-								react.createElement("button", {
+							title: t("gitCommitTitle"),
+							onClick: openCommit,
+						}, react.createElement(Icon, { name: "commit" }), t("gitCommitTitle")),
+						react.createElement("button", {
 									type: "button",
 									className: "hud-btn-small hud-git-btn",
 									disabled: revertableCount === 0 || writing !== null,
-									title: t("gitRevertAllTitle"),
-									onClick: openRevertAllConfirm,
-								}, react.createElement(Icon, { name: "revert", size: 13 }), "revert")),
-							// v0.28.0：分支行位于三个操作按钮下方。
+							title: t("gitRevertAllTitle"),
+							onClick: openRevertAllConfirm,
+						}, react.createElement(Icon, { name: "revert", size: 13 }), t("gitRevertOption"))),
+						// v0.28.0：分支行位于三个操作按钮下方。
 							repoBranchRow,
 							isRepo && props.localChangesSessionId && props.showLocalChanges === true ? react.createElement(OfficialLocalChanges, {
 								key: props.localChangesSessionId,
@@ -3808,11 +4317,12 @@
 								react.createElement("div", { className: "hud-git-files-overview" }, rail, legend),
 								renderFileGroups()) : null)),
 					// 挂到 body，避免 HUD 的层叠上下文让弹窗落在 DSH 浮窗下方。
-					modal === null && confirmModal === null && commitModal === null && mergeBranchModal === null ? null : react_dom.createPortal(
-						react.createElement(react.Fragment, null, modal, confirmModal, commitModal, mergeBranchModal), document.body),
+					modal === null && confirmModal === null && commitModal === null && mergeBranchModal === null && mergeConflictModal === null ? null : react_dom.createPortal(
+						react.createElement(react.Fragment, null, modal, confirmModal, commitModal, mergeBranchModal, mergeConflictModal), document.body),
 					renderGraphMergePicker(),
 					// 面板内的 overflow/transform 会裁剪固定定位的菜单。
 					fileMenu === null ? null : react_dom.createPortal(fileMenu, document.body),
+					branchMoreMenuNode,
 					// 文件全名提示：portal 到 body，固定定位在 HUD 面板外侧、与文件行对齐。
 					fileTip === null ? null : react_dom.createPortal(
 						react.createElement("div", {
@@ -3834,53 +4344,64 @@
 							onMouseLeave: scheduleCheckoutTipClose,
 						}, gitCheckoutHoverContent(checkoutTip)),
 						document.body),
-					branchMenu === null ? null : react.createElement("div", {
+					branchMenu === null ? null : react_dom.createPortal(react.createElement("div", {
 						ref: branchMenuRef,
 						className: "hud-branch-menu",
 						role: "menu",
 						// v0.19.0：分支菜单同样属于「打开期间保持悬停面板展开」的浮层。
 						// position/zIndex 内联兜底：任何情况下菜单都是浮层，不占文档流（避免破坏 .hud-section 相邻分隔线）；
 						// ready 前隐藏：定位/列表加载完成前不显示，杜绝闪现
-						style: { position: "fixed", zIndex: 2147483005, top: branchMenu.top, left: branchMenu.left, visibility: branchMenu.ready ? "visible" : "hidden" },
+						style: branchMenuStyle,
 					},
 						// 顶层「添加分支」：点击原地展开输入框（输入 + 取消 + 添加）
 						react.createElement("div", { className: "hud-branch-add" },
 							branchAddOpen
 								? react.createElement(react.Fragment, null,
-									react.createElement("input", {
-										...IME_INPUT_PROPS,
-										ref: branchAddInputRef,
-										className: "hud-branch-add-input",
-										value: branchAddText,
-										autoFocus: true,
-										placeholder: t("gitBranchAddPlaceholder"),
-										onChange: (event) => setBranchAddText(event.target.value),
-										onKeyDown: (event) => {
-											if (isImeComposing(event)) return;
-											if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); createBranch(); }
-											else if (event.key === "Escape") { event.stopPropagation(); cancelBranchAdd(); }
-										},
-									}),
-									react.createElement("button", {
-										type: "button",
-										className: "hud-ic-btn",
-										"aria-label": t("gitCancel"),
-										title: t("gitCancel"),
-										onClick: cancelBranchAdd,
-									}, react.createElement(Icon, { name: "close", size: 14 })),
-									react.createElement("button", {
-										type: "button",
-										className: "hud-ic-btn",
-										"data-kind": "confirm",
-										"aria-label": t("gitBranchAddConfirm"),
-										title: t("gitBranchAddConfirm"),
-										disabled: branchAddText.trim() === "" || branchAddBusy,
-										onClick: createBranch,
-									}, react.createElement(Icon, { name: "plus", size: 14 })))
+									react.createElement("div", { className: "hud-branch-add-row" },
+										react.createElement("input", {
+											...IME_INPUT_PROPS,
+											ref: branchAddInputRef,
+											className: "hud-branch-add-input",
+											value: branchAddText,
+											autoFocus: true,
+											disabled: branchAddBusy,
+											placeholder: t("gitBranchAddPlaceholder"),
+											onChange: (event) => setBranchAddText(event.target.value),
+											onKeyDown: (event) => {
+												if (isImeComposing(event)) return;
+												if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); createBranch(); }
+												else if (event.key === "Escape") { event.stopPropagation(); cancelBranchAdd(); }
+											},
+										}),
+										react.createElement("button", {
+											type: "button",
+											className: "hud-ic-btn",
+											"aria-label": t("gitCancel"),
+											title: t("gitCancel"),
+											onClick: cancelBranchAdd,
+										}, react.createElement(Icon, { name: "close", size: 14 })),
+										react.createElement("button", {
+											type: "button",
+											className: "hud-ic-btn",
+											"data-kind": "confirm",
+											"aria-label": t("gitBranchAddConfirm"),
+											title: t("gitBranchAddConfirm"),
+											disabled: branchAddText.trim() === "" || branchAddBusy,
+											onClick: createBranch,
+										}, react.createElement(Icon, { name: "plus", size: 14 }))),
+									react.createElement("label", { className: "hud-branch-switch-option" },
+										react.createElement("input", {
+											type: "checkbox",
+											className: "hud-branch-switch-checkbox",
+											checked: branchAddSwitch,
+											disabled: branchAddBusy,
+											onChange: (event) => setBranchAddSwitch(event.target.checked === true),
+										}),
+										react.createElement("span", { className: "hud-branch-switch-label" }, t("gitBranchSwitchToNew"))))
 								: react.createElement("button", {
 									type: "button",
 									className: "hud-git-menu-item hud-branch-add-btn",
-									onClick: (event) => { event.stopPropagation(); setBranchAddOpen(true); },
+									onClick: startBranchAdd,
 								},
 									react.createElement(Icon, { name: "plus", size: 13 }),
 									react.createElement("span", { className: "hud-branch-name" }, t("gitBranchAdd")))),
@@ -3904,70 +4425,125 @@
 											group.branches.map((name) => {
 												const current = name === (props.git?.branch ?? null);
 												const disabled = gitBranchDisabled(group, hasCurrentWorktree);
-												const confirming = branchDeleteConfirm === name;
-												return react.createElement("div", {
+												const canDelete = !current && !disabled;
+												const confirming = canDelete && branchDeleteConfirm === name;
+												const renaming = branchRename !== null && branchRename.name === name;
+												const itemProps = {
 													key: name,
 													className: "hud-branch-item",
 													"data-current": current,
 													"data-disabled": disabled ? "true" : undefined,
-												},
-													disabled
-														? react.createElement("div", {
-															role: "menuitem",
-															className: "hud-git-menu-item hud-branch-disabled",
-															"aria-disabled": "true",
-															title: t("gitBranchOccupied"),
-															"data-disabled": "true",
+													"data-renaming": renaming ? "true" : undefined,
+												};
+												// v0.29.0：分支行编辑态参考待办模块：输入框 + 取消 + 确认，取消或点击其他区域退出。
+												if (renaming) {
+													return react.createElement("div", itemProps,
+														react.createElement("div", { className: "hud-branch-rename" },
+															react.createElement("input", {
+																...IME_INPUT_PROPS,
+																className: "hud-branch-rename-input",
+																"data-branch-rename-control": "input",
+																value: branchRename.text,
+																autoFocus: true,
+																disabled: branchRenameBusy,
+																"aria-label": t("gitBranchRenameInput"),
+																onChange: (event) => setBranchRename((prev) => prev === null || prev.name !== name ? prev : { ...prev, text: event.target.value }),
+																onKeyDown: (event) => {
+																	if (isImeComposing(event)) return;
+																	if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); void renameBranch(); }
+																	else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancelBranchRename(); }
+																},
+															}),
+															react.createElement("button", {
+																type: "button",
+																className: "hud-ic-btn",
+																"data-branch-rename-control": "cancel",
+																"data-kind": "cancel",
+																"aria-label": t("gitCancel"),
+																title: t("gitCancel"),
+																disabled: branchRenameBusy,
+																onClick: cancelBranchRename,
+															}, react.createElement(Icon, { name: "close", size: 14 })),
+															react.createElement("button", {
+																type: "button",
+																className: "hud-ic-btn",
+																"data-branch-rename-control": "confirm",
+																"data-kind": "confirm",
+																"aria-label": t("gitBranchRenameConfirm"),
+																title: t("gitBranchRenameConfirm"),
+																disabled: branchRenameBusy || branchRename.text.trim() === "" || branchRename.text.trim() === name,
+																onClick: () => { void renameBranch(); },
+															}, react.createElement(Icon, { name: "check", size: 14 }))));
+												}
+												const row = disabled
+													? react.createElement("div", {
+														role: "menuitem",
+														className: "hud-git-menu-item hud-branch-disabled",
+														"aria-disabled": "true",
+														title: t("gitBranchOccupied"),
+														"data-disabled": "true",
+													},
+														react.createElement("span", { className: "hud-branch-check" }, current ? "\u2713" : ""),
+														react.createElement("span", { className: "hud-branch-name" }, name))
+													: react.createElement("button", {
+														type: "button",
+														role: "menuitem",
+														className: "hud-git-menu-item",
+														"data-current": current,
+														onClick: (event) => { event.stopPropagation(); switchBranch(name); },
+														onKeyDown: (event) => {
+															if (isImeComposing(event)) return;
+															if (event.key !== "Enter" && event.key !== " ") return;
+															event.preventDefault();
+															event.stopPropagation();
+															switchBranch(name);
 														},
-															react.createElement("span", { className: "hud-branch-check" }, current ? "\u2713" : ""),
-															react.createElement("span", { className: "hud-branch-name" }, name))
-														: react.createElement("button", {
+													},
+														react.createElement("span", { className: "hud-branch-check" }, current ? "\u2713" : ""),
+														react.createElement("span", { className: "hud-branch-name" }, name));
+												// v0.29.0：所有分支都提供重命名；当前分支与其他工作树占用的分支不可删除，只显示重命名。
+												const renameIcon = officialIcon("IconEditOutlineRegular") === null
+													? react.createElement(Icon, { name: "rename", size: 12 })
+													: react.createElement(OfficialIcon, { name: "IconEditOutlineRegular", size: 12, color: "currentColor" });
+												const renameButton = react.createElement("button", {
+													type: "button",
+													className: "hud-branch-rename-btn",
+													"aria-label": t("gitBranchRename"),
+													title: t("gitBranchRename"),
+													onClick: (event) => { event.stopPropagation(); startBranchRename(name); },
+												}, renameIcon);
+												const deleteButton = canDelete ? react.createElement("button", {
+													type: "button",
+													className: "hud-branch-delete",
+													"aria-label": t("gitBranchDelete"),
+													title: t("gitBranchDelete"),
+													onClick: (event) => { event.stopPropagation(); setBranchDeleteConfirm(name); },
+												}, react.createElement(Icon, { name: "trash-outline", size: 12, color: "var(--dsw-alias-state-error-primary)" })) : null;
+												const actions = confirming
+													? react.createElement(react.Fragment, null,
+														react.createElement("button", {
 															type: "button",
-															role: "menuitem",
-															className: "hud-git-menu-item",
-															"data-current": current,
-															onClick: (event) => { event.stopPropagation(); switchBranch(name); },
-															onKeyDown: (event) => {
-																if (isImeComposing(event)) return;
-																if (event.key !== "Enter" && event.key !== " ") return;
-																event.preventDefault();
-																event.stopPropagation();
-																switchBranch(name);
-															},
-														},
-															react.createElement("span", { className: "hud-branch-check" }, current ? "\u2713" : ""),
-															react.createElement("span", { className: "hud-branch-name" }, name)),
-														// v0.22.0：当前分支不显示删除按钮；v0.28.0：其他工作树占用的分支也不显示，避免无效删除。
-														current || disabled ? null : react.createElement("span", {
-															className: "hud-branch-actions",
-															"data-confirming": confirming,
-															onClick: (event) => event.stopPropagation(),
-															onContextMenu: (event) => { event.preventDefault(); event.stopPropagation(); },
-														},
-															confirming
-																? react.createElement(react.Fragment, null,
-																	react.createElement("button", {
-																		type: "button",
-																		className: "hud-branch-delete",
-																		"aria-label": t("settingsCancel"),
-																		title: t("settingsCancel"),
-																		onClick: (event) => { event.stopPropagation(); setBranchDeleteConfirm(null); },
-																	}, react.createElement(Icon, { name: "close", size: 12 })),
-																	react.createElement("button", {
-																		type: "button",
-																		className: "hud-branch-delete",
-																		"aria-label": t("gitBranchDeleteConfirm"),
-																		title: t("gitBranchDeleteConfirm"),
-																		onClick: (event) => { event.stopPropagation(); void deleteBranch(name); },
-																	}, react.createElement(Icon, { name: "check", size: 12, color: "var(--dsw-alias-state-error-primary)" })))
-																: react.createElement("button", {
-																	type: "button",
-																	className: "hud-branch-delete",
-																	"aria-label": t("gitBranchDelete"),
-																	title: t("gitBranchDelete"),
-																	onClick: (event) => { event.stopPropagation(); setBranchDeleteConfirm(name); },
-																}, react.createElement(Icon, { name: "trash-outline", size: 12, color: "var(--dsw-alias-state-error-primary)" }))));
+															className: "hud-branch-delete",
+															"aria-label": t("settingsCancel"),
+															title: t("settingsCancel"),
+															onClick: (event) => { event.stopPropagation(); setBranchDeleteConfirm(null); },
+														}, react.createElement(Icon, { name: "close", size: 12 })),
+														react.createElement("button", {
+															type: "button",
+															className: "hud-branch-delete",
+															"aria-label": t("gitBranchDeleteConfirm"),
+															title: t("gitBranchDeleteConfirm"),
+															onClick: (event) => { event.stopPropagation(); void deleteBranch(name); },
+														}, react.createElement(Icon, { name: "check", size: 12, color: "var(--dsw-alias-state-error-primary)" })))
+													: react.createElement(react.Fragment, null, renameButton, deleteButton);
+												return react.createElement("div", itemProps, row,
+													react.createElement("span", {
+														className: "hud-branch-actions",
+														"data-confirming": confirming,
+														onClick: (event) => event.stopPropagation(),
+														onContextMenu: (event) => { event.preventDefault(); event.stopPropagation(); },
+													}, actions));
 											})))),
-						branchMergeFooter),
+						branchMergeFooter), document.body),
 				);
 			}

@@ -17,7 +17,9 @@ import {
   normalizeOutputMaxCount,
   normalizeOutputExtension,
   normalizeOutputExtensions,
-  normalizeOutputSettings,} from '../lib/settings.js';
+  normalizeOutputSettings,
+  defaultCommitAiSettings,
+  normalizeCommitAiSettings,} from '../lib/settings.js';
 import { clientSource } from './helpers/client-harness.mjs';
 
 const start = clientSource.indexOf('function useHudModules(');
@@ -105,6 +107,8 @@ function createHarness(options = {}) {
     normalizeGitSettings: raw => ({ view: raw?.view === 'tree' ? 'tree' : 'list', showFiles: raw?.showFiles !== false, destination: raw?.showFiles === false && raw?.destination === 'sidebar' ? 'sidebar' : 'float', showLocalChanges: raw?.showLocalChanges === true }),
     defaultPlansSettings: () => ({ destination: 'float' }),
     normalizePlansSettings: raw => ({ destination: raw?.destination === 'sidebar' ? 'sidebar' : 'float' }),
+    defaultCommitAiSettings,
+    normalizeCommitAiSettings,
     GIT_VIEW_DEFAULT: 'list',
     OUTPUT_COUNT_MIN: 5,
     OUTPUT_COUNT_MAX: 20,

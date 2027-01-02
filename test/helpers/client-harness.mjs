@@ -51,12 +51,15 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
     useEffect: fn => effects.push(fn),
     ...reactOverrides,
   };
+  const localeListeners = new Set();
+  let activeLanguage = language;
   const ctx = {
     get: key => services[key], uiSession: services.uiSession,
     locale: {
       register: (ns, dicts) => { dictionaries.push(dicts); },
-      bind: () => key => dictionaries[0]?.[language]?.[key] ?? key,
-      getSnapshot: language ? () => ({ active: language }) : undefined,
+      bind: () => key => dictionaries[0]?.[activeLanguage]?.[key] ?? key,
+      getSnapshot: language ? () => ({ active: activeLanguage }) : undefined,
+      subscribe: (listener) => { localeListeners.add(listener); return () => localeListeners.delete(listener); },
     },
     effect: (fn, label) => {
       if (effectFilter(label)) fn();
@@ -141,6 +144,11 @@ export function hudClient({ state = { byId: {} }, workspaces = [], pinnedSession
     };
   };
   return { styles, calls, effects, intervals, services, persisted, dictionaries, rootAttributes, rootStyleValues, root, button, panel, mount, slotEntries,
+    // 模拟 DSH 切换界面语言：更新快照并通知所有订阅者。
+    setLanguage: (next) => {
+      activeLanguage = next;
+      for (const listener of [...localeListeners]) listener();
+    },
     // 模拟「发送首条消息后进入真实会话」：同时更新列表 current 与主视图绑定。
     setSession: (id) => { state.current = id; binding.key = id; },
     runPolls: () => effects.filter(fn => /call\("(?:git|mcp)"/.test(String(fn))).map(fn => fn()),

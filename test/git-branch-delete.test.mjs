@@ -64,11 +64,13 @@ test('不存在的分支：返回 404', { timeout: 30000 }, async () => {
   } finally { await cleanupRepo(repo); }
 });
 
-test('客户端：分支行非当前分支才显示删除，二次确认后调用宿主', async () => {
+test('客户端：分支行提供重命名，仅可删除分支显示删除，二次确认后调用宿主', async () => {
   const client = await readFile(join(root, 'lib/client.js'), 'utf8');
   assert.match(client, /className: "hud-branch-item"/);
-  assert.match(client, /v0\.22\.0：当前分支不显示删除按钮/);
-  assert.match(client, /current \|\| disabled \? null : react\.createElement\("span", \{\s*className: "hud-branch-actions"/);
+  assert.match(client, /v0\.29\.0：所有分支都提供重命名/);
+  assert.match(client, /className: "hud-branch-rename-btn"/);
+  assert.match(client, /const canDelete = !current && !disabled;/);
+  assert.match(client, /const deleteButton = canDelete \? react\.createElement\("button", \{/);
   assert.match(client, /"aria-label": t\("gitBranchDeleteConfirm"\)/);
   assert.match(client, /call\("git\/delete-branch", \{ \.\.\.gitTarget, deferSnapshot: true, branch: name \}\)/);
   assert.match(client, /setBranchList\(\(prev\) => \(Array\.isArray\(prev\) \? prev\.filter\(\(item\) => item !== name\) : prev\)\)/);

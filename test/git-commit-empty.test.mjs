@@ -42,10 +42,8 @@ test("commit 弹窗：无暂存变更时三个按钮置灰，并显示空态提�
   assert.match(modal, /disabled: commitChecking \|\| commitMessage\.trim\(\) === "" \|\| aiBusy \|\| writing !== null \|\| stagedCount === 0,/);
   // 空态提示替换统计行
   assert.match(modal, /stagedCount === 0\s*\n\s*\? t\("gitCommitEmptyStaged"\)\s*\n\s*: interpolate\(t\("gitCommitSummary"\), \{ count: stagedCount \}\)\),/);
-  // 提示词区域仍在统计行之上，保持可查看/可修改
-  const promptIndex = modal.indexOf("react.createElement(CommitPromptSection, null)");
-  const noteIndex = modal.indexOf('className: "hud-commit-note"');
-  assert.ok(promptIndex > 0 && noteIndex > promptIndex, "提示词区域必须仍可访问");
+  // v0.28.1：提示词与生成模型设置迁到 HUD 设置 Git 卡片，提交弹窗不再承载配置。
+  assert.doesNotMatch(modal, /CommitPromptSection|hud-commit-ai-config/, "提示词区域已迁出提交弹窗");
 });
 
 test("外部暂存后打开 commit 立即刷新，生成按钮无需等待轮询", async (spec) => {

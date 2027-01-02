@@ -38,6 +38,9 @@ import {
   sanitizePinnedPatch,
   pinnedOf,
   normalizePinned,
+  sanitizeCommitAiPatch,
+  normalizeCommitAiSettings,
+  defaultCommitAiSettings,
   outputSettingsOf,
   sanitizeOutputPatch,
   OUTPUT_COUNT_DEFAULT,
@@ -98,7 +101,7 @@ function loadUseHudModules(options = {}) {
     useCallback(fn) { return fn; },
   };
   const context = vm.createContext({
-    ...clientSettingRules('normalizePinned', 'pinnedOfSettings'),
+    ...clientSettingRules('normalizePinned', 'pinnedOfSettings', 'normalizeCommitAiSettings', 'defaultCommitAiSettings'),
     react,
     // v0.18.2：hook 每次挂载都会重新 GET；首帧种子来自模块级「最近一次成功快照」。
     getSettings: () => initialPromise,
@@ -199,6 +202,8 @@ test("一次确认只发送一个同时包含模块与用量的设置请求", as
       // v0.22.0：「产物」上限与监控格式同样随同一次请求落盘；
       // v0.23.0：追加手动添加开关与迁移标记（默认值原样下发）。
       outputs: defaultOutputSettings(),
+      // v0.29.0：提交信息生成设置随同一次请求落盘。
+      commitAi: defaultCommitAiSettings(),
     },
   }]);
 });
@@ -211,12 +216,13 @@ test("settings 服务缺失时，进程内降级设置可被后续读取", async
     normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizeGitPatch, sanitizePlansPatch,
     modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, normalizeNoteSettings, normalizeGitSettings, gitSettingsOf, plansSettingsOf, normalizePlansSettings, NOTE_COUNT_DEFAULT,
     normalizeModuleOrder, defaultModuleOrder, sanitizePinnedPatch, pinnedOf, normalizePinned,
+    sanitizeCommitAiPatch, normalizeCommitAiSettings, defaultCommitAiSettings,
     outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
     pluginsSettingsOf, sanitizePluginsPatch, normalizePluginsSettings, defaultPluginsSettings,
     defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryCommitAi = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   await context.handler(false, { modules: { git: false }, usage: { codex: false }, context: { barStyle: "segmented", showActivity: false, showStats: false }, panel: { side: "left", newSessionOpen: true }, note: { maxCount: 8 } });
   await context.handler(false, { outputs: { extensions: ["html", ".ZIP", "7z"] } });
   await context.handler(false, { outputs: { previewCount: 2 } });
@@ -248,12 +254,13 @@ test("profile 运行时设置服务缺失不得伪装为保存成功", async () 
     normalizeSettings, sanitizeModulesPatch, sanitizeUsagePatch, sanitizeOrderPatch, sanitizeContextPatch, sanitizePanelPatch, sanitizeNotePatch, sanitizePlansPatch,
     modulesOf, usageDisplayOf, contextSettingsOf, moduleOrderOf, panelSettingsOf, noteSettingsOf, normalizeNoteSettings, normalizeGitSettings, gitSettingsOf, plansSettingsOf, normalizePlansSettings, sanitizeGitPatch,
     normalizeModuleOrder, defaultModuleOrder, sanitizePinnedPatch, pinnedOf, normalizePinned,
+    sanitizeCommitAiPatch, normalizeCommitAiSettings, defaultCommitAiSettings,
     outputSettingsOf, sanitizeOutputPatch, normalizeOutputSettings,
     pluginsSettingsOf, sanitizePluginsPatch, normalizePluginsSettings, defaultPluginsSettings,
     defaultMcpSettings, normalizeMcpSettings, sanitizeMcpPatch, mcpSettingsOf,
     ctx: { get: () => ({ name: "test-profile" }) },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryCommitAi = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   await assert.rejects(context.handler(false, { modules: { git: false } }), /未保存偏好/);
 });
 
@@ -272,7 +279,7 @@ test("较晚返回的初始化读取不会覆盖用户刚确认的设置", async
 });
 
 test("普通会话与新建会话页共用同一个原子设置确认入口", () => {
-  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, plansDraft\)/);
+  assert.match(source, /props\.onSettingsChange\(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, plansDraft, commitAiDraft\)/);
   assert.doesNotMatch(source, /props\.onModulesChange\(draft\).*props\.onUsageChange/s);
   assert.match(source, /onSettingsChange: updateSettings/);
 });

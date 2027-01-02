@@ -76,6 +76,8 @@ test("宿主 settings 接口：GET 返回 git，POST 合并并回显", async () 
     sanitizePinnedPatch: settings.sanitizePinnedPatch,
     pinnedOf: settings.pinnedOf,
     normalizePinned: settings.normalizePinned,
+    sanitizeCommitAiPatch: settings.sanitizeCommitAiPatch,
+    normalizeCommitAiSettings: settings.normalizeCommitAiSettings,
     outputSettingsOf: settings.outputSettingsOf,
     sanitizeOutputPatch: settings.sanitizeOutputPatch,
     normalizeOutputSettings: settings.normalizeOutputSettings,
@@ -86,7 +88,7 @@ test("宿主 settings 接口：GET 返回 git，POST 合并并回显", async () 
     defaultPluginsSettings: settings.defaultPluginsSettings,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryCommitAi = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   const initial = await context.handler(true, null);
   assert.deepEqual(JSON.parse(JSON.stringify(initial.git)), { view: "list", showFiles: true, destination: "float", showLocalChanges: false });
   const saved = await context.handler(false, { git: { view: "tree" } });
@@ -197,6 +199,8 @@ test("宿主 settings 接口：git.showLocalChanges 合并、保留并回显", a
     sanitizePinnedPatch: settings.sanitizePinnedPatch,
     pinnedOf: settings.pinnedOf,
     normalizePinned: settings.normalizePinned,
+    sanitizeCommitAiPatch: settings.sanitizeCommitAiPatch,
+    normalizeCommitAiSettings: settings.normalizeCommitAiSettings,
     outputSettingsOf: settings.outputSettingsOf,
     sanitizeOutputPatch: settings.sanitizeOutputPatch,
     normalizeOutputSettings: settings.normalizeOutputSettings,
@@ -210,7 +214,7 @@ test("宿主 settings 接口：git.showLocalChanges 合并、保留并回显", a
     mcpSettingsOf: settings.mcpSettingsOf,
     ctx: { get: () => undefined },
   });
-  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
+  vm.runInContext(`let settingsScope = null; let memoryModules = null; let memoryUsage = null; let memoryContext = null; let memoryOrder = null; let memoryPinned = null; let memoryPanel = null; let memoryNote = null; let memoryGit = null; let memoryPlans = null; let memoryOutputs = null; let memoryPlugins = null; let memoryMcp = null; let memoryCommitPrompt = null; let memoryCommitAi = null; let memoryHandoffPrompt = null; let memoryHandoffReadPrompt = null;\n${hostSource.slice(start, end)}\nthis.handler = settingsHandler;`, context);
   const initial = await context.handler(true, null);
   assert.equal(initial.git.showLocalChanges, false, "默认隐藏");
   const shown = await context.handler(false, { git: { showLocalChanges: true } });

@@ -405,14 +405,16 @@ test("插件模块：弹窗中三类状态插件同级优先", () => {
   assert.deepEqual(names(world.render({ ...props, plugins: cleared })), rows.map((row) => row.name));
 });
 
-test("插件计数优先级：已启用异常标红，更新标黄，其余为灰色", () => {
+test("插件计数优先级：已启用异常标红，已启用更新标黄，其余为灰色", () => {
   const world = makeWorld();
   const tone = (...plugins) => nodes(world.render(baseProps(world, plugins)))
     .find((node) => node.type === "ModuleHead").props.countTone;
   const issue = { ...otherRow, abnormal: true, pendingVersion: null };
   const disabled = { ...issue, enabled: false };
   const prerelease = { ...selfRow, prereleaseVersion: "1.3.0-rc.1" };
-  assert.equal(tone(selfRow, otherRow), "warn");
+  assert.equal(tone(selfRow, otherRow), undefined, "已关闭插件即使待更新也不使标题数字标签变黄");
+  assert.equal(tone({ ...otherRow, enabled: true }), "warn", "已开启插件待更新时标题数字标签标黄");
+  assert.equal(tone({ ...otherRow, enabled: false, pendingVersion: null, prereleaseVersion: "1.4.0-rc.1" }), undefined, "已关闭插件的预发布更新不标黄");
   assert.equal(tone(disabled), undefined);
   assert.equal(tone(disabled, prerelease), "warn");
   assert.equal(tone({ ...issue, enabled: true }), "error");

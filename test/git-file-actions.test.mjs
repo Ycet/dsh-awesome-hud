@@ -113,8 +113,8 @@ test('悬停文件/文件夹行 0.2s 后在 HUD 面板外侧显示信息卡（v0
   assert.match(source, /setFileTip\(\{ target, group, kind, style \}\);/);
   // 文件夹行不再依赖原生 title 触发慢速浏览器提示。
   assert.doesNotMatch(source, /"aria-expanded": !collapsed,\s*\n\s*title: node\.path/);
-  // git graph 提交记录的悬停提示同样统一为 0.5s。
-  assert.match(source, /const hoverTip = \(event, commit\) => \{[\s\S]*?\}, 500\);/);
+  // v0.28.1：git graph 提交记录的悬停提示同样统一为 0.2s。
+  assert.match(source, /const hoverTip = \(event, commit\) => \{[\s\S]*?\}, FILE_TIP_DELAY_MS\);/);
   assert.match(source, /className: "hud-info-tip"/);
   assert.match(source, /className: "hud-file-tip"/);
   assert.match(source, /role: "tooltip"/);

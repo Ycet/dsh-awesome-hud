@@ -74,8 +74,8 @@ test("Git graph 顶部：将 dev 合并到 main，不切换当前分支", async 
   t.after(() => cleanup(fixture));
   const { harness, client } = setupClient(fixture, fixture.devWorktree);
   const { render } = await mountGit(harness, client);
-  const graphButton = nodes(render()).find((node) => node?.type === "button" && node?.props?.title === "git graph");
-  assert.ok(graphButton, "展开的 Git 模块应有 git graph 按钮");
+  const graphButton = nodes(render()).find((node) => node?.type === "button" && node?.props?.title === "git 图谱");
+  assert.ok(graphButton, "展开的 Git 模块应有 git 图谱按钮");
   graphButton.props.onClick();
   await waitFor(() => moduleOf(render(), "GitGraphView"));
   const graph = client.mount(moduleOf(render(), "GitGraphView"));
@@ -94,7 +94,7 @@ test("Git graph 顶部：将 dev 合并到 main，不切换当前分支", async 
   heads[0].props.onContextMenu({ preventDefault() {}, clientX: 220, clientY: 210 });
   const graphMenu = () => nodes(graph()).find((node) => (node?.props?.className ?? "").split(" ").includes("hud-git-graph-menu") && !(node?.props?.className ?? "").includes("hud-git-merge-picker"));
   assert.ok(graphMenu(), "右键应打开提交菜单");
-  assert.equal(nodes(graphMenu()).some((node) => textOf(node) === "合并至当前分支"), false, "右键菜单不再提供合并至当前分支");
+  assert.ok(nodes(graphMenu()).some((node) => textOf(node) === "合并至「dev」"), "提交右键菜单显示当前会话仓库的实际分支名");
   assert.ok(nodes(graphMenu()).some((node) => textOf(node) === "从此处创建分支"), "右键菜单保留从此处创建分支");
   assert.equal(nodes(graphMenu()).some((node) => textOf(node).includes("将「dev」合并到")), false, "提交右键菜单不应出现当前分支合并项");
   const mergeButton = () => nodes(render()).find((node) => node?.type === "button" && node?.props?.className === "hud-btn-small hud-git-merge-current-btn");
@@ -253,7 +253,7 @@ test("Git graph 目标选择：未提交修改的目标与当前分支置灰并�
   await writeFile(join(fixture.root, "main.txt"), "dirty\n");
   const { harness, client } = setupClient(fixture, fixture.devWorktree);
   const { render } = await mountGit(harness, client);
-  const graphButton = nodes(render()).find((node) => node?.type === "button" && node?.props?.title === "git graph");
+  const graphButton = nodes(render()).find((node) => node?.type === "button" && node?.props?.title === "git 图谱");
   graphButton.props.onClick();
   await waitFor(() => moduleOf(render(), "GitGraphView"));
   const graph = client.mount(moduleOf(render(), "GitGraphView"));
@@ -274,4 +274,24 @@ test("Git graph 顶栏采用设置弹窗同款背景、分割线与关闭按钮 
   assert.match(css, /\[data-hud-dialog=graph\]>\.hud-git-graph-head\{[^}]*height:40px[^}]*background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 3%,var\(--hud-surface-bg\)\)[^}]*border-bottom:1px solid color-mix\(in srgb,var\(--dsw-alias-label-primary\) 9%,transparent\)/);
   assert.match(css, /\[data-hud-dialog=graph\]>\.hud-git-graph-head \.hud-modal-close\{[^}]*border-radius:7px[^}]*background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 6%,transparent\)/);
   assert.match(css, /\[data-hud-dialog=graph\]>\.hud-git-graph-head \.hud-modal-close:hover:not\(:disabled\)\{[^}]*background:color-mix\(in srgb,var\(--dsw-alias-label-primary\) 11%,transparent\)/);
+});
+
+test("分离 HEAD 时提交右键合并项保留通用文案", async (t) => {
+  const fixture = await makeFixture();
+  t.after(() => cleanup(fixture));
+  await gitIn(fixture.devWorktree, ["checkout", "-q", "--detach"]);
+  const { harness, client } = setupClient(fixture, fixture.devWorktree);
+  const { render } = await mountGit(harness, client);
+  const graphButton = nodes(render()).find((node) => node?.type === "button" && node?.props?.title === "git 图谱");
+  assert.ok(graphButton, "分离 HEAD 时仍可打开 git 图谱");
+  graphButton.props.onClick();
+  await waitFor(() => moduleOf(render(), "GitGraphView"));
+  const graph = client.mount(moduleOf(render(), "GitGraphView"));
+  const heads = nodes(graph()).filter((node) => node?.props?.className === "hud-git-head");
+  assert.ok(heads.length > 0);
+  heads[0].props.onContextMenu({ preventDefault() {}, clientX: 220, clientY: 210 });
+  const graphMenu = () => nodes(graph()).find((node) => (node?.props?.className ?? "").split(" ").includes("hud-git-graph-menu") && !(node?.props?.className ?? "").includes("hud-git-merge-picker"));
+  assert.ok(graphMenu(), "右键应打开提交菜单");
+  assert.ok(nodes(graphMenu()).some((node) => textOf(node) === "合并至「当前分支」"), "分离 HEAD 时回退通用文案");
+  assert.equal(nodes(graphMenu()).some((node) => textOf(node).includes("null")), false, "不回退成 null 分支名");
 });

@@ -146,9 +146,9 @@ test("客户端：仓库态折叠标题显示分支名与目录类型，展开�
   const body = expanded.find((node) => node?.props?.className === "hud-module-body");
   assert.ok(body, "展开态应渲染模块正文");
   const bodyActions = body.children.find((node) => node?.props?.className === "hud-git-actions");
-  const bodyBranchRow = body.children.find((node) => node?.type === "button" && node.props?.className === "hud-git-branch-row");
+	  const bodyBranchRow = body.children.find((node) => node?.props?.className === "hud-git-branch-row-wrap");
   assert.ok(bodyActions, "展开态应先渲染三个操作按钮");
-  assert.ok(bodyBranchRow, "展开态应在三个操作按钮下方显示分支行");
+	  assert.ok(bodyBranchRow, "展开态应在三个操作按钮下方显示分支行热区");
   assert.ok(body.children.indexOf(bodyActions) < body.children.indexOf(bodyBranchRow), "分支行位于操作按钮之后");
   const branchRow = expanded.find((node) => node?.type === "button" && node.props?.className === "hud-git-branch-row");
   assert.ok(branchRow, "展开态应显示分支行");
@@ -176,7 +176,7 @@ test("客户端：仓库态折叠标题显示分支名与目录类型，展开�
   assert.equal(textOf(plainTitle.find((node) => node?.props?.className === "hud-git-head-kind")), "项目目录");
 });
 
-test("客户端：分支菜单保留分组，其他工作树分组置灰、不可点击且不显示删除按钮", async () => {
+test("客户端：分支菜单保留分组，置灰行与当前分支只提供重命名，不显示删除", async () => {
   const branchBody = {
     branches: ["dev", "feature-other", "wt-one-branch"],
     current: "wt-one-branch",
@@ -217,8 +217,14 @@ test("客户端：分支菜单保留分组，其他工作树分组置灰、不�
   assert.equal(disabledRow.props["aria-disabled"], "true");
   assert.equal(disabledRow.props.title, "已被其他工作树检出");
   assert.equal(nodes(items[0]).some((node) => node?.type === "button" && node?.props?.className === "hud-git-menu-item"), false, "禁用行不是可点击按钮");
-  assert.equal(nodes(items[0]).some((node) => node?.props?.className === "hud-branch-actions"), false, "禁用行不渲染删除按钮");
-  assert.equal(nodes(items[2]).some((node) => node?.props?.className === "hud-branch-actions"), true, "可切换的非当前分支保留删除按钮");
+  const buttonsOf = (item, className) => nodes(item).filter((node) => node?.type === "button" && node?.props?.className === className);
+  assert.ok(nodes(items[0]).some((node) => node?.props?.className === "hud-branch-actions"), "禁用行保留重命名操作栏");
+  assert.equal(buttonsOf(items[0], "hud-branch-rename-btn").length, 1, "禁用行只显示重命名按钮");
+  assert.equal(buttonsOf(items[0], "hud-branch-delete").length, 0, "禁用行不显示删除按钮");
+  assert.equal(buttonsOf(items[1], "hud-branch-rename-btn").length, 1, "当前分支显示重命名按钮");
+  assert.equal(buttonsOf(items[1], "hud-branch-delete").length, 0, "当前分支不显示删除按钮");
+  assert.equal(buttonsOf(items[2], "hud-branch-rename-btn").length, 1, "可删除分支同时显示重命名");
+  assert.equal(buttonsOf(items[2], "hud-branch-delete").length, 1, "可切换的非当前分支保留删除按钮");
   const css = client.styles.join("");
   assert.match(css, /\.hud-branch-group-title\{[^}]*font-size:11px/);
   assert.match(css, /\.hud-branch-group-dir\{[^}]*text-overflow:ellipsis/);

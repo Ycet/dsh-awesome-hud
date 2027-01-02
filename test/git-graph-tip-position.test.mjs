@@ -176,6 +176,8 @@ test("接线：Git graph 保持上下定位，浮窗/侧栏变更文件改用鼠
   assert.match(graph, /const placed = gitGraphTipStyle\(anchorEl, 460\);/);
   assert.match(graph, /const placed = gitGraphTipStyle\(anchorEl, 520\);/);
   assert.match(graph, /const \{ placement, \.\.\.style \} = placed;\s*\n\s*setTip\(\{ style, placement, commit \}\);/);
+  assert.match(graph, /\}, FILE_TIP_DELAY_MS\);/, "提交悬停框在停留 200ms 后显示");
+  assert.doesNotMatch(graph, /\},\s*500\);/, "不再使用 500ms 触发延时");
   assert.doesNotMatch(graph, /hudPointerTipStyle|hudOutsideTipStyle/);
   assert.match(source, /className: "hud-git-tip",\s*\n\s*style: tip\.style,\s*\n\s*"data-placement": tip\.placement \?\? "below",\s*\n\s*role: "tooltip",\s*\n\s*onMouseEnter: cancelTipClose,\s*\n\s*onMouseLeave: scheduleTipClose,/);
   assert.match(source, /\.hud-git-tip\{[^}]*box-sizing:border-box;max-height:calc\(100vh - 16px\);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain\}/);
@@ -237,7 +239,7 @@ test("Git graph 悬停框在已检出分支标签内显示项目目录或工作�
   });
   const git = moduleOf(client.panel(), "GitModule");
   const render = client.mount({ ...git, props: { ...git.props, fold: false, worktreeBases: { dev: "main" }, git: { isRepo: true, branch: "dev", files: [] } } });
-  await nodes(render()).find((node) => node?.type === "button" && node.props.title === "git graph").props.onClick();
+  await nodes(render()).find((node) => node?.type === "button" && node.props.title === "git 图谱").props.onClick();
   const graph = client.mount(moduleOf(render(), "GitGraphView"));
   const anchor = { getBoundingClientRect: () => ({ left: 50, right: 750, top: 700, bottom: 740 }) };
   nodes(graph()).find((node) => node.props.className === "hud-git-head").props.onMouseEnter({ currentTarget: anchor });

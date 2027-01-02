@@ -10,8 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   DEFAULT_COMMIT_PROMPT, LOCAL_COMMIT_SPEC, COMMIT_PROMPT_PLACEHOLDERS, COMMIT_PROMPT_PRECEDENCE,
-  commitPromptProjectFacts, defaultProjectInstruction, renderCommitPromptTemplate, Config,
-  generateCommitMessage, formatStyledDate,
+  commitPromptProjectFacts, renderCommitPromptTemplate, Config,
+  generateCommitMessage,
 } from "../lib/index.js";
 import {
   COMMIT_PROMPT_MAX_LENGTH, normalizeCommitPrompt, defaultSettings, normalizeSettings, commitPromptOf,
@@ -20,42 +20,39 @@ import { clientSource, extractFunction, hudClient } from "./helpers/client-harne
 
 const HOST_SOURCE = readFileSync(new URL("../lib/index.js", import.meta.url), "utf8");
 
-test("宿主：默认模板把日期与版本规范写进正文，且仍作为空模板的回退值（v0.21.1）", () => {
-  // v0.21.1：日期/版本规范不再只靠 {{spec}} 注入，规则原文直接写进默认模板，用户可改写。
-  assert.doesNotMatch(DEFAULT_COMMIT_PROMPT, /\{\{spec\}\}/, "默认模板不再引用 {{spec}}（规则已内联）");
-  for (const key of ["today", "project"]) {
-    assert.match(DEFAULT_COMMIT_PROMPT, new RegExp(`\\{\\{${key}\\}\\}`), `默认模板缺少 {{${key}}}`);
+test("宿主：默认模板遵循 Conventional Commits 规范，并仍作为空模板回退值", () => {
+  assert.match(DEFAULT_COMMIT_PROMPT, /Follow the Conventional Commits specification EXACTLY/);
+  assert.match(DEFAULT_COMMIT_PROMPT, /<type>\(<scope>\): <subject>/);
+  for (const type of ["feat", "fix", "docs", "style", "refactor", "test", "chore", "perf"]) {
+    assert.match(DEFAULT_COMMIT_PROMPT, new RegExp(`\\b${type}\\b`), `默认模板缺少类型 ${type}`);
   }
-  // v0.21.2：默认模板与占位符列表都不再有会话上下文。
-  assert.doesNotMatch(DEFAULT_COMMIT_PROMPT, /\{\{sessionContext\}\}/);
+  assert.match(DEFAULT_COMMIT_PROMPT, /Keep the header at most 50 characters/);
+  assert.match(DEFAULT_COMMIT_PROMPT, /Keep each body line at most 72 characters/);
+  assert.match(DEFAULT_COMMIT_PROMPT, /The body is optional/);
+  assert.match(DEFAULT_COMMIT_PROMPT, /The footer is optional/);
+  assert.match(DEFAULT_COMMIT_PROMPT, /feat\(auth\): 添加 JWT 登录功能/);
+  assert.match(DEFAULT_COMMIT_PROMPT, /fix\(api\): 修复分页参数越界导致的 500 错误/);
+  // v0.28.1：默认规范改为 Conventional Commits，不再要求日期前缀、项目名或版本号。
+  assert.doesNotMatch(DEFAULT_COMMIT_PROMPT, /never Conventional Commits|YYMMDD|package\.json|项目版本号|修改内容/);
+  for (const key of ["spec", "today", "project", "sessionContext"]) {
+    assert.doesNotMatch(DEFAULT_COMMIT_PROMPT, new RegExp(`\\{\\{${key}\\}\\}`), `默认模板不引用 {{${key}}}`);
+  }
   assert.deepEqual([...COMMIT_PROMPT_PLACEHOLDERS], ["spec", "today", "project"]);
-  // 显性化的关键规则：时间格式、项目名与版本号格式、三条版本递增规则。
-  assert.match(DEFAULT_COMMIT_PROMPT, /备注格式为 \[时间\] 修改内容/);
-  assert.match(DEFAULT_COMMIT_PROMPT, /时间格式：取系统当前时间，固定格式为 YYMMDD/);
-  // v0.21.1：版本号沿用项目当前版本，不再要求递增
-  assert.match(DEFAULT_COMMIT_PROMPT, /版本号取项目版本文件（如 package\.json）里记录的\*\*当前\*\*版本号/);
-  assert.match(DEFAULT_COMMIT_PROMPT, /不要递增、不要推断、不要改写/);
-  assert.doesNotMatch(DEFAULT_COMMIT_PROMPT, /版本号递增规则/);
-  assert.doesNotMatch(DEFAULT_COMMIT_PROMPT, /主版本号（x\.y\.z）增加/);
-  // {{spec}} 仍是受支持的占位符（旧自定义提示词兼容），并继续由宿主注入。
-  assert.ok(COMMIT_PROMPT_PLACEHOLDERS.includes("spec"), "spec 占位符仍需保留");
-  assert.match(HOST_SOURCE, /spec: LOCAL_COMMIT_SPEC,/, "宿主仍注入 spec（旧自定义提示词兼容）");
+  assert.match(HOST_SOURCE, /spec: LOCAL_COMMIT_SPEC,/, "旧自定义提示词仍可注入 {{spec}}");
   assert.equal(renderCommitPromptTemplate("", {}), DEFAULT_COMMIT_PROMPT, "空模板回退默认");
   assert.equal(renderCommitPromptTemplate(null, {}), DEFAULT_COMMIT_PROMPT);
   assert.equal(renderCommitPromptTemplate("   ", {}), DEFAULT_COMMIT_PROMPT, "纯空白同样回退");
 });
 
-test("宿主：默认模板内联规则后的渲染结果与旧 {{spec}} 注入逐字符一致", () => {
-  // 未手动编辑提示词时，生成行为必须与 v0.21.0 完全相同：把内联的规则换回 {{spec}} 再渲染，
-  // 结果应与当前默认模板的渲染结果一致（说明只是把同一段文本搬进了模板）。
-  const legacyTemplate = DEFAULT_COMMIT_PROMPT.replace(LOCAL_COMMIT_SPEC, "{{spec}}");
-  assert.notEqual(legacyTemplate, DEFAULT_COMMIT_PROMPT, "替换必须真的发生，否则断言无意义");
+test("宿主：旧自定义提示词仍可注入本地规范，新默认模板不受这些注入影响", () => {
+  const legacyTemplate = "按 {{spec}} 输出，日期 {{today}}，项目 {{project}}";
   const values = { spec: LOCAL_COMMIT_SPEC, today: "261116", project: "P v1.0.0", sessionContext: "" };
-  assert.equal(
-    renderCommitPromptTemplate(DEFAULT_COMMIT_PROMPT, values),
-    renderCommitPromptTemplate(legacyTemplate, values),
-    "内联规则不得改变未编辑时的 system 文本",
-  );
+  const legacy = renderCommitPromptTemplate(legacyTemplate, values);
+  assert.match(legacy, /\[时间\] 修改内容/);
+  assert.match(legacy, /261116/);
+  assert.match(legacy, /P v1\.0\.0/);
+  const current = renderCommitPromptTemplate(DEFAULT_COMMIT_PROMPT, values);
+  assert.equal(current, DEFAULT_COMMIT_PROMPT, "默认模板不含占位符，不混入旧本地规范或会话内容");
 });
 
 test("宿主：renderCommitPromptTemplate 注入动态值、保留未知占位符、压缩空行", () => {
@@ -93,7 +90,7 @@ test("宿主：提示词收敛——换行归一、去首尾空白、超长截�
 test("默认提示词：只依据提示词与暂存区变更，不再引用会话上下文（v0.21.2）", () => {
   assert.match(DEFAULT_COMMIT_PROMPT, /are the only basis for the message/);
   assert.match(DEFAULT_COMMIT_PROMPT, /You do not read the session conversation/);
-  assert.match(DEFAULT_COMMIT_PROMPT, /Never describe changes that are not present in the staged diff/);
+  assert.match(DEFAULT_COMMIT_PROMPT, /Describe only changes present in the staged diff/);
   // 旧模板里依赖会话的两句必须消失。
   assert.doesNotMatch(DEFAULT_COMMIT_PROMPT, /use that note as the 修改内容/);
   assert.doesNotMatch(DEFAULT_COMMIT_PROMPT, /CURRENT version exactly as recorded/);
@@ -110,28 +107,31 @@ test("默认提示词：只依据提示词与暂存区变更，不再引用会�
 
 test("宿主接线：generate 使用保存的提示词模板，git/prompt 读写并回传默认模板", () => {
   // 生成函数签名接收模板，并用 renderCommitPromptTemplate 注入动态值。
-  assert.match(HOST_SOURCE, /export async function generateCommitMessage\(ctx, subprocess, cwd, sessionId, promptTemplate, signal\) \{/);
+  assert.match(HOST_SOURCE, /export async function generateCommitMessage\(ctx, subprocess, cwd, sessionId, promptTemplate, signal, selection\) \{/);
   assert.match(HOST_SOURCE, /const customPrompt = typeof promptTemplate === "string" && promptTemplate\.trim\(\) !== "";/);
   assert.match(HOST_SOURCE, /const rendered = renderCommitPromptTemplate\(customPrompt \? promptTemplate : DEFAULT_COMMIT_PROMPT, \{/);
   assert.match(HOST_SOURCE, /spec: LOCAL_COMMIT_SPEC,/);
   assert.match(HOST_SOURCE, /today,/);
-  // v0.21.1：自定义提示词只注入项目事实，默认路径才注入「沿用当前版本」的规则文本
-  assert.match(HOST_SOURCE, /project: customPrompt \? commitPromptProjectFacts\(pkg\) : defaultProjectInstruction\(pkg\),/);
+  // v0.28.1：默认路径也不再注入旧的「必须写版本号」规则，只保留项目事实占位符兼容。
+  assert.match(HOST_SOURCE, /project: commitPromptProjectFacts\(pkg\),/);
   // v0.21.2：占位符仍注入空串（兼容旧自定义提示词），但不再从会话里取内容。
   assert.match(HOST_SOURCE, /sessionContext: "",/);
-  // 用户消息只携带 diff；日期前缀与版本校验只在默认提示词下执行。
+  // 用户消息只携带 diff；默认路径不再强制日期前缀、版本号或单行化。
   assert.match(HOST_SOURCE, /const prompt = \["Staged changes \(git diff --staged\):", body\]\.join\("\\n"\);/);
-  assert.match(HOST_SOURCE, /if \(!customPrompt\) \{[\s\S]{0,220}head\[1\] !== today/);
-  // v0.20.1：会话备注不再豁免版本校验；默认提示词下始终校验。
-  assert.match(HOST_SOURCE, /if \(!customPrompt\) \{/);
-  assert.doesNotMatch(HOST_SOURCE, /exempt\(message\)/);
+  const generateStart = HOST_SOURCE.indexOf("export async function generateCommitMessage");
+  const generateEnd = HOST_SOURCE.indexOf("/** 读取客户端上报的工作区路径提示", generateStart);
+  const generateBody = HOST_SOURCE.slice(generateStart, generateEnd);
+  assert.doesNotMatch(generateBody, /defaultProjectInstruction|head\[1\] !== today|pinVersionInMessage/, "默认路径不得再补日期、版本号或旧强制规则");
+  assert.match(generateBody, /if \(customPrompt\) \{[\s\S]{0,260}text\.replace\(\/\\s\*\\n\\s\*\/g, " "\)/);
+  assert.match(generateBody, /text\.replace\(\/\\r\\n\/g, "\\n"\)\.replace\(\/\[ \\t\]\+\\n\/g, "\\n"\)/, "默认路径保留多行正文与页脚");
+  assert.doesNotMatch(generateBody, /exempt\(message\)/);
   // commit-ai 读取已保存的自定义提示词（空字符串 = 默认模板）。
-  assert.match(HOST_SOURCE, /return await generateCommitMessage\(ctx, subprocess, cwd, sessionId, currentCommitPrompt\(\), signal\);/);
+  assert.match(HOST_SOURCE, /return await generateCommitMessage\(ctx, subprocess, cwd, sessionId, currentCommitPrompt\(\), signal, currentCommitAiSelection\(\)\);/);
   // git/prompt：无 prompt 字段读取，有则保存（""=恢复默认），返回 { default, custom, persistent }。
   assert.match(HOST_SOURCE, /async "git\/prompt"\(payload\) \{/);
   assert.match(HOST_SOURCE, /return \{ default: DEFAULT_COMMIT_PROMPT, custom: currentCommitPrompt\(\), persistent: settingsScope !== null \};/);
   // 写入时带上全部设置字段（与 settingsHandler 一致），避免清空其它设置。
-  assert.match(HOST_SOURCE, /await settingsScope\.update\(\{[\s\S]{0,420}modules: current\.modules,[\s\S]{0,260}panel: current\.panel,[\s\S]{0,40}commitPrompt: next,[\s\S]{0,40}\}\);/);
+  assert.match(HOST_SOURCE, /await settingsScope\.update\(\{[\s\S]{0,700}commitPrompt: next,[\s\S]{0,80}commitAi: current\.commitAi,[\s\S]{0,80}handoffPrompt: current\.handoffPrompt,/);
   assert.match(HOST_SOURCE, /memoryCommitPrompt = next;/);
   assert.match(HOST_SOURCE, /async "git\/prompt"\(/, "路由白名单必须放行 git/prompt");
 });
@@ -264,31 +264,40 @@ test("宿主：自定义提示词完整接管生成——原样返回，不再�
   });
 });
 
-test("宿主：未自定义提示词时保留默认保障——补日期前缀并按项目当前版本号校正", async () => {
+test("升级兼容：已保存的自定义提示词不被新默认模板覆盖，并继续用于生成", async () => {
+  const custom = "旧自定义提示词：只输出一行。";
+  assert.notEqual(custom, DEFAULT_COMMIT_PROMPT);
+  assert.equal(Config({ commitPrompt: custom }).commitPrompt.get(), custom, "配置 schema 原样保留自定义提示词");
+  assert.equal(normalizeSettings({ commitPrompt: custom }).commitPrompt, custom, "设置归一化不替换自定义提示词");
+  assert.equal(commitPromptOf({ commitPrompt: custom }), custom);
   await withGenerateStub(async ({ dir, subprocess, ctx, captured }) => {
-    const result = await generateCommitMessage(ctx, subprocess, dir, "");
-    const today = formatStyledDate(new Date());
-    // v0.21.1：版本号不再递增，消息沿用项目当前版本（1.2.3）
-    assert.equal(result.message, `[${today}] probe-app v1.2.3：CUSTOM OUTPUT ONLY`, "默认路径补日期前缀并沿用当前版本号");
-    assert.equal("warn" in result, false, "不再返回版本未递增告警字段");
-    assert.match(captured[0].system, /Follow this local commit convention EXACTLY:/);
-    assert.match(captured[0].system, /Today's date in YYMMDD is \d{6}/);
-    assert.match(captured[0].system, /The project name is probe-app and its CURRENT version is 1\.2\.3/);
-    // 默认路径注入的是「规则」：明确沿用当前版本、禁止递增
-    assert.match(captured[0].system, /do NOT increment it, do NOT invent another version/);
-    assert.doesNotMatch(captured[0].system, /GREATER THAN the current version/);
-    // 自定义路径专用的事实文本与优先级声明不得出现在默认路径
-    assert.doesNotMatch(captured[0].system, /Project facts for reference/);
-    assert.doesNotMatch(captured[0].system, /Prompt precedence:/);
+    const result = await generateCommitMessage(ctx, subprocess, dir, "", custom);
+    assert.equal(result.message, "CUSTOM OUTPUT ONLY", "自定义提示词继续接管生成");
+    assert.equal(captured[0].system, `${custom}\n\n${COMMIT_PROMPT_PRECEDENCE}`, "生成时仍使用用户的自定义提示词");
   });
 });
 
-test("宿主：模型自作主张升版时，默认路径把它拉回项目当前版本号", async () => {
-  const today = formatStyledDate(new Date());
+test("宿主：默认提示词按 Conventional Commits 生成并保留多行正文与页脚", async () => {
+  const output = "feat(api): 修复提交信息生成\n\n调整默认提示词。\n\nCloses #123";
+  await withGenerateStub(async ({ dir, subprocess, ctx, captured }) => {
+    const result = await generateCommitMessage(ctx, subprocess, dir, "");
+    assert.equal(result.message, output, "默认路径原样保留标题、正文与页脚");
+    assert.equal("warn" in result, false, "不再返回版本相关告警字段");
+    assert.match(captured[0].system, /Follow the Conventional Commits specification EXACTLY/);
+    assert.match(captured[0].system, /Keep the header at most 50 characters/);
+    assert.match(captured[0].system, /Keep each body line at most 72 characters/);
+    assert.doesNotMatch(captured[0].system, /\[YYMMDD\]|项目版本号|CURRENT version/);
+    assert.doesNotMatch(captured[0].system, /Project facts for reference/);
+    assert.doesNotMatch(captured[0].system, /Prompt precedence:/);
+  }, { output });
+});
+
+test("宿主：默认路径清理围栏包装但保留正文与页脚空行", async () => {
+  const output = "```text\nfeat(api): 修复提交信息\n\n正文第一行。\n正文第二行。\n\nCloses #123\n```";
   await withGenerateStub(async ({ dir, subprocess, ctx }) => {
     const result = await generateCommitMessage(ctx, subprocess, dir, "");
-    assert.equal(result.message, `[${today}] probe-app v1.2.3：修复了回归用例`, "日期与版本号都会被校正为宿主值");
-  }, { output: "[000000] probe-app v9.9.9：修复了回归用例" });
+    assert.equal(result.message, "feat(api): 修复提交信息\n\n正文第一行。\n正文第二行。\n\nCloses #123");
+  }, { output });
 });
 
 test("宿主：生成提交信息不读取会话上下文，旧提示词的 {{sessionContext}} 被替换为空串（v0.21.2）", async () => {
@@ -419,16 +428,15 @@ test("客户端：空提示词不可保存；保存失败给出原因；旧宿�
   assert.match(textOf(byClass(tree, "hud-commit-prompt-note")[0]), /提示词保存失败：boom/);
 });
 
-test("客户端接线：commit 弹窗在暂存数量与提交输入框上方渲染提示词区域", () => {
-  assert.match(clientSource, /react\.createElement\(CommitPromptSection, null\)/);
+test("客户端接线：提交信息提示词设置迁到 HUD 设置 Git 卡片，提交弹窗不再承载配置", () => {
   const modalStart = clientSource.indexOf('className: "hud-modal-body hud-commit-modal-body"');
-  const promptIndex = clientSource.indexOf("react.createElement(CommitPromptSection, null)", modalStart);
-  const noteIndex = clientSource.indexOf('className: "hud-commit-note"', modalStart);
-  assert.ok(modalStart > 0 && promptIndex > modalStart && noteIndex > promptIndex, "提示词区域必须在 note 之前");
-  // 样式：折叠默认、可编辑文本域、占位符说明、错误/警告配色。
-  assert.match(clientSource, /\.hud-commit-prompt-head\{display:flex;align-items:center;gap:6px;width:100%;min-width:0;border:0;background:0 0;padding:2px 0;/);
-  assert.match(clientSource, /\.hud-commit-prompt-input\{width:100%;box-sizing:border-box;min-height:110px;max-height:200px;resize:vertical;/);
-  assert.match(clientSource, /\.hud-commit-prompt-note\[data-kind=error\]\{color:var\(--dsw-alias-state-error-primary\)\}/);
+  assert.ok(modalStart > 0, "定位提交弹窗");
+  const modal = clientSource.slice(modalStart, clientSource.indexOf('commitMenuNode));', modalStart));
+  assert.doesNotMatch(modal, /CommitPromptSection|hud-commit-ai-config/, "提交弹窗不承载提示词与模型设置");
+  const settingsStart = clientSource.indexOf('t("settingsGitTitle")');
+  const settingsEnd = clientSource.indexOf('t("settingsPlansTitle")', settingsStart);
+  assert.ok(settingsStart > 0 && settingsEnd > settingsStart, "定位 Git 设置卡片");
+  assert.match(clientSource.slice(settingsStart, settingsEnd), /"data-prompt-target": "commit"/, "Git 卡片提供提交提示词配置入口");
   assert.match(clientSource, /\.hud-commit-modal-body\{overflow-y:auto;overscroll-behavior:contain\}/);
   // 文案：中英成对。
   const { zh, en } = hudClient().dictionaries[0];
@@ -459,7 +467,7 @@ test("AI 提交信息：收到 finish 就交付正文，不等待上游清理", 
   });
 });
 
-test("AI 提交信息：流不响应取消也要超时，丢弃半截消息", { timeout: 3000 }, async (t) => {
+test("AI 提交信息：生成等待不设超时，显式取消时丢弃半截消息", { timeout: 3000 }, async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   await withGenerateStub(async ({ dir, subprocess, ctx }) => {
     let started;
@@ -471,12 +479,15 @@ test("AI 提交信息：流不响应取消也要超时，丢弃半截消息", { 
         await new Promise(() => {});
       },
     });
-    const result = generateCommitMessage(ctx, subprocess, dir, "fixture");
+    const request = new AbortController();
+    const result = generateCommitMessage(ctx, subprocess, dir, "fixture", "", request.signal);
     const signal = await ready;
-    const check = assert.rejects(result, { status: 504, code: "commit-ai-timeout" });
-    t.mock.timers.tick(60000);
+    t.mock.timers.tick(10 * 60 * 1000);
+    assert.equal(signal.aborted, false, "等待长时间后仍不自动超时");
+    const check = assert.rejects(result, { status: 499 });
+    request.abort();
     await check;
-    assert.ok(signal.aborted);
+    assert.ok(signal.aborted, "用户取消时通知模型停止");
   });
 });
 

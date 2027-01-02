@@ -37,7 +37,7 @@ async function openCommit(language, git, respond) {
   });
   const element = moduleOf(client.panel(), "GitModule");
   const render = client.mount({ ...element, props: { ...element.props, fold: false, git } });
-  const openButton = () => nodes(render()).find((node) => node?.type === "button" && node.props.title === "commit");
+  const openButton = () => nodes(render()).find((node) => node?.type === "button" && node.props.title === (language === "zh" ? "提交" : "commit"));
   await openButton().props.onClick();
   render();
   const actions = () => nodes(render()).find((node) => node?.props?.className === "hud-commit-actions");

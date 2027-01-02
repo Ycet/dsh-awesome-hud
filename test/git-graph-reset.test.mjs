@@ -29,9 +29,10 @@ test("git graph keeps only the current local branch blue and renders compact inl
 	assert.match(client, /renderResetItem\("soft", "gitResetSoft"\)/);
 	assert.match(client, /renderResetItem\("mixed", "gitResetMixed"\)/);
 	assert.match(client, /renderResetItem\("hard", "gitResetHard"\)/);
-	assert.doesNotMatch(client, /renderMergeItem/, "合并至当前分支菜单项已移除");
-	assert.doesNotMatch(client, /menu\.confirmMode === "merge"/, "合并确认态已移除");
-	assert.doesNotMatch(client, /executeMerge|gitMergeToCurrent|git\/merge-commit/, "合并提交功能与入口已移除");
+	assert.match(client, /const renderMergeItem = \(\) =>/);
+	assert.match(client, /menu\.confirmMode === "merge"/);
+	assert.match(client, /renderMenuConfirmation\("merge", executeMerge/);
+	assert.match(client, /\.hud-git-menu-reset-confirm,\.hud-git-menu-merge-confirm\{display:flex/);
 	assert.match(client, /className: "hud-git-menu-confirm"/);
 	assert.match(client, /className: "hud-git-menu-cancel"/);
 	assert.match(client, /padding:3px 7px;font-size:12px;line-height:17px/);

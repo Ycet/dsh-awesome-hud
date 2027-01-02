@@ -1192,6 +1192,7 @@ window.__ModuleLoader__.load({
 			return value;
 		}
 
+
 /* @include graph-layout */
 		/** 镜像 lib/status.js 的 deriveSessionStatus（bundle 自包含，无包内 import；两处必须同步修改）。 */
 		function deriveSessionStatus(facts) {
@@ -1851,6 +1852,21 @@ window.__ModuleLoader__.load({
 			applied = true;
 			ctx.effect(() => ctx.locale.register(NS, { zh, en }), "dsh-awesome-hud: dictionaries");
 			const t = ctx.locale.bind(NS);
+			/** v0.28.1：读取并订阅 DSH 界面语言，供 react.memo 包裹的模块在切换语言后重渲染。 */
+			function readActiveLocale() {
+				try { return ctx.locale?.getSnapshot?.().active ?? ""; } catch { return ""; }
+			}
+			function useActiveLocale() {
+				const [, setVersion] = react.useState(0);
+				react.useEffect(() => {
+					let unsubscribe = null;
+					try { unsubscribe = ctx.locale?.subscribe?.(() => setVersion((value) => value + 1)) ?? null; }
+					catch { unsubscribe = null; }
+					return typeof unsubscribe === "function" ? unsubscribe : undefined;
+				}, []);
+				// 每次渲染直接读取快照，保证即使订阅不可用也能拿到宿主重渲染时的最新语言。
+				return readActiveLocale();
+			}
 
 			// —— 新建页折叠快照与访问世代 ——
 			// 必须在 apply 开头声明：下面的切页订阅会在 apply 期间同步跑一次，
@@ -1942,8 +1958,9 @@ window.__ModuleLoader__.load({
 				const [state, setState] = react.useState(() => toastState);
 				react.useEffect(() => toastSubscribe((next) => setState(next)), []);
 				if (state.toasts.length === 0) return null;
-				return react.createElement("div", { className: "hud-toasts", "aria-live": "polite" },
-					state.toasts.map((item) => react.createElement("div", { className: "hud-toast", "data-kind": item.kind, key: item.id }, item.message)));
+				// v0.29.0：toast 经 body portal 脱离 HUD 根容器的层叠上下文，配合最高 z-index 显示在所有浮窗与弹窗上方。
+				return react_dom.createPortal(react.createElement("div", { className: "hud-toasts", "aria-live": "polite" },
+					state.toasts.map((item) => react.createElement("div", { className: "hud-toast", "data-kind": item.kind, key: item.id }, item.message))), document.body);
 			}
 
 			// —— HUD 面板错误边界：组件树异常时显示错误占位而非卸载整个面板；
@@ -2250,6 +2267,8 @@ window.__ModuleLoader__.load({
 				const [noteSettings, setNoteSettings] = react.useState(() => (seed === null || seed.note === undefined ? defaultNoteSettings() : normalizeNoteSettings(seed.note)));
 				// v0.21.0：「git变更」模块设置（列表/文件树）；旧宿主没有该段时保持默认。
 				const [gitSettings, setGitSettings] = react.useState(() => (seed === null || seed.git === undefined ? defaultGitSettings() : normalizeGitSettings(seed.git)));
+				// v0.29.0：「提交信息生成模型」设置（设置页草稿，随保存设置落盘）。
+				const [commitAiSettings, setCommitAiSettings] = react.useState(() => (seed === null || seed.commitAi === undefined ? defaultCommitAiSettings() : normalizeCommitAiSettings(seed.commitAi)));
 				// 「计划清单」模块设置（点击计划清单时的默认展示位置）；旧宿主没有该段时保持默认浮窗。
 				const [planSettings, setPlanSettings] = react.useState(() => (seed === null || seed.plans === undefined ? defaultPlansSettings() : normalizePlansSettings(seed.plans)));
 				// v0.22.0：「产物」模块设置（最大展示数量 + 监控格式）；旧宿主没有该段时保持默认。
@@ -2262,6 +2281,7 @@ window.__ModuleLoader__.load({
 				const panelRef = react.useRef({ ...panelPrefs });
 				const noteRef = react.useRef(noteSettings);
 				const gitRef = react.useRef(gitSettings);
+				const commitAiRef = react.useRef(commitAiSettings);
 				const planRef = react.useRef(planSettings);
 				const outputsRef = react.useRef(outputsSettings);
 				const editRevisionRef = react.useRef(0);
@@ -2312,6 +2332,12 @@ window.__ModuleLoader__.load({
 							gitRef.current = nextGit;
 							setGitSettings(nextGit);
 						}
+						// v0.29.0：提交信息生成设置——宿主有该段才更新，旧宿主保持当前值。
+						if (body.commitAi !== undefined && body.commitAi !== null) {
+							const nextCommitAi = normalizeCommitAiSettings(body.commitAi);
+							commitAiRef.current = nextCommitAi;
+							setCommitAiSettings(nextCommitAi);
+						}
 						// 「计划清单」打开方式——宿主有该段才更新，旧宿主保持当前值。
 						if (body.plans !== undefined && body.plans !== null) {
 							const nextPlans = normalizePlansSettings(body.plans);
@@ -2335,11 +2361,11 @@ window.__ModuleLoader__.load({
 					});
 					return () => { alive = false; };
 				}, []);
-				const save = react.useCallback((nextModules, nextUsage, nextOrder, nextContext, nextPanel, nextNote, nextGit, nextPinned, nextOutputs, nextPlans) => {
+				const save = react.useCallback((nextModules, nextUsage, nextOrder, nextContext, nextPanel, nextNote, nextGit, nextPinned, nextOutputs, nextPlans, nextCommitAi) => {
 					// 设置按确认顺序串行写入，避免连续确认时旧请求后完成并覆盖新值。
 					const operation = saveQueueRef.current
 						.catch(() => undefined)
-						.then(() => call("settings", { modules: nextModules, usage: nextUsage, context: nextContext, order: nextOrder, panel: nextPanel, note: nextNote, git: nextGit, pinned: nextPinned, outputs: nextOutputs, plans: nextPlans }));
+						.then(() => call("settings", { modules: nextModules, usage: nextUsage, context: nextContext, order: nextOrder, panel: nextPanel, note: nextNote, git: nextGit, pinned: nextPinned, outputs: nextOutputs, plans: nextPlans, commitAi: nextCommitAi }));
 					saveQueueRef.current = operation;
 					operation.catch((error) => {
 						toast(interpolate(t("settingsSaveFailed"), { detail: error?.message ?? String(error) }));
@@ -2350,7 +2376,7 @@ window.__ModuleLoader__.load({
 				// 第四个参数是上下文模块设置（分段进度条 / 会话统计 / Token 用量）。
 				// v0.18.2：第五个参数是「HUD 面板设置」（侧位 + 两处默认开合）。
 				// v0.21.2：第八个参数是置顶模块键（空字符串 = 取消置顶）。
-				const updateSettings = react.useCallback((modulesPatch, usagePatch, orderPatch, contextPatch, panelPatch, notePatch, gitPatch, pinnedPatch, outputsPatch, plansPatch) => {
+				const updateSettings = react.useCallback((modulesPatch, usagePatch, orderPatch, contextPatch, panelPatch, notePatch, gitPatch, pinnedPatch, outputsPatch, plansPatch, commitAiPatch) => {
 					const nextModules = { ...(latestRef.current ?? defaultModules()), ...modulesPatch };
 					const nextUsage = acceptUsageDisplay({ ...(usageRef.current ?? defaultUsageDisplay()), ...usagePatch }) ?? defaultUsageDisplay();
 					const nextOrder = orderPatch === undefined ? (orderRef.current ?? defaultModuleOrder()) : normalizeModuleOrder(orderPatch);
@@ -2369,6 +2395,9 @@ window.__ModuleLoader__.load({
 					// v0.22.0：「产物」设置整包收敛（maxCount + extensions 必须同时合法）。
 					const nextOutputs = normalizeOutputSettings(outputsPatch === undefined ? outputsRef.current : outputsPatch);
 					const nextPinned = pinnedPatch === undefined ? pinnedRef.current : normalizePinned(pinnedPatch);
+					// v0.29.0：提交信息生成模型与思考等级随设置页草稿一起提交。
+					const nextCommitAi = normalizeCommitAiSettings(commitAiPatch === undefined ? commitAiRef.current : commitAiPatch);
+					const commitAiChanged = nextCommitAi.provider !== commitAiRef.current.provider || nextCommitAi.model !== commitAiRef.current.model || nextCommitAi.reasoningEffort !== commitAiRef.current.reasoningEffort;
 					editRevisionRef.current += 1;
 					latestRef.current = nextModules;
 					usageRef.current = nextUsage;
@@ -2382,6 +2411,7 @@ window.__ModuleLoader__.load({
 					planRef.current = nextPlans;
 					outputsRef.current = nextOutputs;
 					pinnedRef.current = nextPinned;
+					commitAiRef.current = nextCommitAi;
 					setModules(nextModules);
 					setUsageDisp(nextUsage);
 					setContextSettings(nextContext);
@@ -2392,7 +2422,8 @@ window.__ModuleLoader__.load({
 					setPlanSettings(nextPlans);
 					setOutputsSettings(nextOutputs);
 					setPinned(nextPinned);
-					const operation = save(nextModules, nextUsage, nextOrder, nextContext, nextPanel, nextNote, nextGit, nextPinned, nextOutputs, nextPlans);
+					setCommitAiSettings(nextCommitAi);
+					const operation = save(nextModules, nextUsage, nextOrder, nextContext, nextPanel, nextNote, nextGit, nextPinned, nextOutputs, nextPlans, nextCommitAi);
 					// 旧宿主不认识 panel：提示一次「重启后生效」，其余设置照常保存。
 					operation.then((body) => {
 						// 写入成功：刷新「最近一次成功快照」，面板重挂时首帧即为最新值。
@@ -2406,13 +2437,14 @@ window.__ModuleLoader__.load({
 								|| (gitShowFilesChanged && body.git?.showFiles !== nextGit.showFiles)
 								|| (gitDestinationChanged && nextGit.destination === "sidebar" && body.git?.destination !== "sidebar")
 								|| (gitShowLocalChangesChanged && typeof body.git?.showLocalChanges !== "boolean")
-								|| (planDestinationChanged && nextPlans.destination === "sidebar" && body.plans?.destination !== "sidebar"));
+								|| (planDestinationChanged && nextPlans.destination === "sidebar" && body.plans?.destination !== "sidebar")
+								|| (commitAiChanged && (body.commitAi === undefined || body.commitAi === null)));
 						if (hostOutdated) toast(t("settingsHostOutdated"), "warn");
 					}).catch(() => undefined);
 					return operation;
 				}, [save]);
 				// v0.21.2：第九项是置顶模块键（空字符串 = 未置顶）。
-				return [modules, usageDisp, updateSettings, order, contextSettings, panelSettings, noteSettings, gitSettings, pinned, outputsSettings, planSettings];
+				return [modules, usageDisp, updateSettings, order, contextSettings, panelSettings, noteSettings, gitSettings, pinned, outputsSettings, planSettings, commitAiSettings];
 			}
 
 			// —— 会话模块（不可折叠；右上角设置按钮）——
@@ -2695,6 +2727,8 @@ window.__ModuleLoader__.load({
 				const closeSettings = react.useCallback(() => { setModuleHovered(false); setSettingsOpen(false); }, []);
 				const openSettings = react.useCallback(() => { setModuleHovered(false); setSettingsOpen(true); }, []);
 				const settingsDialog = settingsOpen ? react.createElement(SettingsDialog, {
+					// v0.28.1：Git 卡片的生成模型配置页需要会话所属模型目录。
+					sessionId: props.sessionId,
 					modules: props.modules,
 					usage: props.usage,
 					context: props.context,
@@ -2705,6 +2739,8 @@ window.__ModuleLoader__.load({
 					note: props.note,
 					// v0.21.0：「git变更」模块设置（列表/文件树）。
 					git: props.git,
+					// v0.29.0：提交信息生成模型与思考等级（设置页草稿来源）。
+					commitAi: props.commitAi,
 					// 「计划清单」模块设置（点击计划清单时的默认展示位置）。
 					plans: props.plans,
 					// 官方「本地变更」插件是否启用：每次打开设置时重新读取槽位注册，插件启停后立即生效。
@@ -2719,8 +2755,8 @@ window.__ModuleLoader__.load({
 					usageAvailability: props.usageAvailability,
 					usageReasons: props.usageReasons,
 					onClose: closeSettings,
-					onConfirm: (draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, plansDraft) => {
-						props.onSettingsChange(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, plansDraft);
+					onConfirm: (draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, plansDraft, commitAiDraft) => {
+						props.onSettingsChange(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, pinnedDraft, outputsDraft, plansDraft, commitAiDraft);
 						closeSettings();
 					},
 				}) : null;
@@ -3779,6 +3815,11 @@ window.__ModuleLoader__.load({
 				// 「压缩 / 下拉」拆分按钮容器：菜单右侧与它对齐。
 				const splitRef = react.useRef(null);
 				const [handoffBusy, setHandoffBusy] = react.useState(false);
+				/** v0.29.0：交接先打开弹窗，收集可留空的引导提示词。 */
+				const [handoffDialogOpen, setHandoffDialogOpen] = react.useState(false);
+				const [handoffGuidance, setHandoffGuidance] = react.useState("");
+				const handoffBusyRef = react.useRef(false);
+				react.useEffect(() => { setHandoffDialogOpen(false); setHandoffGuidance(""); }, [props.sessionId]);
 				// 两个半边共用禁用态：压缩中、会话运行中（与「压缩」口径一致）、交接请求进行中。
 				const disabled = compacting || props.running || handoffBusy;
 				const projected = contextNumber(pressure?.projectedTokens);
@@ -3866,12 +3907,26 @@ window.__ModuleLoader__.load({
 						width,
 					});
 				};
+				/** v0.29.0：点击「交接」先打开弹窗；取消、Esc 或点外部关闭，不启动子代理。 */
+				const openHandoffDialog = () => {
+					if (disabled) return;
+					setHandoffMenu(null);
+					setHandoffGuidance("");
+					setHandoffDialogOpen(true);
+				};
+				const closeHandoffDialog = () => {
+					if (handoffBusy || handoffBusyRef.current) return;
+					setHandoffDialogOpen(false);
+					setHandoffGuidance("");
+				};
+				const handoffDialogDismiss = useOverlayDismiss(closeHandoffDialog, handoffDialogOpen);
 				/**
 				 * v0.21.2：在当前会话下启动 fork 子代理生成交接文档。
+				 * v0.29.0：弹窗发送时把用户引导作为可选追加内容提交给宿主；留空只发基础提示词。
 				 * 子代理写完后不回传主会话（宿主侧 delivery=caller），这里只负责发起与失败提示。
 				 */
 				const startHandoff = async () => {
-					if (disabled) return;
+					if (!handoffDialogOpen || disabled || handoffBusyRef.current) return;
 					const targetSession = typeof props.sessionId === "string" ? props.sessionId : "";
 					if (targetSession === "") {
 						toast(interpolate(t("handoffFailed"), { detail: t("contextUnavailable") }), "error");
@@ -3880,6 +3935,7 @@ window.__ModuleLoader__.load({
 					// v0.25.2：点击即显示「生成交接文档中」，不等待宿主创建子代理的往返；
 					// 成功/失败都必须 settle 以清除这份乐观标记。
 					props.onHandoffStart?.(targetSession);
+					handoffBusyRef.current = true;
 					setHandoffBusy(true);
 					try {
 						// 文件名后缀跟随当前 HUD 界面语言；语言服务不可用时回退中文后缀。
@@ -3888,9 +3944,13 @@ window.__ModuleLoader__.load({
 							const active = ctx.locale?.getSnapshot?.().active;
 							if (typeof active === "string" && active !== "") handoffLanguage = active;
 						} catch { /* 语言服务不可用时使用中文后缀 */ }
-						const started = await call("handoff", { sessionId: targetSession, label: t("handoffLabel"), language: handoffLanguage });
+						const guidance = handoffGuidance.trim();
+						const payload = { sessionId: targetSession, label: t("handoffLabel"), language: handoffLanguage, ...(guidance === "" ? {} : { guidance }) };
+						const started = await call("handoff", payload);
 						props.onHandoffSettled?.(targetSession, started ?? {});
 						toast(t("handoffStarted"), "success");
+						setHandoffDialogOpen(false);
+						setHandoffGuidance("");
 					} catch (error) {
 						props.onHandoffSettled?.(targetSession, null);
 						// 宿主错误码映射成本地化文案（其余错误原样展示宿主信息）。
@@ -3899,6 +3959,7 @@ window.__ModuleLoader__.load({
 						else if (code === "unsupported") toast(t("handoffUnsupported"), "error");
 						else toast(interpolate(t("handoffFailed"), { detail: error?.message ?? String(error) }), "error");
 					} finally {
+						handoffBusyRef.current = false;
 						setHandoffBusy(false);
 					}
 				};
@@ -4110,6 +4171,39 @@ window.__ModuleLoader__.load({
 									style: { width: `${part.percent}%`, background: part.color },
 								})))
 							: react.createElement("div", { className: "hud-bar-fill", style: { width: `${bar.ratio ?? 0}%`, background: bar.color } })));
+				/** v0.29.0：交接引导弹窗（portal 到 body，不受面板 overflow 裁切）。 */
+				const handoffDialogNode = !handoffDialogOpen ? null : react_dom.createPortal(
+					react.createElement("div", {
+						className: "hud-modal",
+						role: "dialog",
+						"aria-modal": "true",
+						"aria-label": t("contextHandoff"),
+						...handoffDialogDismiss,
+					},
+						react.createElement("div", { className: "hud-modal-card hud-modal-card-sm hud-handoff-modal", "data-hud-dialog": "handoff", onClick: (event) => event.stopPropagation() },
+							react.createElement("div", { className: "hud-modal-head" },
+								react.createElement(Icon, { name: "list-pen", size: 14 }),
+								react.createElement("span", { className: "hud-modal-title" }, t("contextHandoff")),
+								react.createElement("button", { type: "button", className: "hud-modal-close", onClick: closeHandoffDialog, disabled: handoffBusy }, t("closeModal"))),
+							react.createElement("div", { className: "hud-modal-body" },
+								react.createElement("div", { className: "hud-confirm-body" },
+									react.createElement("label", { className: "hud-handoff-label", htmlFor: "hud-handoff-guidance" }, t("handoffGuidanceLabel")),
+									react.createElement("textarea", {
+										id: "hud-handoff-guidance",
+										className: "hud-handoff-input",
+										rows: 5,
+										maxLength: 20000,
+										value: handoffGuidance,
+										placeholder: t("handoffGuidancePlaceholder"),
+										"data-autofocus": "true",
+										disabled: handoffBusy,
+										...IME_INPUT_PROPS,
+										onChange: (event) => setHandoffGuidance(event?.target?.value ?? ""),
+									}),
+									react.createElement("div", { className: "hud-handoff-hint" }, t("handoffGuidanceHint")),
+									react.createElement("div", { className: "hud-confirm-actions" },
+										react.createElement("button", { type: "button", className: "hud-settings-btn", "data-kind": "cancel", onClick: closeHandoffDialog, disabled: handoffBusy }, t("settingsCancel")),
+										react.createElement("button", { type: "button", className: "hud-settings-btn", "data-kind": "confirm", onClick: () => { void startHandoff(); }, disabled }, handoffBusy ? t("handoffSending") : t("handoffSend"))))))), document.body);
 				/** v0.25.3：折叠时始终保留进度条，压缩 / 交接按钮隐藏。 */
 				return react.createElement(react.Fragment, null,
 					react.createElement("div", {
@@ -4177,7 +4271,7 @@ window.__ModuleLoader__.load({
 					// v0.21.2：「交接」下拉菜单（portal 到 body，不受面板 overflow 裁切）。
 					handoffMenu === null ? null : react.createElement(HudMenu, {
 						items: [
-							{ key: "handoff", label: t("contextHandoff"), icon: { asset: "list-pen" }, run: startHandoff },
+							{ key: "handoff", label: t("contextHandoff"), icon: { asset: "list-pen" }, run: openHandoffDialog },
 							{ key: "read", label: t("handoffRead"), icon: { asset: "at" },
 								openSubmenu: (menu, row) => setHandoffMenu({ ...handoffMenu,
 									anchor: handoffMenu.anchor ? null : { left: menu.left, right: menu.right, top: row.top },
@@ -4192,7 +4286,8 @@ window.__ModuleLoader__.load({
 						key: props.sessionId, sessionId: props.sessionId, anchor: handoffMenu.anchor,
 						onClose: () => setHandoffMenu(null),
 					}) : null),
-					tipNode);
+					tipNode,
+					handoffDialogNode);
 			}
 
 /* @include git */
@@ -6605,8 +6700,9 @@ window.__ModuleLoader__.load({
 							icon: "plugins",
 							title: t("pluginsModule"),
 							countText: `${props.enabled ?? 0}/${props.total ?? 0}`,
+							// v0.29.0：只有已开启且待更新的插件才让标题数字标签变黄；已关闭插件不参与标黄。
 							countTone: list.some((row) => row.enabled === true && row.abnormal === true) ? "error"
-								: list.some(hasUpdate) ? "warn" : undefined,
+								: list.some((row) => row.enabled === true && hasUpdate(row)) ? "warn" : undefined,
 							onOpenDialog: () => { clearOfficialDialogRestore("plugins"); setTab("custom"); setPopupOpen(true); },
 						})),
 					popupOpen ? react.createElement(HudListDialog, {
@@ -7247,6 +7343,7 @@ window.__ModuleLoader__.load({
 
 			// —— 面板主体 ——
 			function HudPanel({ useSessionPendingInteraction = useNoPendingInteraction, closing = false, overlayMode = false, renderFactorySlot }) {
+				const activeLocale = useActiveLocale();
 				const sessionsService = ctx.get("sessions");
 				const sessionsStore = sessionsService?.list;
 				const state = useSnapshot(sessionsStore, (s) => s, null);				const binding = useSnapshot(ctx.uiSession?.adapter?.current, (s) => s, null);
@@ -7278,7 +7375,7 @@ window.__ModuleLoader__.load({
 				const pending = useSessionPendingInteraction((snapshot) =>
 					current === undefined ? undefined : snapshot?.get?.(current)
 				);
-				const [modules, usageDisp, updateSettings, moduleOrder, contextSettings, panelSettings, noteSettings, gitSettings, pinnedModule, outputsSettings, planSettings] = useHudModules();
+				const [modules, usageDisp, updateSettings, moduleOrder, contextSettings, panelSettings, noteSettings, gitSettings, pinnedModule, outputsSettings, planSettings, commitAiSettings] = useHudModules();
 				// v0.18.2：面板侧位（宿主设置优先；首帧/设置未就绪时用模块级缓存）。
 				const panelSide = panelSettings !== null && panelSettings !== undefined && panelSettings.side !== undefined
 					? (panelSettings.side === "left" ? "left" : "right")
@@ -8477,6 +8574,8 @@ window.__ModuleLoader__.load({
 					// 例外：没有可探测的会话（例如刚打开的空工作区新建页）时保持隐藏，避免永远转圈。
 					git: () => activeModules.git === false || (git === null && moduleSessionId === "" && !gitWorkspaceId) ? null : react.createElement(MemoGitModule, {
 						key: `${moduleSessionId}-${target.path ?? ""}`,
+						// v0.28.1：语言切换需要穿透 react.memo，否则分支行目录类型与「查看变更文件」沿用旧语言。
+						locale: activeLocale,
 						...gitScope,
 						localChangesSessionId: sessionId,
 						// v0.27.11：当前会话在工作树中时，Git 模块标题追加 worktree 标记。
@@ -8834,6 +8933,8 @@ window.__ModuleLoader__.load({
 						panel: panelSettings,
 						note: noteSettings,
 						git: gitSettings,
+						// v0.29.0：提交信息生成模型与思考等级（设置弹窗草稿来源）。
+						commitAi: commitAiSettings,
 						// 「计划清单」模块设置（设置弹窗草稿来源）。
 						plans: planSettings,
 						// v0.22.0：「产物」模块设置（设置弹窗草稿来源）。

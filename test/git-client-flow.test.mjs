@@ -83,7 +83,7 @@ const recorded = (calls, method) => calls.filter((call) => call.method === metho
 test('切换分支：发送 git/checkout 并带上目标分支，成功后刷新快照并提示', async () => {
   const { context, calls, toasts } = createStub({
     response: { branch: 'dev', isRepo: true },
-    globals: { closeBranchMenu: () => calls.push({ method: '__close' }), setBranchBusy: (value) => calls.push({ method: '__busy', payload: value }) },
+    globals: { graphOpen: false, closeBranchMenu: () => calls.push({ method: '__close' }), setBranchBusy: (value) => calls.push({ method: '__busy', payload: value }) },
   });
   const switchBranch = loadHandler(context, 'switchBranch', 'let branchBusy = null;');
 
@@ -434,9 +434,9 @@ test('修订上次提交：宿主错误码转为明确提示，不触发成功�
 });
 
 test('generate 确认态在提交信息框内展示模型说明并保留草稿', async () => {
-  assert.match(clientSource, /gitAiConfirmHint: "将调用 DeepSeek 官方 DeepSeek Flash 系列模型（effort: low）/);
+  assert.match(clientSource, /gitAiConfirmHint: "将使用 HUD 设置中的生成模型与思考等级生成提交信息/);
   assert.match(clientSource, /gitAiConfirm: "确认？"/);
-  assert.match(clientSource, /DeepSeek's official DeepSeek Flash model \(effort: low\)/);
+  assert.match(clientSource, /the model and reasoning level from HUD settings/);
   assert.match(clientSource, /value: aiConfirming \? t\("gitAiConfirmHint"\) : commitMessage/);
   assert.match(clientSource, /className: aiConfirming \? "hud-btn-ai hud-btn-ai-confirm" : "hud-btn-ai"/);
   assert.match(clientSource, /\.hud-btn-ai-confirm\{border-color:var\(--dsw-alias-state-error-primary\);background:var\(--hud-surface-bg\);color:var\(--dsw-alias-state-error-primary\)\}/);
@@ -498,24 +498,30 @@ test('v0.20.0：变更文件行改为「文件名 + 灰色相对目录」，保�
   assert.match(clientSource, /\.hud-change-dir\{flex:1 1 0;min-width:0;padding-right:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11\.5px;line-height:18px;color:var\(--dsw-alias-label-secondary\)\}/);
 });
 
-test('AI 提交信息：转发层无响应时解除生成状态，重试后旧响应不回填', async (t) => {
+test('AI 提交信息：不再自动超时，取消后解除忙碌且旧响应不回填', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const requests = [];
   const busy = [];
   const messages = [];
   const { context, toasts } = createStub({ globals: {
     stagedCount: 1, setAiBusy: value => busy.push(value), setCommitMessage: text => messages.push(text),
+    react: { useCallback: fn => fn },
     call: (_, payload, signal) => new Promise(resolve => requests.push({ resolve, signal })),
   } });
+  const cancelCode = clientSource.slice(clientSource.indexOf('const cancelAiRequest ='), clientSource.indexOf('useLayoutEffect(() => cancelAiRequest'));
+  vm.runInContext(cancelCode + "\nthis.cancelAiRequest = cancelAiRequest;", context);
   const generate = loadHandler(context, 'doAiGenerate');
   const first = generate();
   await generate();
   assert.equal(requests.length, 1);
-  t.mock.timers.tick(75000);
+  t.mock.timers.tick(60 * 60 * 1000);
+  await Promise.resolve();
+  assert.equal(requests[0].signal.aborted, false, '长时间等待不自动取消');
+  context.cancelAiRequest();
   await first;
-  assert.equal(requests[0].signal.aborted, true);
+  assert.equal(requests[0].signal.aborted, true, '点击取消会中止请求');
   assert.deepEqual(busy, [true, false]);
-  assert.deepEqual(toasts, [{ text: 'gitAiTimeout', kind: 'error' }]);
+  assert.deepEqual(toasts, [], '用户主动取消不弹错误提示');
   const second = generate();
   requests[1].resolve({ message: '新请求' });
   await second;
@@ -524,7 +530,6 @@ test('AI 提交信息：转发层无响应时解除生成状态，重试后旧�
   assert.deepEqual(messages, ['新请求']);
   assert.deepEqual(busy, [true, false, true, false]);
 });
-
 test('关闭提交弹窗后立即重开，旧请求不能清除新请求的忙碌状态', async () => {
   const requests = [];
   const busy = [];
@@ -548,4 +553,129 @@ test('关闭提交弹窗后立即重开，旧请求不能清除新请求的忙�
   await second;
   assert.deepEqual(messages, ['新消息']);
   assert.deepEqual(toasts, []);
+});
+
+test('Git graph cherry pick：成功、空改动、冲突、本地修改与通用失败的提示', async () => {
+  const i18n = {
+    gitCherryPickDone: 'cherry pick done {commit}',
+    gitCherryPickEmpty: 'cherry pick empty {commit}',
+    gitCherryPickConflict: 'cherry pick conflict {files}',
+    gitCherryPickFailed: 'cherry pick failed {detail}',
+    gitOperationLocalChanges: 'local changes {files}',
+    gitOperationInProgress: 'operation busy',
+    gitMergeNoConflictFiles: 'no-files',
+  };
+  const make = () => {
+    const { context, calls, toasts } = createStub({
+      i18n,
+      globals: {
+        cherryPickBusy: false, mergeBusy: false, resetBusy: false, branchCreateBusy: false, revertBusy: false,
+        graphCommitActionWarnCodes: ['revert-conflict', 'local-changes-conflict', 'operation-in-progress', 'detached-head', 'merge-commit', 'commit-missing'],
+        openMergeConflict: (conflict) => calls.push({ method: '__conflict', payload: conflict }),
+        setCherryPickBusy: (value) => calls.push({ method: '__busy', payload: value }),
+        fetchGraphPage: async (page) => { calls.push({ method: '__page', payload: page }); return { commits: [{ hash: 'next' }], currentBranch: 'main', hasMore: false }; },
+        setGraphState: (state) => calls.push({ method: '__graph', payload: state }),
+        graphBranchOf: (page) => page.currentBranch ?? null,
+      },
+    });
+    return { context, calls, toasts, run: loadHandler(context, 'doCherryPickCommit', `${extractArrowHandler('refreshGraphHome')}\n${extractRaw('gitCommitActionErrorText')}`) };
+  };
+
+  const ok = make();
+  ok.context.__response = { refreshRequired: true, empty: false };
+  await ok.run({ hash: '1234567890abcdef' });
+  assert.deepEqual(recorded(ok.calls, 'git/cherry-pick'), [{ sessionId: 'session', deferSnapshot: true, commit: '1234567890abcdef' }]);
+  assert.deepEqual(plain(ok.toasts), [{ text: 'cherry pick done 1234567', kind: 'success' }]);
+  assert.deepEqual(recorded(ok.calls, '__busy'), [true, false]);
+  assert.deepEqual(recorded(ok.calls, '__page'), [0]);
+  assert.equal(recorded(ok.calls, '__graph')[0].commits[0].hash, 'next');
+
+  const empty = make();
+  empty.context.__response = { refreshRequired: true, empty: true };
+  await empty.run({ hash: '1234567890abcdef' });
+  assert.deepEqual(plain(empty.toasts), [{ text: 'cherry pick empty 1234567', kind: 'warn' }]);
+
+  const conflict = make();
+  conflict.context.__failure = { code: 'cherry-pick-conflict', files: ['a.txt', 'b.txt'], message: 'conflict' };
+  await conflict.run({ hash: '1234567890abcdef' });
+  assert.deepEqual(plain(conflict.toasts), [], '冲突不再只弹 toast');
+  assert.deepEqual(recorded(conflict.calls, '__conflict'), [{ kind: 'cherry-pick', files: ['a.txt', 'b.txt'], commit: '1234567890abcdef', branch: 'main' }], '冲突打开解决弹窗并携带文件与提交上下文');
+  assert.equal(conflict.calls.some((call) => call.method === '__onGit'), false, '冲突不广播成功结果');
+
+  const local = make();
+  local.context.__failure = { code: 'local-changes-conflict', files: ['c.txt'] };
+  await local.run({ hash: '1234567890abcdef' });
+  assert.deepEqual(plain(local.toasts), [{ text: 'local changes c.txt', kind: 'warn' }]);
+
+  const generic = make();
+  generic.context.__failure = { message: 'boom' };
+  await generic.run({ hash: '1234567890abcdef' });
+  assert.deepEqual(plain(generic.toasts), [{ text: 'cherry pick failed boom', kind: 'error' }]);
+});
+
+test('Git graph git revert：成功、空改动、冲突、本地修改与通用失败的提示', async () => {
+  const i18n = {
+    gitRevertCommitDone: 'revert done {commit}',
+    gitRevertCommitEmpty: 'revert empty {commit}',
+    gitRevertCommitConflict: 'revert conflict {files}',
+    gitRevertCommitFailed: 'revert failed {detail}',
+    gitOperationLocalChanges: 'local changes {files}',
+    gitOperationAbortFailed: 'abort failed',
+    gitMergeNoConflictFiles: 'no-files',
+    gitCommitMissing: 'commit missing',
+  };
+  const make = () => {
+    const { context, calls, toasts } = createStub({
+      i18n,
+      globals: {
+        cherryPickBusy: false, mergeBusy: false, resetBusy: false, branchCreateBusy: false, revertBusy: false,
+        graphCommitActionWarnCodes: ['cherry-pick-conflict', 'revert-conflict', 'local-changes-conflict', 'operation-in-progress', 'detached-head', 'merge-commit', 'commit-missing'],
+        setRevertBusy: (value) => calls.push({ method: '__busy', payload: value }),
+        fetchGraphPage: async (page) => { calls.push({ method: '__page', payload: page }); return { commits: [{ hash: 'next' }], currentBranch: 'main', hasMore: false }; },
+        setGraphState: (state) => calls.push({ method: '__graph', payload: state }),
+        graphBranchOf: (page) => page.currentBranch ?? null,
+      },
+    });
+    return { context, calls, toasts, run: loadHandler(context, 'doRevertCommit', `${extractArrowHandler('refreshGraphHome')}\n${extractRaw('gitCommitActionErrorText')}`) };
+  };
+
+  const ok = make();
+  ok.context.__response = { refreshRequired: true, empty: false };
+  await ok.run({ hash: 'abcdef1234567890' });
+  assert.deepEqual(recorded(ok.calls, 'git/revert'), [{ sessionId: 'session', deferSnapshot: true, commit: 'abcdef1234567890' }]);
+  assert.deepEqual(plain(ok.toasts), [{ text: 'revert done abcdef1', kind: 'success' }]);
+  assert.deepEqual(recorded(ok.calls, '__busy'), [true, false]);
+  assert.deepEqual(recorded(ok.calls, '__page'), [0]);
+
+  const empty = make();
+  empty.context.__response = { refreshRequired: true, empty: true };
+  await empty.run({ hash: 'abcdef1234567890' });
+  assert.deepEqual(plain(empty.toasts), [{ text: 'revert empty abcdef1', kind: 'warn' }]);
+
+  const missing = make();
+  missing.context.__failure = { code: 'commit-missing', message: 'missing' };
+  await missing.run({ hash: 'deadbeef12345678' });
+  assert.deepEqual(plain(missing.toasts), [{ text: 'commit missing', kind: 'warn' }], '提交缺失时给出警告提示');
+  assert.deepEqual(recorded(missing.calls, '__page'), [0], '提交缺失后刷新图谱首页移除过期提交');
+  assert.deepEqual(recorded(missing.calls, '__busy'), [true, false]);
+
+  const conflict = make();
+  conflict.context.__failure = { code: 'revert-conflict', files: ['a.txt'], message: 'conflict' };
+  await conflict.run({ hash: 'abcdef1234567890' });
+  assert.deepEqual(plain(conflict.toasts), [{ text: 'revert conflict a.txt', kind: 'warn' }]);
+
+  const local = make();
+  local.context.__failure = { code: 'local-changes-conflict', files: ['c.txt'] };
+  await local.run({ hash: 'abcdef1234567890' });
+  assert.deepEqual(plain(local.toasts), [{ text: 'local changes c.txt', kind: 'warn' }]);
+
+  const abort = make();
+  abort.context.__failure = { code: 'revert-abort-failed', message: 'abort detail' };
+  await abort.run({ hash: 'abcdef1234567890' });
+  assert.deepEqual(plain(abort.toasts), [{ text: 'abort failed', kind: 'error' }]);
+
+  const generic = make();
+  generic.context.__failure = { message: 'boom' };
+  await generic.run({ hash: 'abcdef1234567890' });
+  assert.deepEqual(plain(generic.toasts), [{ text: 'revert failed boom', kind: 'error' }]);
 });

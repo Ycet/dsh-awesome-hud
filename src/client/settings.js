@@ -766,7 +766,7 @@
 				] },
 				{ key: "context", title: "guideContextTitle", summary: "guideContextSummary", groups: [
 					{ key: "module", title: "guideGroupModule", items: ["guideContextShowBar", "guideContextShowRatio", "guideContextShowLines", "guideContextBreakdown", "guideContextActivity", "guideContextHoverBar", "guideContextHoverLines", "guideContextHoverPanel", "guideContextCompress", "guideContextFoldedBar"] },
-					{ key: "handoff", title: "guideGroupHandoff", items: ["guideContextHandoff", "guideContextReadHandoff", "guideContextHandoffList", "guideContextHandoffDraft", "guideContextHandoffPrompt"] },
+					{ key: "handoff", title: "guideGroupHandoff", items: ["guideContextHandoff", "guideContextHandoffGuide", "guideContextReadHandoff", "guideContextHandoffList", "guideContextHandoffDraft", "guideContextHandoffPrompt"] },
 				] },
 				{ key: "usage", title: "guideUsageTitle", summary: "guideUsageSummary", groups: [
 					// 末两行是固定附录：两个关联插件的仓库地址（点击打开）。
@@ -778,7 +778,7 @@
 				{ key: "git", title: "guideGitTitle", summary: "guideGitSummary", groups: [
 					// v0.21.1：未跟踪文件状态字母 U、右键加入 .gitignore、无暂存也能打开 commit 弹窗。
 					{ key: "module", title: "guideGroupModule", items: ["guideGitShowBranch", "guideGitBranch", "guideGitBranchDelete", "guideGitWorktreeMerge", "guideGitInit", "guideGitShowFiles", "guideGitLocalChanges", "guideGitLocalChangesPlugin", "guideGitHoverChat", "guideGitIgnore", "guideGitDiff", "guideGitRevert"] },
-					{ key: "graph", title: "guideGitGroupGraph", items: ["guideGitGraph", "guideGitGraphMenu", "guideGitMergeBranch", "guideGitGraphMore", "guideGitGraphLocate"] },
+					{ key: "graph", title: "guideGitGroupGraph", items: ["guideGitGraph", "guideGitGraphMenu", "guideGitMergeBranch", "guideGitMergeConflict", "guideGitGraphMore", "guideGitGraphLocate"] },
 					{ key: "commit", title: "guideGitGroupCommit", items: ["guideGitCommit", "guideGitCommitEmpty", "guideGitPrompt"] },
 				] },
 				{ key: "tasks", title: "guideTasksTitle", summary: "guideTasksSummary", groups: [
@@ -881,7 +881,7 @@
 					const dialog = dialogRef.current;
 					if (!manageFocus || !dialog) return;
 					const previous = document.activeElement;
-					(dialog.querySelector('[data-kind="cancel"]:not(:disabled)') ?? dialog).focus();
+					(dialog.querySelector('[data-autofocus]:not(:disabled)') ?? dialog.querySelector('[data-kind="cancel"]:not(:disabled)') ?? dialog).focus();
 					return () => { if (previous?.isConnected) previous.focus(); };
 				}, [manageFocus]);
 				const armedRef = react.useRef(false);
@@ -895,7 +895,7 @@
 								event.stopPropagation();
 								onClose?.();
 							} else if (event.key === "Tab") {
-								const buttons = Array.from(dialogRef.current?.querySelectorAll("button:not(:disabled)") ?? []);
+								const buttons = Array.from(dialogRef.current?.querySelectorAll("button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled)") ?? []);
 								const index = buttons.indexOf(document.activeElement);
 								if (index < 0 || (event.shiftKey ? index === 0 : index === buttons.length - 1)) {
 									event.preventDefault();
@@ -932,19 +932,21 @@
 				} catch { return "zh-CN"; }
 			}
 			function PromptEditorPage(props) {
-				const target = props.target === "read" ? "read" : "handoff";
+				const target = props.target === "read" ? "read" : props.target === "commit" ? "commit" : "handoff";
 				const [loaded, setLoaded] = react.useState(null);
 				const [draft, setDraft] = react.useState("");
 				const [saving, setSaving] = react.useState(false);
 				const [error, setError] = react.useState(null);
-				const titleKey = target === "handoff" ? "promptHandoffTitle" : "promptReadHandoffTitle";
-				const hintKey = target === "handoff" ? "promptHandoffHint" : "promptReadHandoffHint";
-				const customOf = (body) => normalizePromptSetting(target === "handoff" ? body?.handoffPrompt : body?.handoffReadPrompt);
+				const titleKey = target === "handoff" ? "promptHandoffTitle" : target === "commit" ? "gitPromptTitle" : "promptReadHandoffTitle";
+				const hintKey = target === "handoff" ? "promptHandoffHint" : target === "commit" ? "gitPromptHint" : "promptReadHandoffHint";
+				const customOf = (body) => normalizePromptSetting(target === "commit" ? body?.custom : target === "handoff" ? body?.handoffPrompt : body?.handoffReadPrompt);
+				// v0.28.1：提示词入口从 commit 弹窗迁到 HUD 设置 Git 卡片，commit 目标读写 git/prompt。
 				react.useEffect(() => {
 					let alive = true;
-					call("handoff/prompt", { language: promptPageLanguage() }).then((body) => {
+					const request = target === "commit" ? call("git/prompt", {}) : call("handoff/prompt", { language: promptPageLanguage() });
+					request.then((body) => {
 						if (!alive) return;
-						const fallbackDefault = target === "handoff" ? (typeof body?.default === "string" ? body.default : "") : t("handoffReadPrompt");
+						const fallbackDefault = target === "read" ? t("handoffReadPrompt") : (typeof body?.default === "string" ? body.default : "");
 						const custom = customOf(body);
 						setLoaded({
 							defaultPrompt: fallbackDefault,
@@ -968,14 +970,23 @@
 					setSaving(true);
 					setError(null);
 					try {
-						const body = await call("handoff/prompt", { target, prompt: next, language: promptPageLanguage() });
-						if (typeof applyHandoffPromptSettings === "function") applyHandoffPromptSettings(body);
-						const handoffPrompt = normalizePromptSetting(body?.handoffPrompt);
-						const handoffReadPrompt = normalizePromptSetting(body?.handoffReadPrompt);
-						const nextDefault = target === "handoff" && typeof body?.default === "string" ? body.default : loaded.defaultPrompt;
-						const nextCustom = target === "handoff" ? handoffPrompt : handoffReadPrompt;
-						setLoaded({ defaultPrompt: nextDefault, custom: nextCustom, handoffPrompt, handoffReadPrompt, persistent: body?.persistent !== false });
-						setDraft(nextCustom === "" ? nextDefault : nextCustom);
+						const body = await (target === "commit"
+							? call("git/prompt", { prompt: next })
+							: call("handoff/prompt", { target, prompt: next, language: promptPageLanguage() }));
+						if (target === "commit") {
+							const custom = normalizePromptSetting(body?.custom);
+							const nextDefault = typeof body?.default === "string" ? body.default : loaded.defaultPrompt;
+							setLoaded({ defaultPrompt: nextDefault, custom, handoffPrompt: "", handoffReadPrompt: "", persistent: body?.persistent !== false });
+							setDraft(custom === "" ? nextDefault : custom);
+						} else {
+							if (typeof applyHandoffPromptSettings === "function") applyHandoffPromptSettings(body);
+							const handoffPrompt = normalizePromptSetting(body?.handoffPrompt);
+							const handoffReadPrompt = normalizePromptSetting(body?.handoffReadPrompt);
+							const nextDefault = target === "handoff" && typeof body?.default === "string" ? body.default : loaded.defaultPrompt;
+							const nextCustom = target === "handoff" ? handoffPrompt : handoffReadPrompt;
+							setLoaded({ defaultPrompt: nextDefault, custom: nextCustom, handoffPrompt, handoffReadPrompt, persistent: body?.persistent !== false });
+							setDraft(nextCustom === "" ? nextDefault : nextCustom);
+						}
 						toast(next === "" ? t("promptRestored") : t("promptSaved"), "success");
 						if (exit) (afterExit ?? props.onBack)?.();
 					} catch (saveError) {
@@ -1016,7 +1027,10 @@
 							title: t("promptBack"),
 							onClick: handleBack,
 						}, backIcon),
-						react.createElement("span", { className: "hud-settings-prompt-title" }, t(titleKey)),
+						react.createElement("div", { className: "hud-settings-prompt-heading" },
+							react.createElement("span", { className: "hud-settings-prompt-title" }, t(titleKey)),
+							// v0.29.0：当前已保存的提示词为自定义内容时，在标题旁显示「已自定义」。
+							loaded !== null && loaded.custom !== "" ? react.createElement("span", { className: "hud-settings-prompt-badge", "data-kind": "custom" }, t("gitPromptCustom")) : null),
 						react.createElement("button", { type: "button", className: "hud-modal-close", onClick: () => handleExit(() => props.onClose?.()) }, t("closeModal"))),
 					react.createElement("div", { className: "hud-settings-prompt-body" },
 						react.createElement("p", { className: "hud-settings-prompt-hint" }, t(hintKey)),
@@ -1037,7 +1051,7 @@
 							type: "button",
 							className: "hud-settings-btn",
 							"data-kind": "reset",
-							disabled: loaded === null || saving,
+							disabled: loaded === null || saving || loaded.custom === "",
 							onClick: () => { void persistPrompt("", false); },
 						}, t("promptRestore")),
 						react.createElement("button", {
@@ -1048,6 +1062,31 @@
 							onClick: () => { void persistPrompt(draft, true); },
 						}, t("promptSave"))));
 			}
+
+			/** v0.28.1：把模型目录快照拍平成提交信息生成可选的模型与思考等级选项。 */
+			function commitAiModelChoices(snapshot) {
+				const groups = Array.isArray(snapshot?.groups) ? snapshot.groups : [];
+				const choices = [];
+				const seen = new Set();
+				for (const group of groups) {
+					if (group === null || typeof group !== "object" || typeof group.id !== "string" || group.id === "" || !Array.isArray(group.models)) continue;
+					const providerName = typeof group.name === "string" && group.name !== "" ? group.name : group.id;
+					for (const model of group.models) {
+						if (model === null || typeof model !== "object" || typeof model.id !== "string" || model.id === "") continue;
+						const value = JSON.stringify([group.id, model.id]);
+						if (seen.has(value)) continue;
+						seen.add(value);
+						const modelName = typeof model.name === "string" && model.name !== "" ? model.name : model.id;
+						const efforts = Array.isArray(model.reasoning?.efforts)
+							? model.reasoning.efforts.filter((effort) => effort !== null && typeof effort === "object" && typeof effort.id === "string" && effort.id !== "")
+								.map((effort) => ({ value: effort.id, label: typeof effort.name === "string" && effort.name !== "" ? effort.name : effort.id }))
+							: [];
+						choices.push({ value, label: modelName + " · " + providerName, provider: group.id, model: model.id, efforts });
+					}
+				}
+				return choices;
+			}
+
 			/**
 			 * HUD 设置弹窗（v0.17.0）：由「会话」模块右上角齿轮打开。
 			 * 选项与旧设置菜单一致（模块显隐 + 排列顺序 + 用量模块内容），但改为弹窗呈现：
@@ -1081,8 +1120,13 @@
 				const [tab, setTab] = react.useState("settings");
 				// v0.21.0：「恢复默认设置」三项菜单的锚点（null = 菜单关闭）；坐标取自鼠标位置。
 				const [resetMenu, setResetMenu] = react.useState(null);
-				// v0.27.11：提示词配置二级页面（"handoff" / "read" / null）；打开时覆盖显示在同一弹窗内。
+				// v0.27.11：提示词配置二级页面（"handoff" / "read" / "commit" / null）；打开时覆盖显示在同一弹窗内。
 				const [promptEditor, setPromptEditor] = react.useState(null);
+				// v0.29.0：Git 卡片内的提交信息生成模型与思考等级改为设置页草稿，随「保存设置」落盘。
+				let commitModelStore;
+				try { commitModelStore = ctx.get("modelDirectories")?.directoryFor?.(props.sessionId || "")?.store; } catch { commitModelStore = undefined; }
+				const commitModelSnapshot = useSnapshot(commitModelStore, (value) => value, null);
+				const [commitAiDraft, setCommitAiDraft] = react.useState(() => normalizeCommitAiSettings(props.commitAi));
 				// v0.20.0：记录本次打开设置页时的草稿；「保存设置」仅在本次打开后确实改过东西时可点。
 				const initialRef = react.useRef({
 					modules: { ...draft },
@@ -1096,6 +1140,8 @@
 					plans: normalizePlansSettings(plansDraft),
 					// v0.22.0：「产物」上限与格式也要参与「本次是否改过草稿」；v0.23.0：手动添加开关。
 					outputs: normalizeOutputSettings(outputsDraft),
+					// v0.29.0：提交信息生成模型与思考等级同样以打开时快照判断草稿是否改动。
+					commitAi: normalizeCommitAiSettings(commitAiDraft),
 					pinned: normalizePinned(pinnedDraft),
 				});
 				// 拖动排序的实时预览：只给卡片加 transform 位移，不改变 DOM 顺序；
@@ -1139,13 +1185,13 @@
 				// v0.21.0：左右两栏各自是否已是默认，用于「恢复默认设置」按钮与三项菜单的置灰。
 				// v0.21.2：置顶属于左栏，一并纳入「左栏是否已是默认」。
 				const modulesDefault = isDefaultModulesSettings(draft, orderDraft, keys) && pinnedDraft === "";
-				const featuresDefault = isDefaultFeatureSettings(usageDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, plansDraft);
+				const featuresDefault = isDefaultFeatureSettings(usageDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, plansDraft, commitAiDraft);
 				// 「恢复默认设置」仅在左右两栏全部与默认一致时置灰（合成判定与旧行为等价）。
-				const dirty = !isDefaultDraft(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, keys, plansDraft) || pinnedDraft !== "";
+				const dirty = !isDefaultDraft(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, keys, plansDraft, commitAiDraft) || pinnedDraft !== "";
 				// 「保存设置」仅在本次打开后改过草稿时激活（与「恢复默认」的默认值判定不同）。
 				const edited = !sameSettingsDraft(initialRef.current, {
 					modules: draft, usage: usageDraft, order: orderDraft, context: contextDraft, panel: panelDraft, note: noteDraft, git: gitDraft, outputs: outputsDraft, pinned: pinnedDraft,
-					plans: plansDraft,
+					plans: plansDraft, commitAi: commitAiDraft,
 				});
 				/**
 				 * v0.20.0：保存设置前校验便笺上限——扫描全部工作区，任一工作区条数超过新上限就
@@ -1160,7 +1206,7 @@
 					// 任何路径（拖动/历史配置）写入的顺序都不会把置顶模块压到下面。
 					const pinnedKey = normalizePinned(pinnedDraft);
 					const savedOrder = pinnedKey !== "" ? [pinnedKey, ...orderDraft.filter((key) => key !== pinnedKey)] : orderDraft;
-					props.onConfirm(draft, usageDraft, savedOrder, contextDraft, panelDraft, noteDraft, gitDraft, pinnedKey, normalizeOutputSettings(outputsDraft), normalizePlansSettings(plansDraft));
+					props.onConfirm(draft, usageDraft, savedOrder, contextDraft, panelDraft, noteDraft, gitDraft, pinnedKey, normalizeOutputSettings(outputsDraft), normalizePlansSettings(plansDraft), normalizeCommitAiSettings(commitAiDraft));
 				};
 				/** 清空拖动状态（恢复默认等「放弃当前拖动」场景用，不提交预览）。 */
 				const cancelDrag = () => {
@@ -1325,6 +1371,8 @@
 					setPlansDraft(defaultPlansSettings());
 					// v0.22.0：「产物」上限与监控格式同样回到默认。
 					setOutputsDraft(defaultOutputSettings());
+					// v0.29.0：提交信息生成模型与思考等级回到默认 DeepSeek API / V4.1 Flash / low。
+					setCommitAiDraft(defaultCommitAiSettings());
 					// v0.21.2：置顶一并清空（置顶状态属于左栏）。
 					setPinnedDraft("");
 					pinBaselineRef.current = null;
@@ -1352,6 +1400,8 @@
 					setPlansDraft(defaultPlansSettings());
 					// v0.22.0：右栏范围包含「产物」设置。
 					setOutputsDraft(defaultOutputSettings());
+					// v0.29.0：右栏范围包含提交信息生成模型与思考等级。
+					setCommitAiDraft(defaultCommitAiSettings());
 				};
 				// 三项菜单：范围已是默认时置灰并说明原因（按钮整体在全部默认时才置灰）。
 				const resetMenuItems = [
@@ -1412,6 +1462,36 @@
 					doc?.addEventListener?.("keydown", onKeyDown, true);
 					return () => doc?.removeEventListener?.("keydown", onKeyDown, true);
 				}, [props.onClose, promptEditor]);
+				// v0.29.0：生成模型与思考等级只修改设置页草稿，选项文案统一为「模型名 · 提供商」。
+				const commitAiSelection = normalizeCommitAiSettings(commitAiDraft);
+				const commitAiChoices = commitAiModelChoices(commitModelSnapshot);
+				const commitAiChoice = commitAiChoices.find((choice) => choice.provider === commitAiSelection.provider && choice.model === commitAiSelection.model) ?? null;
+				const commitAiModelOptions = commitAiChoices.map((choice) => ({ value: choice.value, label: choice.label }));
+				const commitAiModelValue = commitAiChoice !== null ? commitAiChoice.value : JSON.stringify([commitAiSelection.provider, commitAiSelection.model]);
+				if (!commitAiModelOptions.some((option) => option.value === commitAiModelValue)) {
+					commitAiModelOptions.unshift({ value: commitAiModelValue, label: commitAiSelection.model + " · " + commitAiSelection.provider });
+				}
+				const commitAiEfforts = commitAiChoice?.efforts ?? [];
+				const commitAiEffortOptions = commitAiEfforts.map((effort) => ({ value: effort.value, label: effort.label }));
+				if (commitAiEfforts.length > 0 && !commitAiEffortOptions.some((option) => option.value === commitAiSelection.reasoningEffort)) {
+					commitAiEffortOptions.unshift({ value: commitAiSelection.reasoningEffort, label: commitAiSelection.reasoningEffort === "" ? t("gitAiReasoningDefault") : commitAiSelection.reasoningEffort });
+				} else if (commitAiEffortOptions.length === 0) {
+					commitAiEffortOptions.push({ value: commitAiSelection.reasoningEffort, label: commitAiSelection.reasoningEffort === "" ? t("gitAiReasoningNone") : commitAiSelection.reasoningEffort });
+				}
+				const commitAiControlsDisabled = commitAiChoices.length === 0;
+				const chooseCommitAiModel = (value) => {
+					if (commitAiControlsDisabled) return;
+					const choice = commitAiChoices.find((item) => item.value === value);
+					if (choice === undefined) return;
+					const keepEffort = choice.efforts.some((effort) => effort.value === commitAiSelection.reasoningEffort);
+					const nextEffort = keepEffort ? commitAiSelection.reasoningEffort : (choice.efforts[0]?.value ?? "");
+					setCommitAiDraft(normalizeCommitAiSettings({ provider: choice.provider, model: choice.model, reasoningEffort: nextEffort }));
+				};
+				const chooseCommitAiEffort = (value) => {
+					if (commitAiControlsDisabled || commitAiEfforts.length === 0) return;
+					if (value === commitAiSelection.reasoningEffort) return;
+					setCommitAiDraft(normalizeCommitAiSettings({ provider: commitAiSelection.provider, model: commitAiSelection.model, reasoningEffort: value }));
+				};
 				const dialog = react.createElement("div", {
 					className: "hud-modal hud-settings-modal",
 					role: "dialog",
@@ -1763,7 +1843,36 @@
 											label: t("settingsGitLocalChanges"),
 											title: props.localChangesAvailable === true ? undefined : t("settingsGitLocalChangesUnavailable"),
 											onChange: (next) => setGitDraft((prev) => ({ ...prev, showLocalChanges: next === true })),
-										}))),
+										})),
+									// v0.28.1：模型与思考等级采用官方同款双下拉内联选择。
+									react.createElement(SettingRow, { label: t("settingsGitAiModel"), hint: t("settingsGitAiModelHint"), wrap: true },
+										react.createElement("div", { className: "hud-commit-ai-inline" },
+											react.createElement(HudSelect, {
+												className: "hud-commit-ai-model-inline",
+												label: t("settingsGitAiModel"),
+												options: commitAiModelOptions,
+												value: commitAiModelValue,
+												disabled: commitAiControlsDisabled,
+												onChange: chooseCommitAiModel,
+											}),
+											react.createElement(HudSelect, {
+												className: "hud-commit-ai-effort-inline",
+												label: t("gitAiReasoningLabel"),
+												options: commitAiEffortOptions,
+												value: commitAiSelection.reasoningEffort,
+												disabled: commitAiControlsDisabled || commitAiEfforts.length === 0,
+												onChange: chooseCommitAiEffort,
+											}))),
+									// v0.28.1：提示词入口样式与交互参考上下文模块提示词配置。
+									react.createElement(SettingRow, { label: t("settingsGitAiPrompt"), hint: t("settingsGitAiPromptHint") },
+										react.createElement("button", {
+											type: "button",
+											className: "hud-btn-small hud-prompt-entry",
+											"data-prompt-target": "commit",
+											"aria-haspopup": "dialog",
+											onClick: () => setPromptEditor("commit"),
+										}, t("settingsPromptConfigure"))),
+								),
 								// 5. 「计划清单」设置：点击计划清单时的默认展示位置（浮窗 / 侧栏）。
 								react.createElement("div", { className: "hud-settings-section hud-settings-section-card" },
 									react.createElement("div", { className: "hud-settings-section-title" }, t("settingsPlansTitle")),
@@ -2060,6 +2169,10 @@
 				if (!leftOutputs.extensions.every((ext, index) => ext === rightOutputs.extensions[index])) return false;
 				// 「计划清单」打开方式同样参与「本次是否改过草稿」。
 				if (normalizePlansSettings(initial.plans).destination !== normalizePlansSettings(current.plans).destination) return false;
+				// v0.29.0：提交信息生成模型与思考等级同样参与。
+				const leftCommitAi = normalizeCommitAiSettings(initial.commitAi);
+				const rightCommitAi = normalizeCommitAiSettings(current.commitAi);
+				if (leftCommitAi.provider !== rightCommitAi.provider || leftCommitAi.model !== rightCommitAi.model || leftCommitAi.reasoningEffort !== rightCommitAi.reasoningEffort) return false;
 				// v0.21.2：置顶模块同样参与（否则只改置顶时「保存设置」不会激活）。
 				return normalizePinned(initial.pinned) === normalizePinned(current.pinned);
 			}
@@ -2081,7 +2194,7 @@
 			 * v0.21.0：右栏范围（用量 / 上下文 / HUD 面板 / 便笺）是否与默认一致。
 			 * 相比旧的整体判定补上「面板样式」字段。
 			 */
-			function isDefaultFeatureSettings(usageDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, plansDraft) {
+			function isDefaultFeatureSettings(usageDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, plansDraft, commitAiDraft) {
 				const usage = defaultUsageDisplay();
 				// 三行用量数据恒展示；不可用项虽然置灰，草稿值仍算数。
 				for (const key of USAGE_SETTING_KEYS) if ((usageDraft[key] !== false) !== usage[key]) return false;
@@ -2107,12 +2220,16 @@
 				for (const key of Object.keys(defaultGit)) if (git[key] !== defaultGit[key]) return false;
 				// 「计划清单」打开方式（默认浮窗）也参与「恢复默认」判定。
 				if (normalizePlansSettings(plansDraft).destination !== defaultPlansSettings().destination) return false;
+				// v0.29.0：提交信息生成模型与思考等级也参与「恢复模块」判定。
+				const commitAi = normalizeCommitAiSettings(commitAiDraft);
+				const defaultCommitAi = defaultCommitAiSettings();
+				if (commitAi.provider !== defaultCommitAi.provider || commitAi.model !== defaultCommitAi.model || commitAi.reasoningEffort !== defaultCommitAi.reasoningEffort) return false;
 				// v0.22.0：「产物」最大展示数量与监控格式；v0.23.0：手动添加开关。
 				return sameOutputSettings(normalizeOutputSettings(outputsDraft));
 			}
 
 			/** v0.16.0：合成判定（左右两栏都等于默认才彻底复位），保留给旧测试与调用方。 */
-			function isDefaultDraft(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, visibleModuleKeys, plansDraft) {
+			function isDefaultDraft(draft, usageDraft, orderDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, visibleModuleKeys, plansDraft, commitAiDraft) {
 				return isDefaultModulesSettings(draft, orderDraft, visibleModuleKeys)
-					&& isDefaultFeatureSettings(usageDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, plansDraft);
+					&& isDefaultFeatureSettings(usageDraft, contextDraft, panelDraft, noteDraft, gitDraft, outputsDraft, plansDraft, commitAiDraft);
 			}

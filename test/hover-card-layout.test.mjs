@@ -159,6 +159,7 @@ test("文案：悬停框排版相关指南与更新日志条目中英成对", ()
     assert.equal(typeof ed[key], "string", `${key} 需要英文`);
   }
   const entries = vm.runInNewContext(`${extractConst("CHANGELOG_ENTRIES")}\nCHANGELOG_ENTRIES;`);
-  const group = Array.from(entries[0].groups).find((item) => Array.from(item.items).includes("changelog0280HoverLayout"));
+  const entry = Array.from(entries).find((item) => item.version === "v0.28.0");
+  const group = Array.from(entry.groups).find((item) => Array.from(item.items).includes("changelog0280HoverLayout"));
   assert.equal(group.title, "changelogGroupUi");
 });

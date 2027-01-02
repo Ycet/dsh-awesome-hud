@@ -38,7 +38,7 @@ test("Git graph 预取首屏、复开保留上次列表并后台刷新", async (
   const element = moduleOf(client.panel(), "GitModule");
   const render = client.mount({ ...element, props: { ...element.props, fold: false, git } });
   const commit = (subject) => ({ hash: subject.padEnd(40, "0").slice(0, 40), parents: [], refs: [], subject, date: "刚刚", message: subject, files: [] });
-  const findGraphButton = () => nodes(render()).find((node) => node?.type === "button" && node.props.title === "git graph");
+  const findGraphButton = () => nodes(render()).find((node) => node?.type === "button" && node.props.title === "git 图谱");
   const hasLoading = () => nodes(render()).some((node) => node?.props?.className === "hud-graph-loading");
 
   // 悬停先预取；点击复用同一请求，不重复发送（同一渲染中的按钮闭包共享 ref）。

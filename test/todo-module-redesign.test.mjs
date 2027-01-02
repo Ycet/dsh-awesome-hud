@@ -258,9 +258,16 @@ test("行内编辑与删除确认保持原有交互，编辑器换成蓝色描�
   tree = render();
   const edit = one(tree, "hud-todo-edit");
   assert.equal(edit.props.value, TODOS[0].text);
+  assert.equal(edit.props["data-todo-edit-control"], "input", "编辑输入框标记为外部点击豁免控件");
   assert.equal(edit.props.placeholder, "todoPlaceholder");
   const editRow = byClass(tree, "hud-todo-item")[0];
-  assert.equal(editRow.children.filter((child) => child?.type === "button").length, 2, "编辑态有取消与确认两个图标按钮");
+  const editButtons = editRow.children.filter((child) => child?.type === "button");
+  assert.equal(editButtons.length, 2, "编辑态有取消与确认两个图标按钮");
+  assert.deepEqual(editButtons.map((button) => button.props["data-todo-edit-control"]), ["cancel", "confirm"]);
+  // v0.29.0：点击输入框及取消/确认按钮以外的区域时退出编辑态。
+  assert.match(source, /document\.addEventListener\("pointerdown", onPointerDown, true\);/);
+  assert.match(source, /event\?\.target\?\.closest\?\.\("\[data-todo-edit-control\]"\)/);
+  assert.match(source, /if \(control !== null && control !== undefined\) return;\n\s*setEditingId\(null\);/);
   // 取消退出编辑态。
   editRow.children.filter((child) => child?.type === "button")[0].props.onClick();
   tree = render();

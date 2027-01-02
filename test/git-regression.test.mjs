@@ -9,7 +9,6 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHarness, createRepo, cleanupRepo, fileOf, gitIn } from './helpers/host-harness.mjs';
-import { formatStyledDate } from '../lib/index.js';
 
 const exists = async (path) => stat(path).then(() => true, () => false);
 
@@ -317,7 +316,7 @@ test('切换分支：工作区内容随分支变化，冲突与不存在的分�
   } finally { await cleanupRepo(root); }
 });
 
-test('创建分支：从当前 HEAD、从指定提交、重名与非法名', { timeout: 30000 }, async () => {
+test('创建分支：默认不切换，可显式切换；从当前 HEAD 或指定提交创建', { timeout: 30000 }, async () => {
   const root = await createRepo('hud-reg-branch-');
   try {
     const { call } = createHarness(root);
@@ -325,8 +324,10 @@ test('创建分支：从当前 HEAD、从指定提交、重名与非法名', { t
 
     const created = await call('git/create-branch', { branch: 'feature/a' });
     assert.equal(created.status, 200, JSON.stringify(created));
-    assert.equal(created.branch, 'feature/a');
-    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), base, '从 HEAD 创建分支不改变提交');
+    assert.equal(created.branch, 'main', '默认停留在当前分支');
+    assert.equal((await gitIn(root, ['symbolic-ref', '--short', 'HEAD'])).trim(), 'main');
+    assert.equal((await gitIn(root, ['rev-parse', 'refs/heads/feature/a'])).trim(), base, '新分支指向当前 HEAD');
+    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), base, '从不切换创建不改变提交');
 
     const duplicate = await call('git/create-branch', { branch: 'feature/a' });
     assert.equal(duplicate.status, 400);
@@ -339,18 +340,69 @@ test('创建分支：从当前 HEAD、从指定提交、重名与非法名', { t
     const injected = await call('git/create-branch', { branch: '--upload-pack=echo' });
     assert.equal(injected.status, 400, '分支名不得被当作 git 选项');
 
-    // 从指定提交创建并切换（git graph 右键路径）
-    await gitIn(root, ['checkout', '-q', 'main']);
+    // 从指定提交创建（git graph 右键路径）：默认同样不切换。
     await writeFile(join(root, 'tracked.txt'), 'two\n');
     await call('git/stage-all');
     await call('git/commit', { message: '[261015] hud-regression v0.0.3：第二个提交' });
     const head = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
     const fromCommit = await call('git/create-branch', { branch: 'from-base', commit: base });
     assert.equal(fromCommit.status, 200, JSON.stringify(fromCommit));
-    assert.equal(fromCommit.branch, 'from-base');
+    assert.equal(fromCommit.branch, 'main');
     assert.equal((await gitIn(root, ['rev-parse', 'from-base'])).trim(), base);
-    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), base);
+    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), head);
     assert.ok(head !== base);
+
+    // 显式勾选「切换至新分支」时才切换，并停在该提交。
+    const switched = await call('git/create-branch', { branch: 'switch-me', commit: base, switch: true });
+    assert.equal(switched.status, 200, JSON.stringify(switched));
+    assert.equal(switched.branch, 'switch-me');
+    assert.equal((await gitIn(root, ['symbolic-ref', '--short', 'HEAD'])).trim(), 'switch-me');
+    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), base);
+  } finally { await cleanupRepo(root); }
+});
+
+test('合并提交：快进、已包含提示与冲突自动回滚', { timeout: 30000 }, async () => {
+  const root = await createRepo('hud-reg-merge-');
+  try {
+    const { call } = createHarness(root);
+    const base = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
+
+    // 快进合并：feature 直接基于 base 前进
+    await gitIn(root, ['checkout', '-q', '-b', 'feature']);
+    await writeFile(join(root, 'feature.txt'), 'f\n');
+    await gitIn(root, ['add', '-A']);
+    await gitIn(root, ['commit', '-q', '-m', 'feat: feature']);
+    const featureCommit = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
+    await gitIn(root, ['checkout', '-q', 'main']);
+    const merged = await call('git/merge-commit', { commit: featureCommit });
+    assert.equal(merged.status, 200, JSON.stringify(merged));
+    assert.equal(merged.upToDate, false);
+    assert.equal(await exists(join(root, 'feature.txt')), true);
+    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), featureCommit);
+
+    // 已包含：upToDate 提示且不产生新提交
+    const again = await call('git/merge-commit', { commit: featureCommit });
+    assert.equal(again.status, 200);
+    assert.equal(again.upToDate, true);
+
+    // 冲突：两分支改同一文件 → 自动回滚并列出冲突文件
+    await gitIn(root, ['checkout', '-q', '-b', 'conflict-side', base]);
+    await writeFile(join(root, 'tracked.txt'), 'side\n');
+    await gitIn(root, ['add', '-A']);
+    await gitIn(root, ['commit', '-q', '-m', 'feat: side']);
+    const sideCommit = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
+    await gitIn(root, ['checkout', '-q', 'main']);
+    await writeFile(join(root, 'tracked.txt'), 'main-side\n');
+    await gitIn(root, ['add', '-A']);
+    await gitIn(root, ['commit', '-q', '-m', 'feat: main side']);
+    const headBefore = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
+
+    const conflict = await call('git/merge-commit', { commit: sideCommit });
+    assert.equal(conflict.status, 400, JSON.stringify(conflict));
+    assert.equal(conflict.code, 'merge-conflict');
+    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), headBefore, '冲突后 HEAD 必须保持不变');
+    assert.equal(await readFile(join(root, 'tracked.txt'), 'utf8'), 'main-side\n');
+    assert.equal((await gitIn(root, ['status', '--porcelain'])).trim(), '', '冲突后工作区必须完全干净');
   } finally { await cleanupRepo(root); }
 });
 
@@ -454,13 +506,13 @@ test('AI 生成提交信息：固定官方 Flash 模型并使用暂存差异生�
     await gitIn(root, ['commit', '-q', '-m', 'chore: add package.json']);
     await writeFile(join(root, 'tracked.txt'), 'two\n');
 
-    const today = formatStyledDate(new Date());
     const prompts = [];
+    const generated = "feat(git): 修复回归测试夹具\n\n确认默认提示词保留正文。\n\nCloses #123";
     const { call } = createHarness(root, {
       llm: {
         stream: async function* (request) {
           prompts.push(request);
-          yield { type: 'text-delta', text: `[261015] hud-regression v0.0.2：修复回归测试夹具` };
+          yield { type: 'text-delta', text: generated };
           yield { type: 'finish', reason: { kind: 'stop' } };
         },
       },
@@ -471,20 +523,26 @@ test('AI 生成提交信息：固定官方 Flash 模型并使用暂存差异生�
     assert.match(empty.error, /没有可提交的变更/);
 
     await call('git/stage-all');
-    // 即使调用方伪造 provider/model，host 也必须固定走 DeepSeek 官方 Flash（effort low）。
-    const result = await call('git/commit-ai', { provider: 'fixture', model: 'fixture-model' });
+    // v0.28.1：模型与思考等级来自 HUD 设置保存的配置，忽略请求体伪造的 provider/model。
+    const savedConfig = await call('git/commit-ai-config', { provider: 'fixture-provider', model: 'fixture-model', reasoningEffort: 'high' });
+    assert.equal(savedConfig.status, 200, JSON.stringify(savedConfig));
+    assert.equal(savedConfig.provider, 'fixture-provider');
+    assert.equal(savedConfig.model, 'fixture-model');
+    assert.equal(savedConfig.reasoningEffort, 'high');
+    const result = await call('git/commit-ai', { provider: 'deepseek-account', model: 'deepseek-flash' });
     assert.equal(result.status, 200, JSON.stringify(result));
-    // v0.21.1：不再有「版本未递增」告警；版本号校正为项目当前版本（0.0.1），日期取宿主真实日期
+    // v0.28.1：默认提示词遵循 Conventional Commits，保留多行标题、正文与页脚，不再改写日期或版本。
     assert.equal('warn' in result, false, '不再返回版本告警字段');
-    assert.equal(result.message, `[${today}] hud-regression v0.0.1：修复回归测试夹具`);
+    assert.equal(result.message, generated);
     assert.equal(prompts.length, 1);
-    assert.equal(prompts[0].provider, 'deepseek-account');
-    assert.equal(prompts[0].model, 'deepseek-flash');
-    assert.equal(prompts[0].reasoningEffort, 'low');
-    // 生成请求仍携带会话 id 作为路由元数据（不影响固定模型选择）。
+    assert.equal(prompts[0].provider, 'fixture-provider');
+    assert.equal(prompts[0].model, 'fixture-model');
+    assert.equal(prompts[0].reasoningEffort, 'high');
+    // 生成请求仍携带会话 id 作为路由元数据（不影响设置中选择的模型）。
     assert.equal(prompts[0].sessionId, 'fixture');
     assert.match(prompts[0].messages[0].content[0].text, /tracked\.txt/, '提示词需包含暂存差异');
-    assert.match(prompts[0].system, /CURRENT version is 0\.0\.1/);
+    assert.match(prompts[0].system, /Follow the Conventional Commits specification EXACTLY/);
+    assert.doesNotMatch(prompts[0].system, /CURRENT version is 0\.0\.1|\[YYMMDD\]/);
     // 只生成不提交
     assert.equal((await gitIn(root, ['log', '--pretty=format:%s'])).split('\n').length, 2);
   } finally { await cleanupRepo(root); }
@@ -523,7 +581,7 @@ test('非 ASCII 与含空格、引号的文件名全流程可用', { timeout: 30
   } finally { await cleanupRepo(root); }
 });
 
-test('冲突文件清单随错误回传（切换分支的提示需要它列出文件）', { timeout: 30000 }, async () => {
+test('冲突文件清单随错误回传（切换分支与合并的提示需要它列出文件）', { timeout: 30000 }, async () => {
   const root = await createRepo('hud-reg-conflict-files-');
   try {
     const { call } = createHarness(root);
@@ -537,6 +595,24 @@ test('冲突文件清单随错误回传（切换分支的提示需要它列出�
     assert.equal(conflict.code, 'local-changes-conflict');
     assert.deepEqual(Array.from(conflict.files), ['docs/a.md'], '前端需要文件清单才能显示「以下文件的本地变更会阻止切换」');
 
+    const devCommit = (await gitIn(root, ['rev-parse', 'dev'])).trim();
+
+    // 本地修改会被合并覆盖（同一条结构化错误路径）
+    const mergeLocal = await call('git/merge-commit', { commit: devCommit });
+    assert.equal(mergeLocal.code, 'local-changes-conflict', JSON.stringify(mergeLocal));
+    assert.deepEqual(Array.from(mergeLocal.files), ['docs/a.md']);
+
+    // 真正的合并冲突（两分支改了同一文件）同样回传清单，且自动回滚
+    await gitIn(root, ['checkout', '--', 'docs/a.md']);
+    await writeFile(join(root, 'docs/a.md'), 'main-side\n');
+    await gitIn(root, ['add', '-A']);
+    await gitIn(root, ['commit', '-q', '-m', 'feat: main side']);
+    const headBefore = (await gitIn(root, ['rev-parse', 'HEAD'])).trim();
+    const merge = await call('git/merge-commit', { commit: devCommit });
+    assert.equal(merge.code, 'merge-conflict');
+    assert.deepEqual(Array.from(merge.files), ['docs/a.md'], '前端需要文件清单才能显示冲突文件');
+    assert.equal((await gitIn(root, ['rev-parse', 'HEAD'])).trim(), headBefore, '冲突后必须已回滚');
+    assert.equal((await gitIn(root, ['status', '--porcelain'])).trim(), '');
   } finally { await cleanupRepo(root); }
 });
 

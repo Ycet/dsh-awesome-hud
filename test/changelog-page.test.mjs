@@ -65,13 +65,15 @@ function createRuntime() {
   const refs = [];
   let cursor = 0;
   const context = vm.createContext({
-    ...clientSettingRules('normalizePinned'),
+    ...clientSettingRules('normalizePinned', 'normalizeCommitAiSettings', 'defaultCommitAiSettings'),
     // 官方控件不可用（null）→ 客户端走等价本地回退实现，与 settings-guide 的运行时一致。
     primitives: null,
     Icon: 'Icon',
     t: key => key,
     interpolate: (value, params) => String(value).replace(/\{(\w+)\}/gu, (match, key) => (params && key in params ? String(params[key]) : match)),
     isImeComposing: () => false,
+    // v0.28.1：设置页 Git 卡片订阅模型目录；轻量运行时不需要真实目录。
+    useSnapshot: () => null,
     suppressNativeDragImage: () => {},
     MODULE_KEYS: [...MODULE_KEYS],
     MODULE_LABELS,
@@ -203,6 +205,7 @@ function createRuntime() {
       extractFunction('pinButtonState'),
       extractFunction('moveKeyToFront'),
       extractFunction('restoreKeyAt'),
+      extractFunction('commitAiModelChoices'),
       extractFunction('SettingsDialog'),
     ].join('\n'),
     context,
@@ -288,9 +291,10 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.equal(entries.some((entry) => entry.version === 'v0.21.6'), false, '超出 20 条的旧版本不再保留');
   // v0.26.1：加入新版本后，原最旧的 v0.22.3 移出 20 条窗口。
   assert.equal(entries.some((entry) => entry.version === 'v0.22.3'), false, '超出 20 条的旧版本不再保留');
-  // v0.28.0：保持 20 条窗口，最旧保留到 v0.25.5。
-  assert.equal(entries.some((entry) => entry.version === 'v0.25.5'), true, 'v0.25.5 仍在 20 条窗口内');
-  assert.equal(entries.at(-1).version, 'v0.25.5', '20 条窗口的最旧版本为 v0.25.5');
+  // v0.28.1：加入新版本后，保持 20 条窗口，最旧保留到 v0.25.6。
+  assert.equal(entries.some((entry) => entry.version === 'v0.25.6'), true, 'v0.25.6 仍在 20 条窗口内');
+  assert.equal(entries.at(-1).version, 'v0.25.6', '20 条窗口的最旧版本为 v0.25.6');
+  assert.equal(entries.some((entry) => entry.version === 'v0.25.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.25.4'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.5'), false, '超出 20 条的旧版本不再保留');
   assert.equal(entries.some((entry) => entry.version === 'v0.21.4'), false, '超出 20 条的旧版本不再保留');
@@ -301,30 +305,38 @@ test('版本数据：倒序、版本号格式、首条等于 package.json 版本
   assert.deepEqual(groupTitles('v0.27.9'), ['changelogGroupUi', 'changelogGroupFix']);
   const v0279 = entries.find((entry) => entry.version === 'v0.27.9');
   assert.deepEqual(Array.from(v0279.groups[0].items), ['changelog0279SessionIcon', 'changelog0279TeamIcon', 'changelog0279Preset']);
-  // v0.28.0：当前版本的分组与要点顺序；合并功能并入 0.28.0。
-  assert.equal(entries[0].version, 'v0.28.0');
+  // v0.29.0：当前版本的分组与要点顺序。
+  assert.equal(entries[0].version, 'v0.29.0');
+  assert.deepEqual(groupTitles('v0.29.0'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupUi', 'changelogGroupChange', 'changelogGroupFix']);
+  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog0281CommitAiModel', 'changelog0290CommitAiDraft', 'changelog0290BranchRename', 'changelog0281BranchMore', 'changelog0290GraphCherryPick', 'changelog0290GraphRevert', 'changelog0290GraphBranchButton', 'changelog0290MergeConflict', 'changelog0290HandoffGuidance']);
+  assert.deepEqual(Array.from(entries[0].groups[1].items), ['changelog0281BranchMenu', 'changelog0281GraphHover', 'changelog0281CommitAiCancel', 'changelog0290HandoffListSort']);
+  assert.deepEqual(Array.from(entries[0].groups[2].items), ['changelog0290ModelLabel', 'changelog0290PromptCustomBadge']);
+  assert.deepEqual(Array.from(entries[0].groups[3].items), ['changelog0290CommitPromptMove', 'changelog0281CommitPromptConventional', 'changelog0281CommitMergeMenu', 'changelog0290BranchSwitch']);
+  assert.deepEqual(Array.from(entries[0].groups[4].items), ['changelog0281LocaleSwitch', 'changelog0281GitLabels', 'changelog0290InputOutsideClose', 'changelog0290PluginBadge', 'changelog0290ToastTopLayer']);
+  // v0.28.0：上一版本的分组与要点顺序；合并功能并入 0.28.0。
+  assert.equal(entries[1].version, 'v0.28.0');
   assert.deepEqual(groupTitles('v0.28.0'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupUi', 'changelogGroupChange', 'changelogGroupFix']);
-  assert.deepEqual(Array.from(entries[0].groups[0].items), ['changelog0280MergeBranch', 'changelog0280WorktreeMerge', 'changelog0280CommitMenu', 'changelog0280SidechatModule', 'changelog0280SidechatHover', 'changelog0280NoteHover']);
-  assert.deepEqual(Array.from(entries[0].groups[1].items), ['changelog0280GitHeader', 'changelog0280Worktree', 'changelog0280MergeSafety', 'changelog0280GraphFastOpen']);
-  assert.deepEqual(Array.from(entries[0].groups[2].items), ['changelog0280GroupCount', 'changelog0280GraphUi', 'changelog0280CommitLabels', 'changelog0280GraphCheckoutStyle', 'changelog0280HoverLayout', 'changelog0280DialogTopbar', 'changelog0280GitBranchCard', 'changelog0280BranchGroupLabel']);
-  assert.deepEqual(Array.from(entries[0].groups[3].items), ['changelog0280RemoveMergeCommit']);
-  assert.deepEqual(Array.from(entries[0].groups[4].items), ['changelog0280Detached', 'changelog0280StickyOverlap']);
-  // v0.27.11：上一版本的分组与要点顺序。
-  assert.equal(entries[1].version, 'v0.27.11');
+  assert.deepEqual(Array.from(entries[1].groups[0].items), ['changelog0280MergeBranch', 'changelog0280WorktreeMerge', 'changelog0280CommitMenu', 'changelog0280SidechatModule', 'changelog0280SidechatHover', 'changelog0280NoteHover']);
+  assert.deepEqual(Array.from(entries[1].groups[1].items), ['changelog0280GitHeader', 'changelog0280Worktree', 'changelog0280MergeSafety', 'changelog0280GraphFastOpen']);
+  assert.deepEqual(Array.from(entries[1].groups[2].items), ['changelog0280GroupCount', 'changelog0280GraphUi', 'changelog0280CommitLabels', 'changelog0280GraphCheckoutStyle', 'changelog0280HoverLayout', 'changelog0280DialogTopbar', 'changelog0280GitBranchCard', 'changelog0280BranchGroupLabel']);
+  assert.deepEqual(Array.from(entries[1].groups[3].items), ['changelog0280RemoveMergeCommit']);
+  assert.deepEqual(Array.from(entries[1].groups[4].items), ['changelog0280Detached', 'changelog0280StickyOverlap']);
+  // v0.27.11：更早一个版本的分组与要点顺序。
+  assert.equal(entries[2].version, 'v0.27.11');
   assert.deepEqual(groupTitles('v0.27.11'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupUi', 'changelogGroupFix']);
-  assert.deepEqual(Array.from(entries[1].groups[0].items), ['changelog02711Prompts']);
-  assert.deepEqual(Array.from(entries[1].groups[1].items), ['changelog02711OutputsRemove', 'changelog02711Todo', 'changelog02711WorktreeHover']);
-  assert.deepEqual(Array.from(entries[1].groups[2].items), ['changelog02711BranchGroups', 'changelog02711WorktreeTitle']);
-  assert.deepEqual(Array.from(entries[1].groups[3].items), ['changelog02711WorktreeGit']);
+  assert.deepEqual(Array.from(entries[2].groups[0].items), ['changelog02711Prompts']);
+  assert.deepEqual(Array.from(entries[2].groups[1].items), ['changelog02711OutputsRemove', 'changelog02711Todo', 'changelog02711WorktreeHover']);
+  assert.deepEqual(Array.from(entries[2].groups[2].items), ['changelog02711BranchGroups', 'changelog02711WorktreeTitle']);
+  assert.deepEqual(Array.from(entries[2].groups[3].items), ['changelog02711WorktreeGit']);
   // v0.27.10：更早一个版本的分组与要点顺序。
-  assert.equal(entries[2].version, 'v0.27.10');
+  assert.equal(entries[3].version, 'v0.27.10');
   assert.deepEqual(groupTitles('v0.27.10'), ['changelogGroupFeature', 'changelogGroupUi']);
-  assert.deepEqual(Array.from(entries[2].groups[0].items), ['changelog02710ReadHandoff', 'changelog02710Draft']);
-  assert.deepEqual(Array.from(entries[2].groups[1].items), ['changelog02710Blank', 'changelog02710Menu']);
-  // v0.25.5：20 条窗口的最旧版本，验证修复分组。
-  assert.deepEqual(groupTitles('v0.25.5'), ['changelogGroupFix']);
-  const v0255 = entries.find((entry) => entry.version === 'v0.25.5');
-  assert.deepEqual(Array.from(v0255.groups[0].items), ['changelog0255GitWriteLatency']);
+  assert.deepEqual(Array.from(entries[3].groups[0].items), ['changelog02710ReadHandoff', 'changelog02710Draft']);
+  assert.deepEqual(Array.from(entries[3].groups[1].items), ['changelog02710Blank', 'changelog02710Menu']);
+  // v0.25.6：20 条窗口的最旧版本。
+  assert.deepEqual(groupTitles('v0.25.6'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupFix']);
+  const v0256 = entries.find((entry) => entry.version === 'v0.25.6');
+  assert.deepEqual(Array.from(v0256.groups[0].items), ['changelog0256PluginUpdate', 'changelog0256NoteClear']);
   assert.deepEqual(groupTitles('v0.27.7'), ['changelogGroupFeature', 'changelogGroupExperience', 'changelogGroupFix']);
   const v0277 = entries.find((entry) => entry.version === 'v0.27.7');
   const itemsOf0277 = (groupTitle) => Array.from(v0277.groups.find((group) => group.title === groupTitle)?.items ?? []);

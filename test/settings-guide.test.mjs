@@ -49,12 +49,14 @@ function createRuntime(primitives = null) {
   const refs = [];
   let cursor = 0;
   const context = vm.createContext({
-    ...clientSettingRules('normalizePinned'),
+    ...clientSettingRules('normalizePinned', 'normalizeCommitAiSettings', 'defaultCommitAiSettings'),
     primitives,
     Icon: 'Icon',
     t: key => key,
     interpolate: (value, params) => String(value).replace(/\{(\w+)\}/gu, (match, key) => (params && key in params ? String(params[key]) : match)),
     isImeComposing: () => false,
+    // v0.28.1：设置页 Git 卡片订阅模型目录；轻量运行时不需要真实目录。
+    useSnapshot: () => null,
     suppressNativeDragImage: () => {},
     MODULE_KEYS: [...MODULE_KEYS],
     MODULE_LABELS,
@@ -183,6 +185,7 @@ function createRuntime(primitives = null) {
       extractFunction('pinButtonState'),
       extractFunction('moveKeyToFront'),
       extractFunction('restoreKeyAt'),
+      extractFunction('commitAiModelChoices'),
       extractFunction('SettingsDialog'),
     ].join('\n'),
     context,
@@ -347,8 +350,9 @@ test('说明页：14 个模块小节，每节按小标题分组并逐行「名�
     // 整节上限：HUD 面板（8 + 2 + 11，v0.24.0 增加「官方面板互斥」；v0.24.2 增加「对话标签页」与「侧栏浮层」；
     // v0.24.3 增加「更多入口」与「悬停提示」）、
     // Git（7 + 3 + 4）、便笺（9 + 11，v0.22.0 增加「引用到输入框」与「切换便笺」）与计划清单（4 + 4）分多个小标题，允许更多；
-    // 上下文分为模块说明和交接文档两组，v0.27.11 增加提示词配置说明后共 10 + 5 条。
-    const limit = section.key === 'context' ? 15 : section.key === 'panel' ? 23 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 20 : 12;
+    // 上下文分为模块说明和交接文档两组，v0.27.11 增加提示词配置说明、v0.29.0 增加交接引导说明后共 10 + 6 条。
+    // Git 图谱组在 v0.29.0 增加合并冲突说明后共 12 + 6 + 3 条。
+    const limit = section.key === 'context' ? 16 : section.key === 'panel' ? 23 : section.key === 'note' ? 20 : section.key === 'plan' ? 5 : section.key === 'git' ? 21 : 12;
     assert.ok(total >= 3 && total <= limit, `${section.key} 整节条目总数应为 3–${limit} 条（保持简短）`);
   }
 });
@@ -447,7 +451,7 @@ test('底部栏常驻：未改动时「恢复默认」「保存设置」都置�
   assert.equal(footer()[1].props.disabled, false, '改动后「保存设置」可点');
   footer()[1].props.onClick();
   assert.equal(confirmations.length, 1);
-  assert.equal(confirmations[0].length, 10, "确认提交当前设置草稿");
+  assert.equal(confirmations[0].length, 11, "确认提交当前设置草稿");
 });
 
 test('guideActiveKey：首屏 / 阈值边界 / 末尾 / 负滚动位置 / 空大纲', () => {

@@ -43,7 +43,7 @@ function createRuntime(primitives, options = {}) {
   let cursor = 0;
   const context = vm.createContext({
     // 使用发布客户端的草稿转换，避免宿主迁移字段掩盖重复转换问题。
-    ...clientSettingRules('normalizePinned', 'normalizeOutputExtension', 'outputSettingsValues', 'clampOutputMaxCount', 'defaultOutputValues'),
+    ...clientSettingRules('normalizePinned', 'normalizeOutputExtension', 'outputSettingsValues', 'clampOutputMaxCount', 'defaultOutputValues', 'normalizeCommitAiSettings', 'defaultCommitAiSettings'),
     // primitives 缺失时 officialControl 返回 null → 走本地回退控件
     primitives,
     Icon: 'Icon',
@@ -53,6 +53,9 @@ function createRuntime(primitives, options = {}) {
     }[key] ?? key),
     interpolate: (template, values) => String(template).replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? '')),
     isImeComposing: () => false,
+    // v0.28.1：设置页 Git 卡片订阅模型目录；轻量运行时不需要真实目录，v0.29.0 可按用例注入。
+    useSnapshot: options.useSnapshot ?? (() => null),
+    ctx: options.ctx ?? { get: () => undefined },
     IME_INPUT_PROPS: {},
     suppressNativeDragImage: () => {},
     MODULE_KEYS: [...MODULE_KEYS],
@@ -177,8 +180,9 @@ function createRuntime(primitives, options = {}) {
      ${extractFunction('useOverlayDismiss')}
      ${extractFunction('pinButtonState')}
      ${extractFunction('moveKeyToFront')}
-     ${extractFunction('restoreKeyAt')}
-     ${extractFunction('SettingsDialog')}`,
+      ${extractFunction('restoreKeyAt')}
+      ${extractFunction('commitAiModelChoices')}
+      ${extractFunction('SettingsDialog')}`,
     context,
   );
   // 官方控件保留为叶子节点，便于断言「确实用了官方组件」；其余本地函数组件展开成元素树。
@@ -677,8 +681,9 @@ test('「保存设置」未改动时置灰；只改其它设置时便笺上限�
   assert.equal(confirm().props.disabled, false, '改动后可点');
   confirm().props.onClick();
   assert.equal(calls.length, 1, '只改其它设置时必须能保存');
-  // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）；v0.22.0 再追加第 9 个（产物设置）；随后再追加第 10 个（计划清单设置）；
-  assert.equal(calls[0].length, 10);
+  // v0.21.2：onConfirm 追加第 8 个参数（置顶模块键）；v0.22.0 再追加第 9 个（产物设置）；随后再追加第 10 个（计划清单设置）；v0.29.0 追加第 11 个（提交信息生成设置）。
+  assert.equal(calls[0].length, 11);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][10])), { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low' }, '默认提交生成设置随确认提交');
   assert.equal(calls[0][7], '', '未置顶时提交空字符串');
   // v0.23.0：产物设置提交用户可编辑字段，迁移标记由宿主管理。
   assert.deepEqual(JSON.parse(JSON.stringify(calls[0][8])), {
@@ -996,7 +1001,7 @@ test('Git 设置：「本地变更」按钮开关默认隐藏，官方插件未�
   assert.ok(gitCard(), '应有 Git 设置卡片');
   const rows = byClass(gitCard(), 'hud-setting-row');
   assert.deepEqual(rows.map(row => textOf(byClass(row, 'hud-setting-name')[0])), [
-    'settingsGitDisplay', 'settingsGitView', 'settingsGitLocalChanges',
+    'settingsGitDisplay', 'settingsGitView', 'settingsGitLocalChanges', 'settingsGitAiModel', 'settingsGitAiPrompt',
   ], '本地变更开关位于 Git 设置卡片内');
   const localRow = () => byClass(gitCard(), 'hud-setting-row')
     .find(row => textOf(byClass(row, 'hud-setting-name')[0]) === 'settingsGitLocalChanges');
@@ -1121,3 +1126,45 @@ for (const extension of ['json', 'zip', 'tar', 'gz', 'tgz', 'rar', '7z']) {
     assert.equal(calls[1].previewCount, 3);
   });
 }
+
+test('提交信息生成设置：模型文案为「模型名 · 提供商」，修改只更新草稿，保存时才提交模型与思考等级', () => {
+  const calls = [];
+  const snapshot = {
+    groups: [
+      { id: 'deepseek-official', name: 'DeepSeek API', models: [
+        { id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash', reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }] } },
+      ] },
+      { id: 'other', name: 'Other Provider', models: [
+        { id: 'other-model', name: 'Other Model', reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }] } },
+      ] },
+    ],
+  };
+  const runtime = createRuntime(null, {
+    useSnapshot: () => snapshot,
+    ctx: { get: key => key === 'modelDirectories' ? { directoryFor: () => ({ store: {} }) } : undefined },
+  });
+  const trigger = (tree, label) => nodes(tree).find(node => node.type === 'button' && node.props?.className === 'hud-select-trigger' && node.props['aria-label'] === label);
+  const confirm = tree => nodes(tree).find(node => node.type === 'button' && node.props?.['data-kind'] === 'confirm');
+  const choose = (tree, label, title) => {
+    trigger(tree, label).props.onClick({ preventDefault() {}, currentTarget: { getBoundingClientRect: () => ({ left: 0, right: 100, top: 0, bottom: 30, width: 100 }) } });
+    const menu = runtime.render();
+    const item = nodes(menu).find(node => node.type === 'button' && node.props?.role === 'menuitemradio' && node.props?.title === title);
+    assert.ok(item, `下拉菜单应包含 ${title}`);
+    item.props.onClick();
+    return runtime.render();
+  };
+  let tree = runtime.render(baseProps({ onConfirm: (...args) => calls.push(args) }));
+  assert.equal(trigger(tree, 'settingsGitAiModel').props.title, 'DeepSeek-V4.1-Flash · DeepSeek API', '模型按钮以「模型名 · 提供商」展示完整名称');
+  assert.equal(trigger(tree, 'settingsGitAiModel').props.disabled, false);
+  assert.equal(confirm(tree).props.disabled, true, '未改动草稿时保存按钮置灰');
+  tree = choose(tree, 'settingsGitAiModel', 'Other Model · Other Provider');
+  assert.equal(trigger(tree, 'settingsGitAiModel').props.title, 'Other Model · Other Provider');
+  assert.equal(trigger(tree, 'gitAiReasoningLabel').props.title, 'Low', '切换模型时保留仍受支持的思考等级');
+  assert.equal(confirm(tree).props.disabled, false, '只改草稿即可激活保存设置');
+  assert.equal(calls.length, 0, '修改模型与思考等级不会立即调用宿主保存');
+  tree = choose(tree, 'gitAiReasoningLabel', 'High');
+  assert.equal(trigger(tree, 'gitAiReasoningLabel').props.title, 'High');
+  confirm(tree).props.onClick();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][10])), { provider: 'other', model: 'other-model', reasoningEffort: 'high' }, '保存设置时提交草稿中的模型与思考等级');
+});

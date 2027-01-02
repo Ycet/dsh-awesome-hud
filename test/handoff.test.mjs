@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
-import { apply, formatStyledDate, HANDOFF_PROMPT, HANDOFF_PROMPT_LINES, HANDOFF_PROMPT_LANGUAGE, HANDOFF_SUFFIX_EN, HANDOFF_SUFFIX_ZH, handoffSuffixOf } from "../lib/index.js";
+import { apply, formatStyledDate, HANDOFF_PROMPT, HANDOFF_PROMPT_LINES, HANDOFF_PROMPT_LANGUAGE, HANDOFF_SUFFIX_EN, HANDOFF_SUFFIX_ZH, handoffSuffixOf, sortHandoffDocuments } from "../lib/index.js";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -136,6 +136,54 @@ test("宿主 handoff：按界面语言生成提示词中的文件名后缀", asy
   assert.ok(legacy.captured[0].prompt[0].text.includes(`docs/handoff/${date}-<topic>-交接文档.md`), "旧客户端未传 language 时保持中文后缀");
 });
 
+
+test("宿主 handoff：引导提示词追加在基础提示词之后，日期替换不作用于引导", async () => {
+  const date = formatStyledDate(new Date());
+  const harness = createHarness();
+  const response = await harness.call("handoff", { sessionId: "fixture", label: "交接文档", language: "zh-CN", guidance: "  重点推进 0.30.0\r\n保留 YYMMDD 原样  " });
+  assert.equal(response.status, 200, JSON.stringify(response));
+  const base = HANDOFF_PROMPT.replace("YYMMDD", date);
+  const text = harness.captured[0].prompt[0].text;
+  assert.ok(text.startsWith(`${base}\n\n`), "引导必须追加在完整基础提示词之后");
+  assert.ok(text.includes("本次交接的用户引导"));
+  assert.ok(text.endsWith("重点推进 0.30.0\n保留 YYMMDD 原样"), "引导统一换行并去掉首尾空白");
+  assert.equal(text.split("YYMMDD").length - 1, 1, "引导中的 YYMMDD 保留原样");
+});
+
+test("宿主 handoff：缺省、空白或非法引导只发送基础提示词", async () => {
+  const date = formatStyledDate(new Date());
+  const base = HANDOFF_PROMPT.replace("YYMMDD", date);
+  for (const guidance of [undefined, null, "", "   \r\n\t ", 123, {}]) {
+    const harness = createHarness();
+    const body = { sessionId: "fixture", label: "交接文档", language: "zh-CN" };
+    if (guidance !== undefined) body.guidance = guidance;
+    const response = await harness.call("handoff", body);
+    assert.equal(response.status, 200, `引导 ${String(guidance)} 应成功`);
+    assert.equal(harness.captured[0].prompt[0].text, base, `引导 ${String(guidance)} 不应追加内容`);
+  }
+});
+
+test("宿主 handoff：自定义提示词与英文引导标题生效，超长引导截断到上限", async () => {
+  const date = formatStyledDate(new Date());
+  const harness = createHarness();
+  try {
+    await harness.call("handoff/prompt", { target: "handoff", prompt: "CUSTOM YYMMDD", language: "en-US" });
+    const response = await harness.call("handoff", { sessionId: "fixture", label: "Handoff document", language: "en-US", guidance: "focus YYMMDD" });
+    assert.equal(response.status, 200, JSON.stringify(response));
+    const text = harness.captured[0].prompt[0].text;
+    assert.ok(text.startsWith(`CUSTOM ${date}\n\nUser guidance for this handoff`));
+    assert.ok(text.endsWith("\nfocus YYMMDD"), "引导中的 YYMMDD 不被替换");
+  } finally {
+    await harness.call("handoff/prompt", { target: "handoff", prompt: "", language: "en-US" });
+  }
+  const long = "x".repeat(20005);
+  const capped = createHarness();
+  const result = await capped.call("handoff", { sessionId: "fixture", label: "交接文档", language: "zh-CN", guidance: long });
+  assert.equal(result.status, 200, JSON.stringify(result));
+  const prompt = capped.captured[0].prompt[0].text;
+  assert.ok(prompt.endsWith("x".repeat(20000)), "引导截断到 20000 字符");
+  assert.equal(prompt.endsWith("x".repeat(20001)), false);
+});
 test("宿主 handoff：以 fork 子代理静默生成交接文档", async () => {
   const harness = createHarness();
   const response = await harness.call("handoff", { sessionId: "fixture", label: "交接文档" });
@@ -270,14 +318,16 @@ test("客户端：会话运行中两个半边一起禁用（与压缩同口径�
 });
 
 test("客户端接线：菜单项「交接」调用 handoff 接口并给成功/失败提示", () => {
-  // 菜单项：标签 contextHandoff、run 走 startHandoff，锚定在下拉按钮下方（右侧对齐）
-  assert.ok(clientSource.includes('label: t("contextHandoff"), icon: { asset: "list-pen" }, run: startHandoff'));
+  // 菜单项：标签 contextHandoff、run 先打开引导弹窗，锚定在下拉按钮下方（右侧对齐）
+  assert.ok(clientSource.includes('label: t("contextHandoff"), icon: { asset: "list-pen" }, run: openHandoffDialog'));
   assert.ok(clientSource.includes('label: t("handoffRead"), icon: { asset: "at" }'));
   assert.match(clientSource, /const toggleHandoffMenu = \(event\) => \{/);
-  assert.match(clientSource, /await call\("handoff", \{ sessionId: targetSession, label: t\("handoffLabel"\), language: handoffLanguage \}\);/);
+  // v0.29.0：弹窗发送时仅在有引导文本时附带 guidance 字段。
+  assert.match(clientSource, /const guidance = handoffGuidance\.trim\(\);/);
+  assert.match(clientSource, /const payload = \{ sessionId: targetSession, label: t\("handoffLabel"\), language: handoffLanguage, \.\.\.\(guidance === "" \? \{\} : \{ guidance \}\) \};/);
   // v0.25.2：点击即通知父级乐观显示，成功与失败都必须 settle 清除乐观标记。
   assert.match(clientSource, /props\.onHandoffStart\?\.\(targetSession\);/);
-  assert.match(clientSource, /const started = await call\("handoff", \{ sessionId: targetSession, label: t\("handoffLabel"\), language: handoffLanguage \}\);/);
+  assert.match(clientSource, /const started = await call\("handoff", payload\);/);
   assert.match(clientSource, /let handoffLanguage = "zh-CN";/);
   assert.match(clientSource, /ctx\.locale\?\.getSnapshot\?\.\(\)\.active/);
   assert.match(clientSource, /props\.onHandoffSettled\?\.\(targetSession, started \?\? \{\}\);/);
@@ -558,7 +608,23 @@ test("DSH 实际文件写入：已有同名文件不覆盖，并发同名写入�
   assert.equal(await fs.readFile(next, "utf8"), writes[0].status === "fulfilled" ? "甲" : "乙");
 });
 
-test("读取交接仅列出会话目录中的 Markdown 文档，区分缺失和空目录", async t => {
+test("读取交接排序：按创建时间倒序，创建时间缺失时退回修改时间，同时间按文件名稳定倒序", () => {
+  const entries = [
+    { name: "old.md", birthtimeNs: 100n, mtimeNs: 500n },
+    { name: "new.md", birthtimeNs: 300n, mtimeNs: 300n },
+    { name: "fallback.md", birthtimeNs: 0n, mtimeNs: 250n },
+    { name: "mid.md", birthtimeNs: 200n, mtimeNs: 900n },
+    { name: "tie-a.md", birthtimeNs: 150n, mtimeNs: 150n },
+    { name: "tie-z.md", birthtimeNs: 150n, mtimeNs: 150n },
+  ];
+  const before = entries.map((entry) => entry.name);
+  const ordered = sortHandoffDocuments(entries);
+  assert.deepEqual(ordered.map((entry) => entry.name), ["new.md", "fallback.md", "mid.md", "tie-z.md", "tie-a.md", "old.md"]);
+  assert.deepEqual(entries.map((entry) => entry.name), before, "排序不修改入参");
+  assert.deepEqual(sortHandoffDocuments([{ name: "b.md", birthtimeNs: 0, mtimeNs: 100 }, { name: "a.md", birthtimeNs: 0, mtimeNs: 200 }]).map((entry) => entry.name), ["a.md", "b.md"]);
+});
+
+test("读取交接仅列出会话目录中的 Markdown 文档，按创建时间倒序并区分缺失和空目录", async t => {
   const cwd = await mkdtemp(join(tmpdir(), "hud-read-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const { call, captured } = createHarness({ cwd });
@@ -568,11 +634,14 @@ test("读取交接仅列出会话目录中的 Markdown 文档，区分缺失和�
   await mkdir(join(dir, "folder.md"), { recursive: true });
   await writeFile(join(dir, "ignore.png"), "");
   assert.deepEqual(await list(), { status: 200, ok: true, missing: false, files: [] });
-  for (const file of ["old.md", "新版 交接.MD", "legacy.markdown"]) await writeFile(join(dir, file), "");
-  assert.deepEqual((await list()).files, ["新版 交接.MD", "old.md", "legacy.markdown"]);
+  // 文件名顺序与实际创建时间相反，确保结果依据创建时间而不是文件名。
+  for (const file of ["zz-old.md", "legacy.markdown", "mm-middle.md", "新版 交接.MD"]) {
+    await writeFile(join(dir, file), "");
+    await new Promise(resolve => setTimeout(resolve, 15));
+  }
+  assert.deepEqual((await list()).files, ["新版 交接.MD", "mm-middle.md", "legacy.markdown", "zz-old.md"]);
   assert.equal(captured.length, 0);
 });
-
 test("读取交接追加官方 @ 文件引用与本地化提示，保留草稿且不发送", () => {
   const dict = hudClient().dictionaries[0];
   for (const lang of ["zh", "en"]) {

@@ -42,12 +42,14 @@ function createRuntime(options = {}) {
   const refs = [];
   let cursor = 0;
   const context = vm.createContext({
-    ...clientSettingRules('normalizePinned'),
+    ...clientSettingRules('normalizePinned', 'normalizeCommitAiSettings', 'defaultCommitAiSettings'),
     primitives: null,
     Icon: 'Icon',
     t: key => key,
     interpolate: value => value,
     isImeComposing: () => false,
+    // v0.28.1：设置页 Git 卡片订阅模型目录；轻量运行时不需要真实目录。
+    useSnapshot: () => null,
     IME_INPUT_PROPS: {},
     suppressNativeDragImage: () => {},
     MODULE_KEYS: [...MODULE_KEYS],
@@ -171,8 +173,9 @@ function createRuntime(options = {}) {
      ${extractFunction('useOverlayDismiss')}
      ${extractFunction('pinButtonState')}
      ${extractFunction('moveKeyToFront')}
-     ${extractFunction('restoreKeyAt')}
-     ${extractFunction('SettingsDialog')}`,
+      ${extractFunction('restoreKeyAt')}
+      ${extractFunction('commitAiModelChoices')}
+      ${extractFunction('SettingsDialog')}`,
     context,
   );
   const expand = (node) => {
@@ -423,3 +426,25 @@ test('源码接线：三项菜单文案、宽度、锚点与 Esc/外点关闭', 
   assert.match(source, /disabled: modulesDefault, reason: t\("settingsResetAlreadyDefault"\)/);
   assert.match(source, /disabled: featuresDefault, reason: t\("settingsResetAlreadyDefault"\)/);
 });
+
+test('提交信息生成设置随「恢复 hud 模块功能设置」恢复默认并只在确认后提交', () => {
+  const calls = [];
+  const runtime = createRuntime();
+  runtime.render(baseProps({
+    commitAi: { provider: 'fixture', model: 'fixture-model', reasoningEffort: 'high' },
+    onConfirm: (...args) => calls.push(args),
+  }));
+  let tree = runtime.render();
+  assert.equal(resetButton(tree).props.disabled, false, '提交生成设置非默认时恢复按钮可用');
+  assert.equal(confirmButton(tree).props.disabled, true, '打开后未改动时保存置灰');
+  openMenu(runtime);
+  clickItem(runtime, 2);
+  tree = runtime.render();
+  assert.equal(confirmButton(tree).props.disabled, false, '恢复模块后保存按钮激活');
+  assert.equal(calls.length, 0, '恢复默认只改草稿');
+  confirmButton(tree).props.onClick();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].length, 11);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0][10])), { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low' }, '恢复模块提交默认 DeepSeek API 的 V4.1 Flash 与 low');
+});
+

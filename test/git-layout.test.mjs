@@ -96,7 +96,7 @@ test("Git graph、commit 和 revert 弹窗挂到面板外的 body 层", async ()
     render();
     assert.equal(portals.length, 0);
   }
-  assert.match(extractFunction("GitModule"), /createPortal\(\s*react\.createElement\(react\.Fragment, null, modal, confirmModal, commitModal, mergeBranchModal\), document\.body\)/);
+  assert.match(extractFunction("GitModule"), /createPortal\(\s*react\.createElement\(react\.Fragment, null, modal, confirmModal, commitModal, mergeBranchModal, mergeConflictModal\), document\.body\)/);
 });
 
 test("Git 查看变更文件使用官方浮窗或侧栏，保留暂存和变更分组及列表或文件树", async () => {
@@ -270,10 +270,10 @@ test("折叠标题与分支行：优先保留目录类型，分支名省略，�
 test("按钮文案不会换行：短标签在三分之一宽度内单行显示", () => {
   const button = ruleBody(".hud-git-actions .hud-btn-small");
   assert.match(button, /white-space:nowrap/);
-  // 三个按钮的文案都很短（git graph / commit / revert），英文环境同样单行
+  // 三个按钮的文案都很短（git 图谱 / 提交 / 丢弃变更），英文环境同样单行
   assert.match(source, /t\("gitGraph"\)\),/);
-  assert.match(source, /\}, react\.createElement\(Icon, \{ name: "commit" \}\), "commit"\),/);
-  assert.match(source, /\}, react\.createElement\(Icon, \{ name: "revert", size: 13 \}\), "revert"\)\)/);
+  assert.match(source, /\}, react\.createElement\(Icon, \{ name: "commit" \}\), t\("gitCommitTitle"\)\),/);
+  assert.match(source, /\}, react\.createElement\(Icon, \{ name: "revert", size: 13 \}\), t\("gitRevertOption"\)\)\)/);
 });
 
 test("本地变更：默认隐藏，开启后才渲染；官方插件可用性按 forge.local 槽位注册判断", () => {

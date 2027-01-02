@@ -262,6 +262,18 @@
 						stopSidebar();
 					};
 				}, [hoverTip]);
+				// v0.29.0：编辑输入框展开时，点击输入框或取消/确认按钮以外的区域退出编辑态。
+				react.useEffect(() => {
+					if (editingId === null) return undefined;
+					if (typeof document === "undefined" || typeof document.addEventListener !== "function") return undefined;
+					const onPointerDown = (event) => {
+						const control = event?.target?.closest?.("[data-todo-edit-control]");
+						if (control !== null && control !== undefined) return;
+						setEditingId(null);
+					};
+					document.addEventListener("pointerdown", onPointerDown, true);
+					return () => document.removeEventListener("pointerdown", onPointerDown, true);
+				}, [editingId]);
 				// v0.20.1：删除二次确认——点击行外或按 Esc 取消，避免长期停留在确认态。
 				react.useEffect(() => {
 					if (deleteConfirmId === null) return undefined;
@@ -340,6 +352,7 @@
 							react.createElement("input", {
 								...IME_INPUT_PROPS,
 								className: "hud-todo-edit",
+								"data-todo-edit-control": "input",
 								value: editingText,
 								autoFocus: true,
 								placeholder: t("todoPlaceholder"),
@@ -349,6 +362,7 @@
 							react.createElement("button", {
 								type: "button",
 								className: "hud-ic-btn",
+								"data-todo-edit-control": "cancel",
 								"data-kind": "cancel",
 								"aria-label": t("todoCancel"),
 								title: t("todoCancel"),
@@ -357,6 +371,7 @@
 							react.createElement("button", {
 								type: "button",
 								className: "hud-ic-btn",
+								"data-todo-edit-control": "confirm",
 								"data-kind": "confirm",
 								"aria-label": t("todoConfirm"),
 								title: t("todoConfirm"),
